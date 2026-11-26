@@ -65,9 +65,16 @@ fn find_signin_child() -> Option<PathBuf> {
     };
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    let candidate = dir.join(name);
-    if candidate.exists() {
-        return Some(candidate);
+    // Examples live in target/debug/examples/, bins one level up in
+    // target/debug/; installed, everything sits in the same directory.
+    for dir in [
+        dir.to_path_buf(),
+        dir.parent().map(Path::to_path_buf).unwrap_or_default(),
+    ] {
+        let candidate = dir.join(name);
+        if candidate.exists() {
+            return Some(candidate);
+        }
     }
     let candidate = dir.parent()?.join(name);
     candidate.exists().then_some(candidate)
@@ -221,9 +228,13 @@ fn resolve(video_id: Option<&str>) -> i32 {
         let resolved = engine.resolve_with_cookie(video_id, Some(&cookie)).await;
         resolved.map(|pair| (engine.data_dir().to_path_buf(), pair))
     });
-    let Ok((data_dir, (track, audio))) = result else {
-        println!("failed resolve");
-        return 1;
+    let (data_dir, (track, audio)) = match result {
+        Ok(pair) => pair,
+        // The engine error carries yt-dlp's own last stderr line.
+        Err(e) => {
+            println!("failed resolve: {e}");
+            return 1;
+        }
     };
     println!(
         "\"{}\" by {} ({} s), stream: {} @ {} kbps",

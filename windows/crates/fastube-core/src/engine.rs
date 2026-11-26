@@ -40,6 +40,15 @@ const QJS_NAME: &str = "qjs.exe";
 #[cfg(not(windows))]
 const QJS_NAME: &str = "qjs";
 
+/// A JavaScript runtime yt-dlp can use for its EJS challenge solver: the
+/// yt-dlp runtime name plus the executable path.
+#[derive(Debug, Clone)]
+pub struct JsRuntime {
+    /// yt-dlp's runtime name: `quickjs` or `node`.
+    pub kind: &'static str,
+    pub path: PathBuf,
+}
+
 /// Which tools the engine ended up running on, for logs and the play spike.
 #[derive(Debug, Clone)]
 pub struct ToolStatus {
@@ -48,8 +57,16 @@ pub struct ToolStatus {
     pub ytdlp_downloaded_now: bool,
     /// Release tag of the downloaded binary, when it was downloaded now.
     pub ytdlp_version: Option<String>,
-    /// QuickJS runtime passed to yt-dlp as `--js-runtimes`, when found.
+    /// QuickJS runtime, when found (the M2 spike prints it). The runtime
+    /// actually passed to yt-dlp is [`ToolStatus::js_runtime`].
     pub qjs_path: Option<PathBuf>,
+    /// The runtime passed as `--js-runtimes` (QuickJS when present, else
+    /// Node). yt-dlp's own default is Deno, which is rarely installed;
+    /// with no runtime at all, YouTube's n-challenge solving fails and
+    /// formats go missing - invisibly for anonymous resolves (HLS
+    /// fallbacks remain), fatally for cookie'd resolves where the
+    /// account's SABR experiment strips every fallback.
+    pub js_runtime: Option<JsRuntime>,
 }
 
 /// yt-dlp subprocess engine. Hides binary management, argument building,
@@ -105,16 +122,21 @@ impl Engine {
     /// The header lands in a Netscape jar with a unique name in the data dir,
     /// passed via `--cookies`; the jar is deleted on every exit path (M3
     /// sign-in builds on this hook). Cookie resolves skip the cache write so
-    /// authenticated stream URLs never masquerade as anonymous ones.
+    /// authenticated stream URLs never masquerade as anonymous ones, and
+    /// they also skip the read: a fresh resolve must actually hit yt-dlp,
+    /// and an anonymous (or expired) cache entry must never stand in for
+    /// the authenticated answer.
     pub async fn resolve_with_cookie(
         &self,
         video_id: &str,
         cookie: Option<&str>,
     ) -> Result<(Track, ResolvedAudio)> {
         validate_video_id(video_id)?;
-        let cached = {
+        let cached = if cookie.is_none() {
             let guard = self.cache.lock().expect("cache mutex poisoned");
             guard.get(video_id, STREAM_TTL_SECS)?
+        } else {
+            None
         };
         if let Some(hit) = cached {
             tracing::debug!(video_id, "resolve: cache hit");
@@ -167,9 +189,9 @@ impl Engine {
                 args.push("--cookies".into());
                 args.push(j.to_string_lossy().into_owned());
             }
-            if let Some(qjs) = &self.tools.qjs_path {
+            if let Some(rt) = &self.tools.js_runtime {
                 args.push("--js-runtimes".into());
-                args.push(format!("quickjs:{}", qjs.display()));
+                args.push(format!("{}:{}", rt.kind, rt.path.display()));
             }
             args.push(url.clone());
 
@@ -231,6 +253,7 @@ impl Engine {
                 let out = res.map_err(|e| Error::Extractor(format!("wait: {e}")))?;
                 if !out.status.success() {
                     let err = String::from_utf8_lossy(&out.stderr);
+                    debug_log_stderr(&err);
                     let msg = err
                         .lines()
                         .rev()
@@ -259,17 +282,39 @@ fn data_dir() -> PathBuf {
         .join("FasTUBE-rework")
 }
 
+/// Debug aid (FASTUBE_DEBUG=1): on a failed yt-dlp run, the tail of its
+/// stderr goes to stderr, so the ladder's eaten messages stay visible.
+/// yt-dlp's diagnostics name clients and errors, never cookie values.
+fn debug_log_stderr(stderr: &str) {
+    if std::env::var("FASTUBE_DEBUG").as_deref() != Ok("1") {
+        return;
+    }
+    let tail: String = stderr
+        .chars()
+        .rev()
+        .take(600)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect();
+    eprintln!("yt-dlp stderr tail: {tail}");
+}
+
 /// Tool manager: pick the freshest yt-dlp from the lookup order
 /// (FASTUBE_YTDLP, `<exe dir>/tools`, `<cwd>/tools`, data dir `tools`),
 /// refresh from the official GitHub release when nothing fresh exists, and
 /// keep using a stale binary (with a warning) when the download fails.
 async fn ensure_tools(data_dir: &Path) -> Result<ToolStatus> {
     let tools_dir = data_dir.join("tools");
-    let qjs = locate_qjs(&tools_dir);
-    match &qjs {
-        Some(p) => tracing::info!(qjs = %p.display(), "js runtime: quickjs"),
-        None => tracing::info!("js runtime: yt-dlp default (no qjs found)"),
+    let runtime = locate_js_runtime(&tools_dir);
+    match &runtime {
+        Some(rt) => tracing::info!(kind = rt.kind, path = %rt.path.display(), "js runtime found"),
+        None => tracing::info!("js runtime: yt-dlp default (no qjs or node found)"),
     }
+    let qjs = runtime
+        .as_ref()
+        .filter(|rt| rt.kind == "quickjs")
+        .map(|rt| rt.path.clone());
 
     let data_copy = tools_dir.join(YTDLP_NAME);
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -301,6 +346,7 @@ async fn ensure_tools(data_dir: &Path) -> Result<ToolStatus> {
                 ytdlp_downloaded_now: false,
                 ytdlp_version: None,
                 qjs_path: qjs,
+                js_runtime: runtime,
             });
         }
     }
@@ -313,6 +359,7 @@ async fn ensure_tools(data_dir: &Path) -> Result<ToolStatus> {
                 ytdlp_downloaded_now: true,
                 ytdlp_version: Some(tag),
                 qjs_path: qjs,
+                js_runtime: runtime,
             })
         }
         Err(e) => match fallback {
@@ -323,6 +370,7 @@ async fn ensure_tools(data_dir: &Path) -> Result<ToolStatus> {
                     ytdlp_downloaded_now: false,
                     ytdlp_version: None,
                     qjs_path: qjs,
+                    js_runtime: runtime,
                 })
             }
             None => Err(Error::YtDlpNotFound(format!(
@@ -409,16 +457,20 @@ async fn download_ytdlp(dest: &Path) -> Result<String> {
         .to_string())
 }
 
-/// Locates the QuickJS runtime for yt-dlp's JS challenges, same lookup dirs
-/// as yt-dlp (FASTUBE_QJS, `<exe dir>/tools`, `<cwd>/tools`, data dir
-/// `tools`). None means yt-dlp runs with its default runtime.
-fn locate_qjs(tools_dir: &Path) -> Option<PathBuf> {
-    if let Ok(p) = std::env::var("FASTUBE_QJS") {
-        let p = PathBuf::from(p);
-        if p.is_file() {
-            return Some(p);
-        }
-    }
+#[cfg(windows)]
+const NODE_NAME: &str = "node.exe";
+#[cfg(not(windows))]
+const NODE_NAME: &str = "node";
+
+/// Locates a JS runtime for yt-dlp's EJS challenge solver: QuickJS first
+/// (the engine's bundled preference), then Node. Lookup per runtime: the
+/// dedicated env var (FASTUBE_QJS / FASTUBE_NODE), `<exe dir>/tools`,
+/// `<cwd>/tools`, data dir `tools`; Node additionally falls back to PATH.
+/// None means yt-dlp runs with its own default (Deno), which must be
+/// installed system-wide or challenge solving fails and formats go
+/// missing. A located-but-too-old Node fails at resolve time inside
+/// yt-dlp, whose error the ladder surfaces.
+fn locate_js_runtime(tools_dir: &Path) -> Option<JsRuntime> {
     let mut dirs: Vec<PathBuf> = Vec::new();
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
@@ -429,7 +481,41 @@ fn locate_qjs(tools_dir: &Path) -> Option<PathBuf> {
         dirs.push(cwd.join("tools"));
     }
     dirs.push(tools_dir.to_path_buf());
-    dirs.iter().map(|d| d.join(QJS_NAME)).find(|p| p.is_file())
+
+    if let Ok(p) = std::env::var("FASTUBE_QJS") {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(JsRuntime {
+                kind: "quickjs",
+                path: p,
+            });
+        }
+    }
+    if let Some(p) = dirs.iter().map(|d| d.join(QJS_NAME)).find(|p| p.is_file()) {
+        return Some(JsRuntime {
+            kind: "quickjs",
+            path: p,
+        });
+    }
+    if let Ok(p) = std::env::var("FASTUBE_NODE") {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(JsRuntime {
+                kind: "node",
+                path: p,
+            });
+        }
+    }
+    if let Some(p) = dirs.iter().map(|d| d.join(NODE_NAME)).find(|p| p.is_file()) {
+        return Some(JsRuntime {
+            kind: "node",
+            path: p,
+        });
+    }
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
+        .map(|d| d.join(NODE_NAME))
+        .find(|p| p.is_file())
+        .map(|path| JsRuntime { kind: "node", path })
 }
 
 /// Best effort: on Windows `taskkill /T` walks the tree; elsewhere a plain
@@ -617,7 +703,7 @@ fn write_cookie_jar(dir: &Path, header: &str) -> Result<PathBuf> {
         body.push_str(value);
         body.push('\n');
     }
-    std::fs::write(&path, body)?;
+    std::fs::write(&path, &body)?;
     Ok(path)
 }
 
@@ -671,6 +757,25 @@ mod tests {
         assert!(err.contains("no audio format found"), "got: {err}");
     }
 
+    /// The runtime locator prefers a bundled QuickJS, then falls back to
+    /// a tools-dir Node (before PATH).
+    #[test]
+    fn js_runtime_locator_prefers_bundled_qjs_then_node() {
+        let dir = std::env::temp_dir().join(format!("fastube-test-jsrt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let qjs_dir = dir.join("qjs");
+        std::fs::create_dir_all(&qjs_dir).unwrap();
+        std::fs::write(qjs_dir.join(QJS_NAME), b"stub").unwrap();
+        let found = locate_js_runtime(&qjs_dir).expect("qjs found in tools dir");
+        assert_eq!(found.kind, "quickjs");
+        let node_dir = dir.join("nodeonly");
+        std::fs::create_dir_all(&node_dir).unwrap();
+        std::fs::write(node_dir.join(NODE_NAME), b"stub").unwrap();
+        let found = locate_js_runtime(&node_dir).expect("node found in tools dir");
+        assert_eq!(found.kind, "node");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn cookie_header_parses_into_pairs() {
         let pairs =
@@ -717,6 +822,7 @@ mod tests {
             ytdlp_downloaded_now: false,
             ytdlp_version: None,
             qjs_path: None,
+            js_runtime: None,
         };
         let cache = ResolveCache::open(dir.join("cache.db")).unwrap();
         let engine = Engine::with_parts(tools, dir.clone(), cache);
@@ -730,6 +836,56 @@ mod tests {
             .filter(|e| e.file_name().to_string_lossy().starts_with("cookies-"))
             .count();
         assert_eq!(jars, 0, "cookie jar must not survive a failed resolve");
+        drop(engine); // release the sqlite handle before removing the dir
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// A cookie resolve must actually run yt-dlp even when a fresh
+    /// anonymous cache entry exists: the cached answer was fetched
+    /// signed-out and must not stand in for the authenticated resolve.
+    #[tokio::test]
+    async fn cookie_resolve_bypasses_a_fresh_cache_entry() {
+        let dir =
+            std::env::temp_dir().join(format!("fastube-test-jarnoread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tools = ToolStatus {
+            ytdlp_path: dir.join("missing-yt-dlp.exe"),
+            ytdlp_downloaded_now: false,
+            ytdlp_version: None,
+            qjs_path: None,
+            js_runtime: None,
+        };
+        let cache = ResolveCache::open(dir.join("cache.db")).unwrap();
+        let track = Track {
+            video_id: "freshhit001".to_owned(),
+            title: "Cached".to_owned(),
+            author: "Someone".to_owned(),
+            duration_secs: 10,
+            thumbnail_url: None,
+            is_music: false,
+            is_episode: false,
+        };
+        let audio = ResolvedAudio {
+            video_id: "freshhit001".to_owned(),
+            stream_url: "https://example.invalid/stream".to_owned(),
+            ext: "m4a".to_owned(),
+            average_bitrate: 128,
+            fetched_at_secs: now_secs(),
+        };
+        cache.put(&track, &audio).unwrap();
+        let engine = Engine::with_parts(tools, dir.clone(), cache);
+        // Anonymous resolve takes the fresh cache entry.
+        let anon = engine.resolve("freshhit001").await.unwrap();
+        assert_eq!(anon.0.title, "Cached");
+        // Cookie resolve must not: yt-dlp runs (and fails to spawn, since
+        // the binary is deliberately missing), proving the cache was skipped.
+        assert!(
+            engine
+                .resolve_with_cookie("freshhit001", Some("SID=abc; HSID=def"))
+                .await
+                .is_err(),
+            "a cookie resolve must hit yt-dlp, not the anonymous cache"
+        );
         drop(engine); // release the sqlite handle before removing the dir
         std::fs::remove_dir_all(&dir).unwrap();
     }

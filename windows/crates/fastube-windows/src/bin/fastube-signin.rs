@@ -38,7 +38,7 @@ use tao::dpi::LogicalSize;
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
-use wry::{WebContext, WebView, WebViewBuilder};
+use wry::{PageLoadEvent, WebContext, WebView, WebViewBuilder};
 
 /// Google's real login page, landing back on YouTube Music.
 const LOGIN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtube\
@@ -46,8 +46,13 @@ const LOGIN_URL: &str = "https://accounts.google.com/ServiceLogin?service=youtub
 /// The URL whose cookies decide success (the continue target).
 const CHECK_URL: &str = "https://music.youtube.com/";
 const WINDOW_TITLE: &str = "Sign in with Google - FasTUBE";
-/// Cookie polling cadence while the page does its redirects.
-const POLL_INTERVAL: Duration = Duration::from_secs(1);
+/// Fallback cookie-poll cadence between page loads (a finished page load
+/// always triggers an immediate check).
+const POLL_INTERVAL: Duration = Duration::from_secs(5);
+/// Hard cap on the whole run: generous for 2FA and Google's risk checks,
+/// short enough not to leave a zombie webview behind. Timeout reports
+/// `failed` - `cancelled` stays reserved for the user closing the window.
+const TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 /// The cookie whose presence marks a usable YouTube Music session.
 const SESSION_COOKIE: &str = "SAPISID";
@@ -72,6 +77,12 @@ enum Outcome {
 struct Shared {
     webview: RefCell<Option<WebView>>,
     outcome: Cell<Outcome>,
+    /// True between a page's Started and Finished: cookie polling skips
+    /// then, the synchronous WebView2 IPC would only contend with the load.
+    loading: Cell<bool>,
+    load_started: Cell<Option<Instant>>,
+    /// When this run began; the timeout is measured from here.
+    started: Instant,
 }
 
 fn main() {
@@ -90,6 +101,9 @@ fn run() -> Result<(), String> {
     let shared = Rc::new(Shared {
         webview: RefCell::new(None),
         outcome: Cell::new(Outcome::Pending),
+        loading: Cell::new(false),
+        load_started: Cell::new(None),
+        started: Instant::now(),
     });
 
     let window = WindowBuilder::new()
@@ -108,11 +122,28 @@ fn run() -> Result<(), String> {
     let wake_on_load = proxy.clone();
     let webview = WebViewBuilder::new_with_web_context(&mut web_context)
         .with_url(LOGIN_URL)
-        .with_on_page_load_handler(move |_event, _url| {
-            // Check right when a page lands; the wake makes the loop exit
-            // immediately if that check found the session.
-            poll(&poll_on_load);
-            let _ = wake_on_load.send_event(Wake::Poll);
+        .with_on_page_load_handler(move |event, _url| match event {
+            PageLoadEvent::Started => {
+                poll_on_load.loading.set(true);
+                poll_on_load.load_started.set(Some(Instant::now()));
+            }
+            PageLoadEvent::Finished => {
+                let now = Instant::now();
+                if let Some(t) = poll_on_load.load_started.get() {
+                    // Diagnostics only, and stderr: stdout stays clean for
+                    // the parent's contract.
+                    eprintln!(
+                        "[signin] page loaded in {:.1?} (total {:.0?})",
+                        now - t,
+                        now - poll_on_load.started
+                    );
+                }
+                poll_on_load.loading.set(false);
+                // Check right when a page lands; the wake makes the loop
+                // exit immediately if that check found the session.
+                poll(&poll_on_load);
+                let _ = wake_on_load.send_event(Wake::Poll);
+            }
         })
         .build(&window)
         .map_err(|e| format!("webview: {e}"))?;
@@ -126,7 +157,15 @@ fn run() -> Result<(), String> {
             Event::UserEvent(Wake::Poll)
             | Event::NewEvents(StartCause::Init)
             | Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
-                poll(&shared);
+                if shared.started.elapsed() > TIMEOUT && shared.outcome.get() == Outcome::Pending {
+                    println!("failed sign-in timed out after 10 minutes");
+                    shared.outcome.set(Outcome::Printed);
+                    *control_flow = ControlFlow::ExitWithCode(1);
+                    return;
+                }
+                if !shared.loading.get() {
+                    poll(&shared);
+                }
                 if shared.outcome.get() == Outcome::Cookie {
                     *control_flow = ControlFlow::ExitWithCode(0);
                 } else if shared.outcome.get() == Outcome::Pending {
