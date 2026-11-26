@@ -9,12 +9,17 @@ on:
 jobs:
   windows:
     runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny
@@ -25,12 +30,17 @@ jobs:
 
   ubuntu:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: windows
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny

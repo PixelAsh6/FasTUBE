@@ -6,7 +6,7 @@
 //! the catalog ([`innertube`]), its domain types ([`models`]) and the local
 //! library ([`library`]); M2 lands the resolve engine ([`engine`]), its
 //! resolve cache ([`cache`]) and the byte-range stream reader
-//! ([`http_source`]).
+//! ([`http_source`]); M3 lands the signed-in session ([`session`]).
 
 pub mod cache;
 pub mod engine;
@@ -14,6 +14,7 @@ pub mod http_source;
 pub mod innertube;
 pub mod library;
 pub mod models;
+pub mod session;
 
 /// Placeholder so the crate has a public item before M1 lands.
 pub const APP_NAME: &str = "FasTUBE";

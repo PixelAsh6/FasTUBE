@@ -10,6 +10,13 @@ authors.workspace = true
 name = "fastube"
 path = "src/main.rs"
 
+# M3 sign-in child: owns the only event loop in its process, loads Google's
+# login page in WebView2, prints the captured cookie header as its last
+# stdout line (contract: `cookie <v>` / `cancelled` / `failed <reason>`).
+[[bin]]
+name = "fastube-signin"
+path = "src/bin/fastube-signin.rs"
+
 [dependencies]
 fastube-core = { workspace = true }
 fastube-proto = { workspace = true }
@@ -22,3 +29,13 @@ reqwest = { workspace = true, features = ["blocking"] }
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+dirs = { workspace = true }
+
+# M3: session vault in Windows Credential Manager (windows-native is not a
+# default feature; without it keyring falls back to the mock store).
+keyring = { version = "3", features = ["windows-native"] }
+
+# M3 sign-in child: tao's event loop + wry's WebView2 bindings. Cookies
+# (`cookies_for_url`) are core wry API in 0.57, no feature flag needed.
+tao = "0.37"
+wry = "0.57"

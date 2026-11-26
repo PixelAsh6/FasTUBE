@@ -14,9 +14,12 @@
 //! defaults. When that fetch fails the hard-coded values keep working.
 
 use crate::Result;
-use crate::models::{CardKind, CollectionPage, HomeFeed, MediaCard, SearchResults, Shelf, Track};
+use crate::models::{
+    CardKind, CollectionPage, HomeFeed, MediaCard, PlaylistSummary, SearchResults, Shelf, Track,
+};
+use crate::session::{MUSIC_ORIGIN, Session};
 use serde_json::Value;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const BASE: &str = "https://music.youtube.com/youtubei/v1";
 const HOME_PAGE: &str = "https://music.youtube.com/";
@@ -56,23 +59,35 @@ impl PageConfig {
     }
 }
 
-/// The anonymous YouTube Music catalog client. Cheap to clone is not a goal;
-/// share one instance across the app.
+/// The YouTube Music catalog client. Anonymous by default; when a session
+/// is attached (see [`Innertube::with_session`]) every request carries the
+/// cookie header and POSTs also carry the SAPISIDHASH authorization.
+/// Cheap to clone is not a goal; share one instance across the app.
 pub struct Innertube {
     http: reqwest::Client,
     config: tokio::sync::Mutex<PageConfig>,
+    session: Option<Session>,
 }
 
 impl Innertube {
-    /// Creates a client and bootstraps the page config once; falls back to
-    /// hard-coded values when the page fetch fails.
+    /// Creates an anonymous client and bootstraps the page config once;
+    /// falls back to hard-coded values when the page fetch fails.
     pub async fn new(http: reqwest::Client) -> Self {
         let this = Self {
             http,
             config: tokio::sync::Mutex::new(PageConfig::fallback()),
+            session: None,
         };
         this.refresh_config().await;
         this
+    }
+
+    /// Attaches a signed-in session: the header rides every request as
+    /// `Cookie`, and POSTs get `Authorization: SAPISIDHASH ...` when the
+    /// header carries a SAPISID.
+    pub fn with_session(mut self, cookie_header: impl Into<String>) -> Self {
+        self.session = Some(Session::new(cookie_header));
+        self
     }
 
     /// The current page config, refreshed in the background when stale.
@@ -151,13 +166,20 @@ impl Innertube {
         Ok(cfg)
     }
 
-    /// Posts one InnerTube endpoint with the config-derived context.
+    /// Posts one InnerTube endpoint with the config-derived context. When
+    /// a session is attached, the cookie header rides along and the
+    /// SAPISIDHASH authorization is derived for the current time.
     async fn post(&self, cfg: &PageConfig, endpoint: &str, body: Value) -> Result<Value> {
         let url = format!("{BASE}/{endpoint}?prettyPrint=false");
         let mut req = self.http.post(url).json(&body);
         if let Some(visitor) = &cfg.visitor_data {
             req = req.header("X-Goog-Visitor-Id", visitor);
         }
+        let unix_time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|age| age.as_secs())
+            .unwrap_or_default();
+        req = apply_session_headers(req, self.session.as_ref(), unix_time);
         let resp = req
             .send()
             .await
@@ -244,6 +266,21 @@ impl Innertube {
             .await?;
         Ok(parse_artist(channel_id, &json))
     }
+
+    /// The signed-in user's playlist library (browse id `FEmusic_playlists`).
+    /// Signed out, the response carries no playlist rows and the empty vec
+    /// comes back - listing is tolerant by design, never an error.
+    pub async fn library_playlists(&self) -> Result<Vec<PlaylistSummary>> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({ "context": context(&cfg), "browseId": "FEmusic_playlists" }),
+            )
+            .await?;
+        Ok(parse_library_playlists(&json))
+    }
 }
 
 /// The InnerTube request context under the current page config.
@@ -258,6 +295,25 @@ fn context(cfg: &PageConfig) -> Value {
         client["visitorData"] = Value::String(visitor.clone());
     }
     serde_json::json!({ "client": client })
+}
+
+/// Puts the session headers on an API request: the raw cookie header as
+/// `Cookie`, and `Authorization: SAPISIDHASH ...` when the header carries
+/// a SAPISID. Pure over (builder, session, time), so tests pin both
+/// headers exactly; nothing is ever logged from the session here.
+fn apply_session_headers(
+    req: reqwest::RequestBuilder,
+    session: Option<&Session>,
+    unix_time: u64,
+) -> reqwest::RequestBuilder {
+    let Some(session) = session else {
+        return req;
+    };
+    let req = req.header(reqwest::header::COOKIE, session.cookie_header());
+    match session.sapisidhash(MUSIC_ORIGIN, unix_time) {
+        Some(auth) => req.header(reqwest::header::AUTHORIZATION, auth),
+        None => req,
+    }
 }
 
 /// Pulls the JSON string value of a `"KEY":"…"` pair out of a page's
@@ -484,6 +540,55 @@ fn parse_artist(channel_id: &str, node: &Value) -> crate::models::ArtistPage {
         shelves,
         about,
     }
+}
+
+/// The signed-in library playlists tab: rows of `musicResponsiveListItemRenderer`
+/// inside the response's shelves, each navigating to its playlist page.
+/// Signed-out or reshaped responses simply hold no such rows, so the
+/// empty vec is the tolerant result, never an error.
+fn parse_library_playlists(node: &Value) -> Vec<PlaylistSummary> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for renderer in find_all(node, "musicResponsiveListItemRenderer") {
+        let Some(id) = library_playlist_id(renderer) else {
+            continue;
+        };
+        let title = flex_text(renderer, 0);
+        if title.is_empty() || !seen.insert(id.clone()) {
+            continue;
+        }
+        out.push(PlaylistSummary {
+            id,
+            title,
+            count: library_playlist_count(renderer),
+        });
+    }
+    out
+}
+
+/// The playlist browse id on a library row: a `VL…` browse id (or a bare
+/// `PL…`/`RD…`), VL prefix stripped like everywhere else.
+fn library_playlist_id(renderer: &Value) -> Option<String> {
+    let browse = renderer
+        .pointer("/navigationEndpoint/browseEndpoint/browseId")
+        .and_then(Value::as_str)?;
+    let id = browse.strip_prefix("VL").unwrap_or(browse);
+    (id.starts_with("PL") || id.starts_with("RD")).then(|| id.to_owned())
+}
+
+/// The track count as worded in the second flex column ("23 songs");
+/// 0 when the column is missing or words nothing numeric.
+fn library_playlist_count(renderer: &Value) -> u32 {
+    let text = flex_text(renderer, 1).replace(',', "");
+    let Some(start) = text.find(|c: char| c.is_ascii_digit()) else {
+        return 0;
+    };
+    text[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect::<String>()
+        .parse()
+        .unwrap_or(0)
 }
 
 /// A carousel card from `musicTwoRowItemRenderer` (albums, artists,
@@ -813,6 +918,151 @@ fn parse_duration(text: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A library-playlists-shaped response: two playlist rows (one VL
+    /// browse id, one bare PL), a song row, and a playlist row without a
+    /// title. Matches what FEmusic_playlists returns signed in.
+    fn library_fixture() -> Value {
+        serde_json::json!({
+            "contents": [{
+                "sectionListRenderer": { "contents": [{
+                    "musicPlaylistShelfRenderer": { "contents": [
+                        {
+                            "musicResponsiveListItemRenderer": {
+                                "flexColumns": [
+                                    { "musicResponsiveListItemFlexColumnRenderer":
+                                        { "text": { "runs": [{ "text": "Road trips" }] } } },
+                                    { "musicResponsiveListItemFlexColumnRenderer":
+                                        { "text": { "runs": [{ "text": "Playlist \u{2022} 23 songs" }] } } }
+                                ],
+                                "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLabc123" } }
+                            }
+                        },
+                        {
+                            "musicResponsiveListItemRenderer": {
+                                "flexColumns": [
+                                    { "musicResponsiveListItemFlexColumnRenderer":
+                                        { "text": { "runs": [{ "text": "Big list" }] } } },
+                                    { "musicResponsiveListItemFlexColumnRenderer":
+                                        { "text": { "runs": [{ "text": "1,024 songs" }] } } }
+                                ],
+                                "navigationEndpoint": { "browseEndpoint": { "browseId": "PLbig456" } }
+                            }
+                        },
+                        {
+                            "musicResponsiveListItemRenderer": {
+                                "flexColumns": [
+                                    { "musicResponsiveListItemFlexColumnRenderer":
+                                        { "text": { "runs": [{ "text": "Some song" }] } } }
+                                ],
+                                "playlistItemData": { "videoId": "dQw4w9WgXcQ" }
+                            }
+                        },
+                        {
+                            "musicResponsiveListItemRenderer": {
+                                "flexColumns": [],
+                                "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLnoname" } }
+                            }
+                        }
+                    ] }
+                }] }
+            }]
+        })
+    }
+
+    #[test]
+    fn library_playlists_parse_from_playlist_rows() {
+        let out = parse_library_playlists(&library_fixture());
+        assert_eq!(out.len(), 2, "song and titleless rows are skipped");
+        assert_eq!(out[0].id, "PLabc123", "VL prefix stripped");
+        assert_eq!(out[0].title, "Road trips");
+        assert_eq!(out[0].count, 23);
+        assert_eq!(out[1].id, "PLbig456");
+        assert_eq!(out[1].count, 1024, "thousands separators tolerated");
+    }
+
+    #[test]
+    fn library_playlists_tolerate_missing_count_and_shapes() {
+        let signed_out = serde_json::json!({ "contents": [] });
+        assert!(
+            parse_library_playlists(&signed_out).is_empty(),
+            "signed out: no rows"
+        );
+        let no_columns = serde_json::json!({
+            "x": [{
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [
+                        { "musicResponsiveListItemFlexColumnRenderer":
+                            { "text": { "runs": [{ "text": "No count" }] } } }
+                    ],
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLnoCount" } }
+                }
+            }]
+        });
+        let out = parse_library_playlists(&no_columns);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].count, 0, "missing column means zero");
+        let rd = serde_json::json!({
+            "x": [{
+                "musicResponsiveListItemRenderer": {
+                    "flexColumns": [{ "musicResponsiveListItemFlexColumnRenderer":
+                        { "text": { "runs": [{ "text": "Mix" }] } } }],
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "RDAMVMsome" } }
+                }
+            }]
+        });
+        assert_eq!(parse_library_playlists(&rd)[0].id, "RDAMVMsome");
+        let junk = serde_json::json!({ "x": [{
+            "musicResponsiveListItemRenderer": {
+                "navigationEndpoint": { "browseEndpoint": { "browseId": "MPREbAlbum" } }
+            }
+        }] });
+        assert!(
+            parse_library_playlists(&junk).is_empty(),
+            "albums are not playlists"
+        );
+    }
+
+    #[test]
+    fn session_headers_land_on_api_requests() {
+        let client = reqwest::Client::new();
+        let base = client.post("https://music.youtube.com/youtubei/v1/browse");
+        let session = Session::new("SID=abc; SAPISID=def123");
+        let req = apply_session_headers(base, Some(&session), 1_730_000_000)
+            .build()
+            .expect("request builds");
+        assert_eq!(
+            req.headers()
+                .get(reqwest::header::COOKIE)
+                .and_then(|v| v.to_str().ok()),
+            Some("SID=abc; SAPISID=def123"),
+            "the raw header rides as Cookie"
+        );
+        assert_eq!(
+            req.headers()
+                .get(reqwest::header::AUTHORIZATION)
+                .and_then(|v| v.to_str().ok()),
+            Some("SAPISIDHASH 1730000000_d5949aa27b32582b482bccd86b7076667f9fb6fe"),
+            "the SAPISIDHASH authorization is derived from the session"
+        );
+    }
+
+    #[test]
+    fn signed_out_requests_carry_no_session_headers() {
+        let client = reqwest::Client::new();
+        let req = apply_session_headers(client.post("https://x"), None, 1)
+            .build()
+            .expect("request builds");
+        assert!(req.headers().get(reqwest::header::COOKIE).is_none());
+        assert!(req.headers().get(reqwest::header::AUTHORIZATION).is_none());
+        // Header without SAPISID: Cookie still rides, Authorization does not.
+        let session = Session::new("PREF=1");
+        let req = apply_session_headers(client.post("https://x"), Some(&session), 1)
+            .build()
+            .expect("request builds");
+        assert!(req.headers().get(reqwest::header::COOKIE).is_some());
+        assert!(req.headers().get(reqwest::header::AUTHORIZATION).is_none());
+    }
 
     #[test]
     fn search_fixture_parses_categorized_results() {

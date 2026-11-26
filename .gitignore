@@ -1,5 +1,5 @@
 # Build output
-/target/
+/windows/target/
 relay/target/
 relay/build/
 relay/dist/

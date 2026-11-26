@@ -17,50 +17,50 @@ format = 1
 # LRCLIB lyrics.
 
 [[file]]
-path = "crates/fastube-core/src/models.rs"
+path = "windows/crates/fastube-core/src/models.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/src/innertube.rs"
+path = "windows/crates/fastube-core/src/innertube.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/src/library.rs"
+path = "windows/crates/fastube-core/src/library.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/src/lib.rs"
+path = "windows/crates/fastube-core/src/lib.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/examples/cli.rs"
+path = "windows/crates/fastube-core/examples/cli.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/tests/fixtures/innertube_home.json"
+path = "windows/crates/fastube-core/tests/fixtures/innertube_home.json"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 [[file]]
-path = "crates/fastube-core/tests/fixtures/innertube_search.json"
+path = "windows/crates/fastube-core/tests/fixtures/innertube_search.json"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 # M2: resolve cache, ported nearly verbatim (paths and test db prefix adapted).
 [[file]]
-path = "crates/fastube-core/src/cache.rs"
+path = "windows/crates/fastube-core/src/cache.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
@@ -69,14 +69,14 @@ notice = false
 # port of TubeFast extractor.rs; the yt-dlp tool manager, cookie jar and
 # watchdog parts around it are fresh.
 [[file]]
-path = "crates/fastube-core/src/engine.rs"
+path = "windows/crates/fastube-core/src/engine.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
 # M2: byte-range stream reader, ported nearly verbatim.
 [[file]]
-path = "crates/fastube-core/src/http_source.rs"
+path = "windows/crates/fastube-core/src/http_source.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false

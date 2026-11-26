@@ -91,6 +91,11 @@ impl Engine {
         &self.tools
     }
 
+    /// The data dir this engine works in (tools, cache, per-call jars).
+    pub fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
     /// Resolves a video anonymously, through the resolve cache.
     pub async fn resolve(&self, video_id: &str) -> Result<(Track, ResolvedAudio)> {
         self.resolve_with_cookie(video_id, None).await

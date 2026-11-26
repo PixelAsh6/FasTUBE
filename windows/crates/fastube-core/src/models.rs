@@ -155,6 +155,17 @@ pub struct CollectionPage {
     pub tracks: Vec<Track>,
 }
 
+/// One row of the signed-in user's playlist library: enough to list and
+/// open them (the full page comes from [`CollectionPage`]).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PlaylistSummary {
+    /// Playlist id without the VL prefix, ready to browse.
+    pub id: String,
+    pub title: String,
+    /// Track count when the API exposes it, else 0.
+    pub count: u32,
+}
+
 /// An artist page: header, top tracks, discography shelves.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ArtistPage {
