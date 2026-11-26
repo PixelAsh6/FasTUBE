@@ -15,3 +15,45 @@ format = 1
 # Entries appear here as ports land. First expected (all MIT, from TubeFast):
 # theme tokens, palette engine, byte-range reader, InnerTube client, library,
 # LRCLIB lyrics.
+
+[[file]]
+path = "crates/fastube-core/src/models.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/src/innertube.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/src/library.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/src/lib.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/examples/cli.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/tests/fixtures/innertube_home.json"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+[[file]]
+path = "crates/fastube-core/tests/fixtures/innertube_search.json"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
