@@ -57,3 +57,26 @@ path = "crates/fastube-core/tests/fixtures/innertube_search.json"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
+
+# M2: resolve cache, ported nearly verbatim (paths and test db prefix adapted).
+[[file]]
+path = "crates/fastube-core/src/cache.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# M2: engine - resolve path (client ladder, format pick, subprocess json) is a
+# port of TubeFast extractor.rs; the yt-dlp tool manager, cookie jar and
+# watchdog parts around it are fresh.
+[[file]]
+path = "crates/fastube-core/src/engine.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# M2: byte-range stream reader, ported nearly verbatim.
+[[file]]
+path = "crates/fastube-core/src/http_source.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false

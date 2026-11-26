@@ -14,3 +14,11 @@ path = "src/main.rs"
 fastube-core = { workspace = true }
 fastube-proto = { workspace = true }
 fastube-group = { workspace = true }
+
+# M2 spike (examples/play.rs): symphonia decodes the m4a/AAC stream rodio
+# feeds it; symphonia has no opus codec, so the engine prefers m4a.
+rodio = "0.21"
+reqwest = { workspace = true, features = ["blocking"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }

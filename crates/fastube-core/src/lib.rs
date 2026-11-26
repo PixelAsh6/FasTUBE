@@ -2,10 +2,15 @@
 //! Everything here must compile for Windows, Android and the watch.
 //!
 //! Modules land with their milestones (see HANDOVER.md): catalog (InnerTube),
-//! engine (yt-dlp), library (SQLite), lyrics, downloads, session. M1 lands
+//! engine (yt-dlp), library (SQLite), lyrics, downloads, session. M1 landed
 //! the catalog ([`innertube`]), its domain types ([`models`]) and the local
-//! library ([`library`]).
+//! library ([`library`]); M2 lands the resolve engine ([`engine`]), its
+//! resolve cache ([`cache`]) and the byte-range stream reader
+//! ([`http_source`]).
 
+pub mod cache;
+pub mod engine;
+pub mod http_source;
 pub mod innertube;
 pub mod library;
 pub mod models;
@@ -17,6 +22,10 @@ pub const APP_NAME: &str = "FasTUBE";
 pub enum Error {
     #[error("innertube: {0}")]
     Innertube(String),
+    #[error("extractor: {0}")]
+    Extractor(String),
+    #[error("yt-dlp not found: {0}")]
+    YtDlpNotFound(String),
     #[error("db: {0}")]
     Db(#[from] rusqlite::Error),
     #[error("io: {0}")]
