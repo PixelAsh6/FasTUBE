@@ -1,0 +1,43 @@
+# Build output
+/target/
+relay/target/
+relay/build/
+relay/dist/
+relay/.wrangler/
+relay/worker/
+installer/Output/
+dist/
+
+# Markdown: the repo keeps READMEs only; internal docs stay local (question.md,
+# HANDOVER.md, docs/adr, progress notes)
+*.md
+!README.md
+!*/README.md
+
+# Agent and tooling dirs (never committed, any repo)
+.claude/
+.agents/
+.opencode/
+.ai/
+skills-lock.json
+
+# Secrets and machine-local config
+.env
+.env.*
+*.local.toml
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Reference material, downloads, scratch
+/reference/
+/tools/
+*.part
+*.tmp
+
+# OS and editor junk
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

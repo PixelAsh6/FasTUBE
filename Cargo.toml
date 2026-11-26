@@ -1,0 +1,33 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/fastube-core",
+    "crates/fastube-proto",
+    "crates/fastube-group",
+    "crates/fastube-windows",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["PixelAsh6"]
+
+[workspace.dependencies]
+fastube-core = { path = "crates/fastube-core" }
+fastube-proto = { path = "crates/fastube-proto" }
+fastube-group = { path = "crates/fastube-group" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+rand = "0.9"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-native-roots", "json", "gzip", "stream"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true

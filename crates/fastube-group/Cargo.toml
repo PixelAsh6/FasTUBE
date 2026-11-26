@@ -1,0 +1,15 @@
+[package]
+name = "fastube-group"
+description = "FasTUBE group session: one state machine over LAN, Bluetooth and relay transports"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+fastube-proto = { workspace = true }
+fastube-core = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }

@@ -1,0 +1,16 @@
+[package]
+name = "fastube-windows"
+description = "FasTUBE Windows app: egui UI, audio engine, OS integration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "fastube"
+path = "src/main.rs"
+
+[dependencies]
+fastube-core = { workspace = true }
+fastube-proto = { workspace = true }
+fastube-group = { workspace = true }

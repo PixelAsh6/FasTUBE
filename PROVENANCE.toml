@@ -1,0 +1,17 @@
+# Provenance ledger: one [[file]] entry per file ported from another project.
+# Files not listed here are written fresh for FasTUBE (origin "authored", the
+# default, needs no entry).
+#
+# origin values:
+#   "ported:TubeFast@<short-sha>"  - our own MIT code from D:\Dev\TubeFast
+#   "ported:Spotifast"             - MIT code from crmne/spotifast; NOTICE line required
+#
+# GPL sources are read as behavioral reference only and never ported; anything
+# touched after reading GPL code must still be written fresh and passes a
+# similarity check before commit.
+
+format = 1
+
+# Entries appear here as ports land. First expected (all MIT, from TubeFast):
+# theme tokens, palette engine, byte-range reader, InnerTube client, library,
+# LRCLIB lyrics.

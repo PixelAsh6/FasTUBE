@@ -1,0 +1,25 @@
+FasTUBE third-party notices
+===========================
+
+FasTUBE is Copyright (c) 2026 Nițică Dragoș-Marian, licensed under the MIT
+license (see LICENSE).
+
+Ported code
+-----------
+Portions of this project are ported from Spotifast by Carmine Paolino and
+contributors, released under the MIT license: https://github.com/crmne/spotifast
+The complete license text for those portions ships in THIRD-PARTY-NOTICES with
+every release. The exact set of ported files is tracked in PROVENANCE.toml.
+
+Runtime tools
+-------------
+The Windows app downloads yt-dlp (https://github.com/yt-dlp/yt-dlp, released
+under the Unlicense) into its data folder at run time and runs it as a separate
+process. yt-dlp is not distributed with FasTUBE and is not part of this
+repository.
+QuickJS-ng (https://github.com/quickjs-ng/quickjs, MIT license) is bundled as
+qjs.exe so yt-dlp can solve YouTube's JavaScript challenges.
+
+Fonts and icons
+---------------
+Inter, SIL Open Font License 1.1. Lucide icons, ISC license: https://lucide.dev

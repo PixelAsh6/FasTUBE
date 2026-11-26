@@ -1,0 +1,49 @@
+# License allow-list is a hard gate: CI runs `cargo deny check` on every push.
+# Extended list per the project decision: permissive classics, PSF, Unicode, OFL
+# fonts, CC0, and MPL-2.0 for unmodified crates (Symphonia now, UniFFI later).
+# GPL, LGPL, AGPL, SSPL and non-commercial licenses never pass.
+
+[licenses]
+version = 2
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "Unlicense",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "OFL-1.1",
+    "MPL-2.0",
+    "PSF-2.0",
+    "OpenSSL",
+]
+confidence-threshold = 0.93
+
+# ring's LICENSE file aggregates ISC, MIT and OpenSSL text; the crate itself is
+# permissive. Pin the expression so the scan is deterministic.
+[[licenses.clarify]]
+name = "ring"
+expression = "ISC AND MIT AND OpenSSL"
+license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
+
+[bans]
+multiple-versions = "warn"
+# Workspace-internal crates are path deps without a version, which counts as a
+# wildcard; we do not publish to crates.io, so warn instead of deny.
+wildcards = "warn"
+
+[advisories]
+version = 2
+yanked = "warn"
+
+[sources]
+unknown-registry = "warn"
+unknown-git = "warn"
