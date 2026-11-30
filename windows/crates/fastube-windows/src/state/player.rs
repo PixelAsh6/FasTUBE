@@ -314,7 +314,7 @@ mod tests {
         assert_eq!(state.origin, PlayOrigin::None);
         state.origin = PlayOrigin::Artist("UCabc".into());
         state.play_all(vec![track("a")], 0);
-        assert_eq!(state.origin, PlayOrigin::Artist("UCabc"));
+        assert_eq!(state.origin, PlayOrigin::Artist("UCabc".into()));
         assert_eq!(state.origin.id(), Some("UCabc"));
         state.clear();
         assert_eq!(state.origin, PlayOrigin::None);

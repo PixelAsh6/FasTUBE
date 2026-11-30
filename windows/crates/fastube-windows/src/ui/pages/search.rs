@@ -656,7 +656,7 @@ fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artis
                             format!("Play top songs by {}", artist.name),
                         )
                     });
-                    response.on_hover_text("Play top songs");
+                    let response = response.on_hover_text("Play top songs");
                     response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
                 grid.end_row();
@@ -691,7 +691,7 @@ fn album_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, albums
                     if response.clicked() {
                         app.play_album_tracks(&album.browse_id);
                     }
-                    response.on_hover_text("Play album");
+                    let response = response.on_hover_text("Play album");
                     response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
                 grid.end_row();

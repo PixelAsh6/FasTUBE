@@ -1135,9 +1135,12 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
     let author = if is_episode {
         podcast_line(renderer)
     } else {
-        artist_line(renderer)
-            .or_else(|| overlay_artist_line(renderer))
-            .unwrap_or_default()
+        let from_runs = artist_line(renderer);
+        if from_runs.is_empty() {
+            overlay_artist_line(renderer).unwrap_or_default()
+        } else {
+            from_runs
+        }
     };
     Some(Track {
         video_id,
