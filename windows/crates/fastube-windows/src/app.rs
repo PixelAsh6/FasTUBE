@@ -804,8 +804,14 @@ impl FastubeApp {
                         image,
                         [accent[0], accent[1], accent[2]],
                     );
+                    // EVERY arrival warms the backdrop's blur cache: the
+                    // search prefetch lands long before the click, and
+                    // with the refetch gate skipping stored covers no
+                    // later artwork message would ever build the texture
+                    // (the round-6 pitch-black regression).
+                    self.backdrop.precache(ctx, &video_id, &rgba);
                     if self.current_video_id().as_deref() == Some(video_id.as_str()) {
-                        self.backdrop.set(ctx, &video_id, &rgba);
+                        self.backdrop.show(&video_id);
                         self.sync_accent();
                     }
                 }

@@ -79,9 +79,12 @@ pub struct Backdrop {
 
 impl Backdrop {
     /// Builds (or reuses) the blurred texture for `video_id` WITHOUT
-    /// starting a fade. Runs for every artwork arrival, so the texture
-    /// sits ready when the track turns current and the click can fade
-    /// to art it already holds.
+    /// starting a fade. The app runs this for EVERY artwork arrival, so
+    /// the texture sits ready before the track turns current and the
+    /// click can fade to art it already holds. (Missing this step was
+    /// the round-6 regression: with the refetch gate skipping stored
+    /// covers, no artwork message ever fired for a clicked track and no
+    /// texture was ever built - the backdrop stayed on its flat base.)
     pub fn precache(&mut self, ctx: &egui::Context, video_id: &str, rgba224: &[u8]) {
         if self.cache.contains_key(video_id) {
             return;
@@ -135,13 +138,6 @@ impl Backdrop {
             }
             None => self.want = Some(video_id.to_owned()),
         }
-    }
-
-    /// Feeds a freshly arrived artwork for the track that is playing:
-    /// cache the blurred texture, then fade to it.
-    pub fn set(&mut self, ctx: &egui::Context, video_id: &str, rgba224: &[u8]) {
-        self.precache(ctx, video_id, rgba224);
-        self.show(video_id);
     }
 
     /// Paints the backdrop over `rect` (the whole window), behind
