@@ -665,7 +665,9 @@ fn parse_best_result(card: &Value) -> Option<BestResult> {
             title,
             subtitle,
             id: video_id.to_owned(),
-            thumbnail_url,
+            // A song card always has a video id to derive its cover from
+            // when the card words none.
+            thumbnail_url: thumbnail_url.or_else(|| video_art_url(video_id)),
         });
     }
     let (id, kind) = classify_navigation(Some(endpoint))?;
@@ -1039,9 +1041,6 @@ fn parse_two_row_card(item: &Value) -> Option<MediaCard> {
         return None;
     }
     let subtitle = runs_text(renderer.get("subtitle"));
-    let thumbnail_url = renderer
-        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
     let (id, kind) = classify_navigation(
         renderer
             .get("navigationEndpoint")
@@ -1054,6 +1053,19 @@ fn parse_two_row_card(item: &Value) -> Option<MediaCard> {
             .and_then(Value::as_str)
             .map(|id| (id.to_owned(), CardKind::Track))
     })?;
+    // Video-backed cards (track/video kinds carry a video id) derive
+    // their cover when the card words none; browse-backed cards keep
+    // None (no canonical URL exists for a browse id).
+    let thumbnail_url = renderer
+        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail)
+        .or_else(|| {
+            if matches!(kind, CardKind::Track | CardKind::Video) {
+                video_art_url(&id)
+            } else {
+                None
+            }
+        });
     Some(MediaCard {
         id,
         kind,
@@ -1073,9 +1085,6 @@ fn parse_responsive_card(item: &Value) -> Option<MediaCard> {
         return None;
     }
     let subtitle = flex_text(renderer, 1);
-    let thumbnail_url = renderer
-        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
     let (id, kind) = classify_navigation(renderer.get("navigationEndpoint"))
         .or_else(|| {
             renderer
@@ -1089,6 +1098,17 @@ fn parse_responsive_card(item: &Value) -> Option<MediaCard> {
                 .and_then(Value::as_str)
                 .map(|id| (id.to_owned(), CardKind::Track))
         })?;
+    // The same video-backed cover derivation the carousel cards take.
+    let thumbnail_url = renderer
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail)
+        .or_else(|| {
+            if matches!(kind, CardKind::Track | CardKind::Video) {
+                video_art_url(&id)
+            } else {
+                None
+            }
+        });
     Some(MediaCard {
         id,
         kind,
@@ -1135,9 +1155,13 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
         })?
         .to_string();
     let duration_secs = duration_of(renderer);
+    // Rows the API words no thumbnail for (a few songs ship none) still
+    // carry the video id: the canonical /vi/ cover heals them, so the
+    // row never stays a placeholder for a missing thumbnail alone.
     let thumbnail_url = renderer
         .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
+        .and_then(pick_thumbnail)
+        .or_else(|| video_art_url(&video_id));
     if title.is_empty() {
         return None;
     }
@@ -1537,21 +1561,35 @@ fn walk<'a>(node: &'a Value, name: &str, found: &mut Vec<&'a Value>) {
     }
 }
 
-/// The best thumbnail URL: smallest at least 226px wide, else the largest.
+/// The best thumbnail URL: smallest at least 226px wide, else the
+/// largest. Entries without a usable url are skipped rather than fatal:
+/// one malformed rung must not cost the row its artwork.
 fn pick_thumbnail(thumbnail: &Value) -> Option<String> {
     let thumbs = thumbnail.get("thumbnails")?.as_array()?;
     let mut best: Option<(u64, String)> = None;
     for thumb in thumbs {
-        let url = thumb.get("url")?.as_str()?.to_string();
+        let Some(url) = thumb.get("url").and_then(Value::as_str) else {
+            continue;
+        };
         let width = thumb.get("width").and_then(Value::as_u64).unwrap_or(0);
         if width >= 226 {
-            return Some(url);
+            return Some(url.to_string());
         }
         if best.is_none() || width > best.as_ref().map_or(0, |(w, _)| *w) {
-            best = Some((width, url));
+            best = Some((width, url.to_string()));
         }
     }
     best.map(|(_, url)| url)
+}
+
+/// The canonical cover URL for a video-backed row the API worded no
+/// thumbnail for: the image CDN serves `/vi/{id}/...` for every public
+/// video, so the id alone heals the row (the fetch ladder falls through
+/// further variants when one answer is missing). This was the missing-
+/// artwork root cause: such rows carried `None` and never fetched at
+/// all.
+fn video_art_url(video_id: &str) -> Option<String> {
+    (!video_id.is_empty()).then(|| format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"))
 }
 
 /// "3:45" / "1:02:30" -> seconds. At least one colon is required, so
