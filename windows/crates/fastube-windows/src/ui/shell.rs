@@ -18,9 +18,10 @@
 //! a clipped panel or the page scroll area, so nothing can escape over
 //! the player bar.
 
-use egui::Margin;
+use egui::{Margin, Rect, vec2};
 
 use crate::app::FastubeApp;
+use crate::tokens::TOKENS;
 use crate::ui::{drawer, pages, player_bar, seekbar, sidebar, title_bar};
 
 pub fn draw(app: &mut FastubeApp, ui: &mut egui::Ui) {
@@ -28,6 +29,22 @@ pub fn draw(app: &mut FastubeApp, ui: &mut egui::Ui) {
     // (or the flat base) plus the dark overlay.
     let palette = app.palette();
     app.backdrop.draw(ui, &palette, ui.max_rect());
+    // The sidebar's ambient wash, painted over the column's full run -
+    // from the window top down to the player bar - BEFORE the title bar
+    // registers: the title bar's row (burger, brand, history, search
+    // pill) draws over the same continuous gradient where it overlaps
+    // the sidebar column, so the dark band above the sidebar is gone in
+    // the expanded width and the collapsed rail alike (the round-5
+    // verdict). Paint only; every hit test is unchanged.
+    let window = ui.max_rect();
+    let column = Rect::from_min_size(
+        window.left_top(),
+        vec2(
+            sidebar::column_width(ui.ctx(), app.settings.get().sidebar_collapsed),
+            window.height() - TOKENS.layout.player_bar_height,
+        ),
+    );
+    sidebar::paint_ambient(ui, column, &palette);
     title_bar::show(app, ui);
     player_bar::show(app, ui);
     sidebar::show(app, ui);

@@ -6,10 +6,13 @@
 //! no labels, nothing pinned at the bottom. The width glides over ~200
 //! ms with the shared easing, labels fade during the transition, and the
 //! collapsed state persists in settings. The surface is a translucent
-//! ambient gradient over the whole-window backdrop: darker than the
-//! ambient, the accent-derived wash strongest at the top and fading to
-//! the bottom. Row mechanics ported from TubeFast's sidebar. Settings is
-//! not here: it opens from the account dropdown.
+//! ambient gradient over the whole-window backdrop, painted by the shell
+//! so it reaches the window top: the title bar's row draws over the same
+//! continuous wash where they overlap (the round-5 verdict - no dark
+//! band above the sidebar, expanded or rail), with the accent-derived
+//! tint strongest at the top and fading to the bottom. Row mechanics
+//! ported from TubeFast's sidebar. Settings is not here: it opens from
+//! the account dropdown.
 
 use egui::{Color32, Frame, Margin, Rect, Sense, Vec2, pos2, vec2};
 
@@ -52,6 +55,38 @@ pub(crate) fn collapse_fade(ctx: &egui::Context, visible: bool) -> f32 {
     ctx.animate_bool_with_time(labels_id(), visible, GLIDE_MS / 1000.0)
 }
 
+/// The sidebar column's animated width (the same glide the panel reads).
+/// The shell shares this value so the window-top gradient tracks the
+/// panel exactly, mid-glide included.
+pub(crate) fn column_width(ctx: &egui::Context, collapsed: bool) -> f32 {
+    theme::glide(
+        ctx,
+        width_id(),
+        if collapsed {
+            TOKENS.layout.sidebar_rail_width
+        } else {
+            TOKENS.layout.sidebar_width
+        },
+        GLIDE_MS,
+    )
+}
+
+/// The sidebar's ambient gradient wash over `rect`, the round-3 stops
+/// (the tint strongest at the top, fading toward the bottom, the
+/// translucent column darker than the ambient). Painted by the shell
+/// over the column's full run - window top down to the player bar - so
+/// the wash reaches the window top and the title bar draws over one
+/// continuous surface; the panel itself paints no fill.
+pub(crate) fn paint_ambient(ui: &egui::Ui, rect: Rect, palette: &Palette) {
+    let tint_rgb = theme::ambient_tint_rgb(palette);
+    theme::paint_vertical_gradient(
+        ui,
+        rect,
+        theme::ambient_gradient_stop(tint_rgb, TOP_TINT_STRENGTH, TOP_ALPHA),
+        theme::ambient_gradient_stop(tint_rgb, BOTTOM_TINT_STRENGTH, BOTTOM_ALPHA),
+    );
+}
+
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     let palette = app.palette();
     let collapsed = app.settings.get().sidebar_collapsed;
@@ -59,12 +94,7 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     let rail_w = TOKENS.layout.sidebar_rail_width;
     // The width glides between the two targets; the layout below reads
     // the animated value, so mid-transition frames are consistent.
-    let width = theme::glide(
-        ui.ctx(),
-        width_id(),
-        if collapsed { rail_w } else { expanded_w },
-        GLIDE_MS,
-    );
+    let width = column_width(ui.ctx(), collapsed);
     let labels = collapse_fade(ui.ctx(), !collapsed);
     let rail = width < rail_w + (expanded_w - rail_w) * 0.5;
     egui::Panel::left("sidebar")
@@ -73,16 +103,9 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(Frame::new().fill(Color32::TRANSPARENT))
         .show(ui, |ui| {
-            // The translucent ambient gradient covers the whole panel
-            // (margins included), painted first so every row draws over
-            // it; the backdrop shows through both stops.
-            let tint_rgb = theme::ambient_tint_rgb(&palette);
-            theme::paint_vertical_gradient(
-                ui,
-                ui.max_rect(),
-                theme::ambient_gradient_stop(tint_rgb, TOP_TINT_STRENGTH, TOP_ALPHA),
-                theme::ambient_gradient_stop(tint_rgb, BOTTOM_TINT_STRENGTH, BOTTOM_ALPHA),
-            );
+            // No fill here: the shell paints the ambient wash over the
+            // column's full height (window top through the player bar),
+            // and this panel's transparent frame lets it show through.
             Frame::new()
                 .inner_margin(Margin {
                     left: 12,
