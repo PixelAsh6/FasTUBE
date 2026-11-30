@@ -14,7 +14,8 @@ pub enum SliderEvent {
 }
 
 /// A thin horizontal slider for seeking and volume. `value` is 0..=1;
-/// `wheel_step`, when given, makes the mouse wheel over the slider step it.
+/// `wheel_step`, when given, makes the mouse wheel step the slider while
+/// the pointer hovers it (never from a scroll anywhere else).
 pub fn thin_slider(
     ui: &mut egui::Ui,
     palette: &Palette,
@@ -50,6 +51,11 @@ pub fn thin_slider(
     }
     if let Some(step) = wheel_step
         && response.enabled()
+        // The wheel steps the slider ONLY with the pointer over it: the
+        // notches below read the window's global scroll delta, so
+        // without this gate scrolling a page anywhere stepped the
+        // volume (the round-6 bug).
+        && response.hovered()
     {
         let notches = wheel_notches(ui);
         if notches != 0 {
