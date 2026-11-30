@@ -1,0 +1,36 @@
+{
+  "responseContext": {
+    "visitorData": "Cgt2aXNpdG9yLWRhdGE%3D"
+  },
+  "playabilityStatus": {
+    "status": "OK",
+    "playableInEmbed": true
+  },
+  "streamingData": {
+    "expiresInSeconds": "21540",
+    "serverAbrStreamingUrl": "https://rr1---sn-abcd.googlevideo.com/videoplayback/sabr?id=o-fixtures&lmt=1726100000000000&c=TVHTML5&cver=7.20260101.01.00&pabr=1"
+  },
+  "videoDetails": {
+    "videoId": "dQw4w9WgXcQ",
+    "title": "Never Gonna Give You Up",
+    "lengthSeconds": "213",
+    "channelId": "UCuAXFkgsw1L7xaCf7YQsxrw",
+    "author": "Rick Astley",
+    "viewCount": "1700000000",
+    "thumbnail": {
+      "thumbnails": [
+        {
+          "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+          "width": 480,
+          "height": 360
+        }
+      ]
+    },
+    "isLiveContent": false
+  },
+  "frameworkUpdates": {
+    "entityBatchUpdate": {
+      "mutations": []
+    }
+  }
+}

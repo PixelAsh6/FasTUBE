@@ -38,6 +38,18 @@ const CONFIG_RETRY: Duration = Duration::from_secs(10 * 60);
 /// Used until a page fetch lifts the live values.
 const DEFAULT_CLIENT_VERSION: &str = "1.20260101.01.00";
 
+/// The player endpoint is called with the TV client context: that
+/// surface still answers with plain stream `url` fields on its
+/// formats, which the WEB clients ship as `signatureCipher` blobs
+/// needing the page's decipher instead. Client identifiers, not
+/// secrets; a stale version costs a fallback to yt-dlp, never a
+/// failure.
+const PLAYER_CLIENT_NAME: &str = "TVHTML5";
+const PLAYER_CLIENT_VERSION: &str = "7.20260101.01.00";
+/// The user agent the TV clients present with that context, so the
+/// endpoint serves a TV-shaped answer.
+const PLAYER_USER_AGENT: &str = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version";
+
 /// Visitor data + client version lifted from the music.youtube.com page.
 #[derive(Debug, Clone)]
 struct PageConfig {
@@ -179,16 +191,42 @@ impl Innertube {
         if authenticated {
             strip_visitor_data(&mut body);
         }
+        let visitor = if authenticated {
+            None
+        } else {
+            cfg.visitor_data.as_deref()
+        };
+        self.execute_post(endpoint, body, visitor, None, self.session.as_ref())
+            .await
+    }
+
+    /// The one POST every InnerTube endpoint funnels through: the url,
+    /// the visitor header when the caller rides one, a user-agent
+    /// override when the endpoint needs a client-consistent answer, and
+    /// the session headers when a session is handed in (SAPISIDHASH
+    /// derived for the current time). Nothing from the session is ever
+    /// logged; the failed-call debug aid reads Google's error body only.
+    async fn execute_post(
+        &self,
+        endpoint: &str,
+        body: Value,
+        visitor: Option<&str>,
+        user_agent: Option<&str>,
+        session: Option<&Session>,
+    ) -> Result<Value> {
         let url = format!("{BASE}/{endpoint}?prettyPrint=false");
         let mut req = self.http.post(url).json(&body);
-        if !authenticated && let Some(visitor) = &cfg.visitor_data {
+        if let Some(visitor) = visitor {
             req = req.header("X-Goog-Visitor-Id", visitor);
+        }
+        if let Some(user_agent) = user_agent {
+            req = req.header(reqwest::header::USER_AGENT, user_agent);
         }
         let unix_time = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|age| age.as_secs())
             .unwrap_or_default();
-        req = apply_session_headers(req, self.session.as_ref(), unix_time);
+        req = apply_session_headers(req, session, unix_time);
         let resp = req
             .send()
             .await
@@ -338,6 +376,36 @@ impl Innertube {
             )
             .await?;
         Ok(parse_library_playlists(&json))
+    }
+
+    /// One `player` endpoint round trip for `video_id`, returning the raw
+    /// InnerTube response (`playabilityStatus`, `videoDetails`,
+    /// `streamingData`). Parsing and the usable-stream pick live in
+    /// [`crate::resolver`]; this method is the wire call only.
+    ///
+    /// The attempt always runs anonymously (no Cookie, no SAPISIDHASH,
+    /// no visitor id): the TV context is answered with direct URLs
+    /// without an account, and session-tagged player requests are the
+    /// shape some accounts answer SABR-only (metadata but no per-rung
+    /// URLs at all). A signed-in resolve therefore also tries this first
+    /// and falls back to the cookie'd yt-dlp path when the answer is
+    /// unusable.
+    pub async fn player(&self, video_id: &str) -> Result<Value> {
+        let body = serde_json::json!({
+            "context": { "client": {
+                "clientName": PLAYER_CLIENT_NAME,
+                "clientVersion": PLAYER_CLIENT_VERSION,
+                "hl": "en",
+                "gl": "US",
+            }},
+            "videoId": video_id,
+            // The content/age confirm opt-outs the TV clients send; they
+            // keep otherwise-gated videos answering with playback data.
+            "contentCheckOk": true,
+            "racyCheckOk": true,
+        });
+        self.execute_post("player", body, None, Some(PLAYER_USER_AGENT), None)
+            .await
     }
 }
 

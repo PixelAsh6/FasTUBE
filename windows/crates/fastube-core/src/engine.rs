@@ -5,14 +5,16 @@
 //! manager around it is fresh.
 
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::cache::ResolveCache;
+use crate::innertube::Innertube;
 use crate::models::{ResolvedAudio, Track};
+use crate::resolver::{InnertubePlayer, PlayerSource};
 use crate::{Error, Result};
 
 /// Stream URLs handed out by YouTube are valid for hours; resolving costs a
@@ -70,36 +72,54 @@ pub struct ToolStatus {
 }
 
 /// yt-dlp subprocess engine. Hides binary management, argument building,
-/// JSON parsing, format picking, and the resolve cache.
+/// JSON parsing, format picking, and the resolve cache. The hybrid resolve
+/// seam lives in [`Engine::resolve_with_cookie`]: the native InnerTube
+/// player attempt ([`PlayerSource`]) runs first, and every miss hands the
+/// resolve to the yt-dlp ladder untouched. One store backs both paths.
 pub struct Engine {
     tools: ToolStatus,
     data_dir: PathBuf,
     cache: Mutex<ResolveCache>,
+    /// The native fast path; None only when its HTTP client could not be
+    /// built (then every resolve takes yt-dlp, as before this field), or
+    /// in test constructors that hand their own source in.
+    native: Option<Arc<dyn PlayerSource>>,
 }
 
 impl Engine {
     /// Opens the data dir (`<data_local>/FasTUBE-rework`), makes sure a
-    /// usable yt-dlp exists (download if needed) and opens the resolve cache.
+    /// usable yt-dlp exists (download if needed), opens the resolve cache,
+    /// and boots the native player source on its own InnerTube client.
     pub async fn open() -> Result<Self> {
         let data_dir = data_dir();
         std::fs::create_dir_all(data_dir.join("tools"))?;
         std::fs::create_dir_all(data_dir.join("cache"))?;
         let tools = ensure_tools(&data_dir).await?;
         let cache = ResolveCache::open(data_dir.join("cache").join("resolve.db"))?;
+        let native = native_player_source().await;
         Ok(Self {
             tools,
             data_dir,
             cache: Mutex::new(cache),
+            native,
         })
     }
 
-    /// Test constructor: explicit tools and cache, no downloads, no lookups.
+    /// Test constructor: explicit tools, cache and native source, no
+    /// downloads, no lookups. `native` may be a fixture-shaped stub (see
+    /// resolver's [`PlayerSource`]); None runs the engine yt-dlp-only.
     #[cfg(test)]
-    pub(crate) fn with_parts(tools: ToolStatus, data_dir: PathBuf, cache: ResolveCache) -> Self {
+    pub(crate) fn with_parts(
+        tools: ToolStatus,
+        data_dir: PathBuf,
+        cache: ResolveCache,
+        native: Option<Arc<dyn PlayerSource>>,
+    ) -> Self {
         Self {
             tools,
             data_dir,
             cache: Mutex::new(cache),
+            native,
         }
     }
 
@@ -127,18 +147,30 @@ impl Engine {
     }
 
     /// Resolve with an optional raw cookie header ("name=value; name=value").
-    /// The header lands in a Netscape jar with a unique name in the data dir,
-    /// passed via `--cookies`; the jar is deleted on every exit path (M3
-    /// sign-in builds on this hook). Cookie resolves skip the cache write so
-    /// authenticated stream URLs never masquerade as anonymous ones, and
-    /// they also skip the read: a fresh resolve must actually hit yt-dlp,
-    /// and an anonymous (or expired) cache entry must never stand in for
-    /// the authenticated answer.
+    /// This is the one resolve entry the app drives. Order:
+    ///
+    /// 1. the shared 30-minute resolve cache (both paths store into it,
+    ///    whichever won; cache hits log `path = cache`);
+    /// 2. the native InnerTube player attempt, anonymous - a miss is
+    ///    silent (bot-check gate, SABR-only answer, ciphered-only
+    ///    formats, no m4a rung, transport error) and falls through;
+    /// 3. the yt-dlp client ladder, unchanged, carrying the cookie when
+    ///    one was handed in.
+    ///
+    /// The header lands in a Netscape jar with a unique name in the data
+    /// dir, passed via `--cookies`; the jar is deleted on every exit path
+    /// (M3 sign-in builds on this hook). Cookie resolves skip the cache
+    /// read so a fresh resolve actually resolves: an anonymous (or
+    /// expired) entry must never stand in for the authenticated answer.
+    /// The native attempt still runs for them - its result is anonymous
+    /// by construction and stores like one; the cookie only shapes the
+    /// yt-dlp fallback.
     pub async fn resolve_with_cookie(
         &self,
         video_id: &str,
         cookie: Option<&str>,
     ) -> Result<(Track, ResolvedAudio)> {
+        let started = Instant::now();
         validate_video_id(video_id)?;
         let cached = if cookie.is_none() {
             let guard = self.cache.lock().expect("cache mutex poisoned");
@@ -147,8 +179,28 @@ impl Engine {
             None
         };
         if let Some(hit) = cached {
-            tracing::debug!(video_id, "resolve: cache hit");
+            resolve_line(video_id, "cache", started);
             return Ok(hit);
+        }
+        if let Some(native) = &self.native {
+            match native.player_stream(video_id).await {
+                Ok(stream) => {
+                    let pair = (stream.track, stream.into_resolved_audio(video_id));
+                    self.cache
+                        .lock()
+                        .expect("cache mutex poisoned")
+                        .put(&pair.0, &pair.1)?;
+                    resolve_line(video_id, "native", started);
+                    return Ok(pair);
+                }
+                Err(miss) => {
+                    tracing::info!(
+                        video_id,
+                        reason = %miss,
+                        "resolve: native player missed; using yt-dlp"
+                    );
+                }
+            }
         }
         let jar = match cookie {
             Some(header) => Some(write_cookie_jar(&self.data_dir, header)?),
@@ -166,9 +218,18 @@ impl Engine {
                         .expect("cache mutex poisoned")
                         .put(&pair.0, &pair.1)?;
                 }
+                resolve_line(video_id, "ytdlp", started);
                 Ok(pair)
             }
-            Err(e) => Err(e),
+            Err(e) => {
+                tracing::info!(
+                    video_id,
+                    duration_ms = started.elapsed().as_millis() as u64,
+                    error = %e,
+                    "resolve: failed on every path"
+                );
+                Err(e)
+            }
         }
     }
 
@@ -288,6 +349,40 @@ fn data_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("FasTUBE-rework")
+}
+
+/// The live native player source, on its own anonymous InnerTube client
+/// (one page bootstrap here; the config refresh keeps it warm for hours).
+/// A client-build failure is non-fatal: the engine runs yt-dlp-only and
+/// every resolve logs its fallback path as before this existed.
+async fn native_player_source() -> Option<Arc<dyn PlayerSource>> {
+    let http = reqwest::Client::builder()
+        .user_agent(concat!("FasTUBE/", env!("CARGO_PKG_VERSION")))
+        .build();
+    match http {
+        Ok(http) => {
+            let innertube = Innertube::new(http).await;
+            Some(Arc::new(InnertubePlayer::new(Arc::new(
+                tokio::sync::Mutex::new(innertube),
+            ))))
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "native resolver: http client failed; yt-dlp only");
+            None
+        }
+    }
+}
+
+/// The one tracing line per completed resolve, naming the path that won
+/// and how long the whole resolve took (`path = native | ytdlp | cache`).
+/// Ids and error reasons only - never cookies, never stream URLs.
+fn resolve_line(video_id: &str, path: &str, started: Instant) {
+    tracing::info!(
+        video_id,
+        path,
+        duration_ms = started.elapsed().as_millis() as u64,
+        "resolve complete"
+    );
 }
 
 /// Debug aid (FASTUBE_DEBUG=1): on a failed yt-dlp run, the tail of its
@@ -718,7 +813,154 @@ fn write_cookie_jar(dir: &Path, header: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resolver::NativeStream;
     use serde_json::json;
+    use std::future::Future;
+    use std::pin::Pin;
+
+    /// A fixture-shaped native source for the hybrid tests: Ok when a
+    /// stream url is set, Err with the given reason otherwise. Counts the
+    /// attempts so tests can pin that the cache, not the source, answers
+    /// the second resolve.
+    struct StubPlayer {
+        stream_url: Option<String>,
+        reason: &'static str,
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl StubPlayer {
+        fn ok(stream_url: &str) -> Self {
+            Self {
+                stream_url: Some(stream_url.to_owned()),
+                reason: "unused",
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+        fn missing(reason: &'static str) -> Self {
+            Self {
+                stream_url: None,
+                reason,
+                calls: std::sync::atomic::AtomicUsize::new(0),
+            }
+        }
+        fn calls(&self) -> usize {
+            self.calls.load(std::sync::atomic::Ordering::SeqCst)
+        }
+    }
+
+    impl PlayerSource for StubPlayer {
+        fn player_stream<'a>(
+            &'a self,
+            _video_id: &'a str,
+        ) -> Pin<Box<dyn Future<Output = Result<NativeStream>> + Send + 'a>> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let stream = self.stream_url.clone().map(|url| NativeStream {
+                track: Track {
+                    video_id: "dQw4w9WgXcQ".to_owned(),
+                    title: "Stub".to_owned(),
+                    author: "Stub".to_owned(),
+                    duration_secs: 10,
+                    thumbnail_url: None,
+                    is_music: false,
+                    is_episode: false,
+                },
+                stream_url: url,
+                ext: "m4a".to_owned(),
+                average_bitrate: 128_000,
+            });
+            Box::pin(async move {
+                match stream {
+                    Some(stream) => Ok(stream),
+                    None => Err(Error::Extractor(self.reason.to_owned())),
+                }
+            })
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("fastube-test-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Tools pointing at a binary that does not exist: any yt-dlp attempt
+    /// fails at spawn, which is exactly what these tests want to observe.
+    fn missing_tools(dir: &Path) -> ToolStatus {
+        ToolStatus {
+            ytdlp_path: dir.join("missing-yt-dlp.exe"),
+            ytdlp_downloaded_now: false,
+            ytdlp_version: None,
+            qjs_path: None,
+            js_runtime: None,
+        }
+    }
+
+    /// The native win: the stub answers, yt-dlp never runs, the repeat
+    /// resolve is served by the shared cache (the stub is asked once).
+    #[tokio::test]
+    async fn native_win_plays_and_caches() {
+        let dir = temp_dir("native-win");
+        let cache = ResolveCache::open(dir.join("cache.db")).unwrap();
+        let stub = Arc::new(StubPlayer::ok("https://example.invalid/native.m4a"));
+        let engine =
+            Engine::with_parts(missing_tools(&dir), dir.clone(), cache, Some(stub.clone()));
+        let first = engine.resolve("dQw4w9WgXcQ").await.unwrap();
+        assert_eq!(first.1.stream_url, "https://example.invalid/native.m4a");
+        assert_eq!(stub.calls(), 1);
+        let second = engine.resolve("dQw4w9WgXcQ").await.unwrap();
+        assert_eq!(second.1.stream_url, first.1.stream_url);
+        assert_eq!(stub.calls(), 1, "the repeat resolve came from the cache");
+        drop(engine); // release the sqlite handle before removing the dir
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The native miss falls through silently: the stub says what is
+    /// wrong, the ladder runs (and fails to spawn, the binary being
+    /// deliberately missing), so the surfaced error is the yt-dlp one,
+    /// never the native reason.
+    #[tokio::test]
+    async fn native_miss_falls_back_to_ytdlp() {
+        let dir = temp_dir("native-miss");
+        let cache = ResolveCache::open(dir.join("cache.db")).unwrap();
+        let stub = Arc::new(StubPlayer::missing(
+            "player response not playable (LOGIN_REQUIRED): Sign in to confirm you're not a bot",
+        ));
+        let engine =
+            Engine::with_parts(missing_tools(&dir), dir.clone(), cache, Some(stub.clone()));
+        let err = engine.resolve("dQw4w9WgXcQ").await.unwrap_err().to_string();
+        assert_eq!(stub.calls(), 1);
+        assert!(err.contains("spawn"), "yt-dlp was attempted: {err}");
+        assert!(
+            !err.contains("LOGIN_REQUIRED"),
+            "the native miss must not surface: {err}"
+        );
+        drop(engine);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// One store, no distinction: the native result the first engine
+    /// cached is served by a second engine that has no native source and
+    /// no working yt-dlp.
+    #[tokio::test]
+    async fn native_result_survives_across_engines() {
+        let dir = temp_dir("native-cache");
+        let db = dir.join("cache.db");
+        {
+            let cache = ResolveCache::open(&db).unwrap();
+            let stub = Arc::new(StubPlayer::ok("https://example.invalid/native.m4a"));
+            let engine = Engine::with_parts(missing_tools(&dir), dir.clone(), cache, Some(stub));
+            engine.resolve("dQw4w9WgXcQ").await.unwrap();
+            drop(engine);
+        }
+        {
+            let cache = ResolveCache::open(&db).unwrap();
+            let engine = Engine::with_parts(missing_tools(&dir), dir.clone(), cache, None);
+            let pair = engine.resolve("dQw4w9WgXcQ").await.unwrap();
+            assert_eq!(pair.1.stream_url, "https://example.invalid/native.m4a");
+            drop(engine);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn formats_json(entries: Value) -> Value {
         json!({
@@ -833,7 +1075,7 @@ mod tests {
             js_runtime: None,
         };
         let cache = ResolveCache::open(dir.join("cache.db")).unwrap();
-        let engine = Engine::with_parts(tools, dir.clone(), cache);
+        let engine = Engine::with_parts(tools, dir.clone(), cache, None);
         let res = engine
             .resolve_with_cookie("dQw4w9WgXcQ", Some("SID=abc; HSID=def"))
             .await;
@@ -881,7 +1123,7 @@ mod tests {
             fetched_at_secs: now_secs(),
         };
         cache.put(&track, &audio).unwrap();
-        let engine = Engine::with_parts(tools, dir.clone(), cache);
+        let engine = Engine::with_parts(tools, dir.clone(), cache, None);
         // Anonymous resolve takes the fresh cache entry.
         let anon = engine.resolve("freshhit001").await.unwrap();
         assert_eq!(anon.0.title, "Cached");

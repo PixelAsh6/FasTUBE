@@ -1,0 +1,42 @@
+{
+  "responseContext": {
+    "visitorData": "Cgt2aXNpdG9yLWRhdGE%3D"
+  },
+  "playabilityStatus": {
+    "status": "LOGIN_REQUIRED",
+    "reason": "Sign in to confirm you're not a bot",
+    "playableInEmbed": false,
+    "errorScreen": {
+      "playerErrorMessageRenderer": {
+        "reason": {
+          "simpleText": "Sign in to confirm you're not a bot"
+        },
+        "subreason": {
+          "runs": [
+            { "text": "This helps protect our community. " },
+            { "text": "Learn more" }
+          ]
+        },
+        "learnMoreButton": {
+          "buttonRenderer": {
+            "text": { "simpleText": "Learn more" },
+            "navigationEndpoint": {
+              "urlEndpoint": {
+                "url": "https://support.google.com/youtube/answer/3037019"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "videoDetails": {
+    "videoId": "dQw4w9WgXcQ",
+    "title": "Never Gonna Give You Up",
+    "lengthSeconds": "213",
+    "channelId": "UCuAXFkgsw1L7xaCf7YQsxrw",
+    "author": "Rick Astley",
+    "viewCount": "1700000000",
+    "isLiveContent": false
+  }
+}
