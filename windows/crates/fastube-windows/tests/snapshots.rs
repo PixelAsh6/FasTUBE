@@ -52,7 +52,7 @@ fn playlist(title: &str, id: &str, author: &str, count: u32) -> PlaylistCard {
     }
 }
 
-/// The sectioned All layout of the fixture query (a best result, the
+/// The sectioned All layout of the fixture query (a best match, the
 /// Songs column, and every shelf the layout carries).
 fn fixture_search_page(query: &str) -> SearchPage {
     SearchPage {
@@ -176,7 +176,7 @@ fn shell_with_lyrics_drawer() {
 }
 
 /// The All-layout search page with fixture data (no network): chips row,
-/// the Best result card, the compact Songs column, and the shelves.
+/// the Best match card, the compact Songs column, and the shelves.
 #[test]
 fn shell_search_all_layout_1280x800() {
     snapshot_with("shell_search_all_layout_1280x800", [1280.0, 800.0], |app| {

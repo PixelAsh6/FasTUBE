@@ -1,7 +1,7 @@
 //! The Search page on the M4.5 sectioned API: the filter chips row under
 //! the title bar (All / Songs / Artists / Albums / Playlists; the active
 //! chip an accent wash, hovers ambient - never grey), the All layout (the
-//! Best result card as ambient glass left, a compact Songs column right,
+//! Best match card as ambient glass left, a compact Songs column right,
 //! then the Artists / Albums / Playlists / Videos shelves below), and the
 //! per-chip filtered lists. The playback cards are live: song targets
 //! compare the current video id, artist/album targets compare the
@@ -38,18 +38,30 @@ const PAGES_TOOLTIP: &str = "Opens with the pages milestone";
 
 /// The All layout's top band height (card and Songs column share it).
 const TOP_BAND_HEIGHT: f32 = 214.0;
-/// The headings row above the band ("Best result" over the card, the
+/// The headings row above the band ("Best match" over the card, the
 /// "Songs" title over the column, the ytm-rs pairing).
 const HEADING_HEIGHT: f32 = 24.0;
-/// The Best result card's width.
+/// The Best match card's width.
 const BEST_CARD_WIDTH: f32 = 360.0;
-/// The Best result card's glass stops: the ambient tint strongest at the
+/// The Best match card's glass stops: the ambient tint strongest at the
 /// top, fading toward the bottom, both alphas inside the spec's 30..70
-/// translucent band (the backdrop beneath supplies the rest).
+/// translucent band (the backdrop beneath supplies the rest). The
+/// round-5 white lift paints over this base.
 const BEST_TOP_TINT: f32 = 0.5;
 const BEST_TOP_ALPHA: u8 = 70;
 const BEST_BOTTOM_TINT: f32 = 0.18;
 const BEST_BOTTOM_ALPHA: u8 = 30;
+/// The card's white lift over the ambient glass, the user's exact
+/// numbers: 15% at rest, 30% hovered, eased on the tokens' hover fade.
+const CARD_LIFT_IDLE: f32 = 0.15;
+const CARD_LIFT_HOVER: f32 = 0.30;
+/// The card's frosted play disc: ~50% white at rest, near-solid on
+/// hover (the ytm-rs reference).
+const DISC_WHITE_IDLE: u8 = 128;
+const DISC_WHITE_HOVER: u8 = 235;
+/// The dark ink the disc's glyph flips to on hover (over the near-solid
+/// white fill).
+const DISC_INK: Color32 = Color32::from_rgb(0x14, 0x11, 0x18);
 /// The always-visible play disc on the artist circles and album cards
 /// (the player bar's button language, sized for the small cards).
 const CARD_DISC: f32 = 30.0;
@@ -146,7 +158,7 @@ fn chip(ui: &mut egui::Ui, palette: &Palette, label: &str, selected: bool) -> eg
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// The `All` chip's layout: the Best result card, the Songs column, then
+/// The `All` chip's layout: the Best match card, the Songs column, then
 /// the full-width shelves.
 fn all_layout(
     app: &mut FastubeApp,
@@ -164,7 +176,7 @@ fn all_layout(
     let songs_left = ui.cursor().left() + card_width + 24.0;
     let songs_width = (width - card_width - 24.0).clamp(200.0, 460.0);
 
-    // The headings row: the small-caps "BEST RESULT" label over the card
+    // The headings row: the small-caps "BEST MATCH" label over the card
     // (the sidebar section headers' treatment), the "Songs" section
     // title over the column, both on the band's shared row.
     let heading_top = ui.cursor().top();
@@ -178,7 +190,7 @@ fn all_layout(
             .layout(Layout::left_to_right(Align::Center)),
     );
     if page.best_result.is_some() {
-        small_caps_title(&mut heading, palette, "Best result", card_width);
+        small_caps_title(&mut heading, palette, "Best match", card_width);
     }
     if !page.songs.is_empty() {
         heading.painter().text(
@@ -333,15 +345,16 @@ fn empty_state(ui: &mut egui::Ui, palette: &Palette) {
     theme::subtle(ui, palette, "Try a different query.");
 }
 
-/// The Best result card: the ambient glass (a translucent accent-tinted
+/// The Best match card: the ambient glass (a translucent accent-tinted
 /// vertical gradient over the backdrop, the way the side panels wash it -
-/// the round-4 verdict), larger art, title, subtitle, and the live
-/// play/pause disc bottom-right. A song target plays that track; artist
-/// and album targets fetch their listing and queue it under an origin
-/// tag, which is what makes the button read live (pause while that
-/// card's playback is on). The glass fills the whole band rect (drawn,
-/// not a shrink-wrapping frame), so the play disc lands inside the
-/// card's corner.
+/// the round-4 verdict) with the round-5 white lift over it (15% at
+/// rest, 30% hovered, the user's numbers), larger art, title, subtitle,
+/// and the frosted-white live play/pause disc bottom-right. A song
+/// target plays that track; artist and album targets fetch their
+/// listing and queue it under an origin tag, which is what makes the
+/// button read live (pause while that card's playback is on). The glass
+/// fills the whole band rect (drawn, not a shrink-wrapping frame), so
+/// the play disc lands inside the card's corner.
 fn best_card(
     app: &mut FastubeApp,
     ui: &mut egui::Ui,
@@ -356,6 +369,24 @@ fn best_card(
         f32::from(TOKENS.radius.card),
         theme::ambient_gradient_stop(tint_rgb, BEST_TOP_TINT, BEST_TOP_ALPHA),
         theme::ambient_gradient_stop(tint_rgb, BEST_BOTTOM_TINT, BEST_BOTTOM_ALPHA),
+    );
+    // The card's own brightening (the round-5 verdict): a flat white
+    // lift over the glass, eased between the user's 15% and 30% on the
+    // tokens' hover fade. The pointer is read against the drawn rect
+    // (the card is paint, not a widget; the disc inside carries the
+    // click).
+    let hovered = ui.rect_contains_pointer(rect);
+    let lift = theme::fade(
+        ui.ctx(),
+        egui::Id::NULL.with("best-card-lift").with(best.id.as_str()),
+        hovered,
+        TOKENS.motion.hover_fade_ms,
+    );
+    let strength = CARD_LIFT_IDLE + (CARD_LIFT_HOVER - CARD_LIFT_IDLE) * lift;
+    ui.painter().rect_filled(
+        rect,
+        f32::from(TOKENS.radius.card),
+        Color32::from_white_alpha((strength * 255.0) as u8),
     );
     let inner = rect.shrink(16.0);
     let mut card = ui.new_child(
@@ -408,7 +439,8 @@ fn best_card(
         response.on_hover_text(PAGES_TOOLTIP);
         return;
     };
-    let (response, is_target) = card_play_button(app, &mut disc, palette, 40.0, &target, &best.id);
+    let (response, is_target) =
+        best_card_play_button(app, &mut disc, palette, 40.0, &target, &best.id);
     if response.clicked() {
         if is_target {
             app.toggle_current_playback();
@@ -422,7 +454,8 @@ fn best_card(
     }
 }
 
-/// The live play/pause disc the playback cards show: a spinner while the
+/// The live play/pause disc the artist circles and album cards show (the
+/// ambient accent language, the round-4 verdict): a spinner while the
 /// card's fetch or resolve is in flight, then the accent disc with the
 /// pause glyph while its target is the playing thing and the play glyph
 /// otherwise. Answers (response, is_target): the caller toggles playback
@@ -473,8 +506,75 @@ fn card_play_button(
     (response, is_target)
 }
 
-/// The playable Track a song Best result stands for (its subtitle words
-/// "Song • artist • year"; the artist is the second part when present).
+/// The Best match card's own play disc, the round-5 verdict per the
+/// ytm-rs reference: a frosted-white disc, roughly 50% white at rest
+/// with a white glyph, near-solid white on hover with the glyph flipped
+/// dark. Shares the live target and spinner logic with
+/// [`card_play_button`]; only the fills and the ink differ (the accent
+/// disc stays the smaller cards' language).
+fn best_card_play_button(
+    app: &FastubeApp,
+    disc: &mut egui::Ui,
+    palette: &Palette,
+    diameter: f32,
+    target: &PlayOrigin,
+    id: &str,
+) -> (egui::Response, bool) {
+    let is_target = match target {
+        // A song target names its video; an artist/album target names the
+        // queue's origin tag.
+        PlayOrigin::Song(_) => app.current_video_id().as_deref() == Some(id),
+        _ => &app.playback.origin == target,
+    };
+    let busy = match target {
+        PlayOrigin::Song(_) => app.is_resolving(id),
+        _ => app.is_fetching_collection(id),
+    };
+    if busy {
+        let response = theme::circle_spinner(
+            disc,
+            diameter,
+            Color32::from_white_alpha(DISC_WHITE_IDLE),
+            palette.accent,
+            "Loading",
+        );
+        return (response, is_target);
+    }
+    let playing = app.player.as_ref().is_some_and(|p| p.status().playing);
+    let icon = if is_target && playing {
+        Icon::PauseFilled
+    } else {
+        Icon::PlayFilled
+    };
+    let tip = if is_target && playing {
+        "Pause"
+    } else {
+        "Play"
+    };
+    let (rect, response) = disc.allocate_exact_size(Vec2::splat(diameter), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, disc.is_enabled(), tip));
+    if disc.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        let grow = if hovered { 1.05 } else { 1.0 };
+        let fill = if hovered {
+            Color32::from_white_alpha(DISC_WHITE_HOVER)
+        } else {
+            Color32::from_white_alpha(DISC_WHITE_IDLE)
+        };
+        let glyph = if hovered { DISC_INK } else { Color32::WHITE };
+        disc.painter()
+            .circle_filled(rect.center(), diameter / 2.0 * grow, fill);
+        let icon_size = diameter * 0.46;
+        theme::paint_icon(disc, icon, rect, icon_size, glyph);
+    }
+    theme::focus_ring(disc, &response);
+    let response = response.on_hover_text(tip);
+    (response, is_target)
+}
+
+/// The playable Track a song Best match card stands for (its subtitle
+/// words "Song • artist • year"; the artist is the second part when
+/// present).
 fn best_result_track(best: &BestResult) -> Track {
     let author = best
         .subtitle

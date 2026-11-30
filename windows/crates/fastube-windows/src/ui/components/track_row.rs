@@ -99,25 +99,23 @@ pub fn track_row(
             f32::from(TOKENS.radius.thumb),
             Icon::Music,
         );
-        // Row hover play (the M4.5 spec): the art dims slightly and a
-        // play disc sits over it - the accent disc, a step brighter than
-        // the accent, with the player bar's dark ink glyph (the round-4
-        // verdict: no grey discs). Paint only: the art overlay is not a
-        // separate hit target, the whole row plays.
+        // Row hover play (the round-5 verdict): the art dims slightly and
+        // a plain white triangle at 80% opacity stands over it - no disc
+        // behind it. (The frosted disc is the best-match card's own
+        // language; plain rows take the bare glyph.) Paint only: the art
+        // overlay is not a separate hit target, the whole row plays.
         if hovered {
             painter.rect_filled(
                 cover_rect,
                 egui::CornerRadius::same(f32::from(TOKENS.radius.thumb) as u8),
                 Color32::from_black_alpha(70),
             );
-            let disc = thumb * 0.66;
-            painter.circle_filled(cover_rect.center(), disc / 2.0, palette.accent_hover);
             theme::paint_icon(
                 ui,
                 Icon::PlayFilled,
                 cover_rect,
-                disc * 0.5,
-                palette.on_accent,
+                thumb * 0.55,
+                Color32::from_white_alpha(204),
             );
         }
 
