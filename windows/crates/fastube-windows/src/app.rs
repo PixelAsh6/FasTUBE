@@ -356,6 +356,75 @@ impl FastubeApp {
         }
     }
 
+    /// The transport's previous path (its button and Ctrl+Left): the
+    /// track before this one under the shuffle rules, started in place.
+    pub fn previous_track(&mut self) {
+        if let Some(previous) = self.playback.previous_index() {
+            self.playback.current = Some(previous);
+            self.start_current();
+        }
+    }
+
+    /// The transport's next path (its button and Ctrl+Right).
+    pub fn next_track(&mut self) {
+        if let Some(current) = self.playback.current
+            && let Some(next) = self.playback.advance_from(Some(current))
+        {
+            self.playback.current = Some(next);
+            self.start_current();
+        }
+    }
+
+    /// Keyboard shortcuts, drained on the logic pass so they land even
+    /// when the frame was idle: Ctrl+Up / Ctrl+Down step the volume by
+    /// 5 percent, Ctrl+Left / Ctrl+Right go previous / next track. They
+    /// yield whenever egui owns the keyboard: a focused text field uses
+    /// the arrows for the caret, and the focused sliders step on the
+    /// horizontal arrows without checking modifiers.
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        if !ctx.input(|input| input.modifiers.ctrl) {
+            return;
+        }
+        let (up, down, left, right) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::ArrowUp),
+                input.key_pressed(egui::Key::ArrowDown),
+                input.key_pressed(egui::Key::ArrowLeft),
+                input.key_pressed(egui::Key::ArrowRight),
+            )
+        });
+        if up {
+            self.nudge_volume(0.05);
+        }
+        if down {
+            self.nudge_volume(-0.05);
+        }
+        if left {
+            self.previous_track();
+        }
+        if right {
+            self.next_track();
+        }
+    }
+
+    /// Steps the volume by `delta` (clamped 0..1) onto the sink and the
+    /// persisted setting. The player bar's percent label reads the
+    /// setting, so it doubles as the step's feedback.
+    fn nudge_volume(&mut self, delta: f32) {
+        let current = self.settings.get().volume;
+        let next = (current + delta).clamp(0.0, 1.0);
+        if next == current {
+            return;
+        }
+        if let Some(player) = &mut self.player {
+            player.set_volume(next);
+        }
+        self.settings.set(|settings| settings.volume = next);
+    }
+
     /// Hides the window to the tray (playback keeps going). Only the
     /// "Close to tray" setting routes closes here.
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
@@ -769,6 +838,7 @@ impl eframe::App for FastubeApp {
         self.ensure_playlists();
         self.drain_jobs(ctx);
         self.maintain_playback();
+        self.handle_shortcuts(ctx);
         let changed = self.engine.tick(ctx);
         let palette = self.palette();
         let accent = palette.accent;

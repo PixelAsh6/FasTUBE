@@ -21,10 +21,13 @@ const CACHE_BUDGET: usize = 8;
 /// The dark overlay's strength (the spec's ~70% black).
 const OVERLAY_ALPHA: u8 = 178;
 /// The drift: a full pan swing takes this many seconds (the spec's
-/// tens-of-pixels-over-40-60-s pace).
-const PAN_PERIOD_SECS: f64 = 50.0;
-/// The scale oscillation breathes on its own period.
-const SCALE_PERIOD_SECS: f64 = 40.0;
+/// tens-of-pixels-over-40-60-s pace). Round 3 slowed the whole drift by
+/// ~4 percent to the ytm-rs pace.
+const DRIFT_SLOWDOWN: f64 = 1.04;
+/// A full pan swing, base 50 s -> 52 s with the slowdown.
+const PAN_PERIOD_SECS: f64 = 50.0 * DRIFT_SLOWDOWN;
+/// The scale oscillation breathes on its own period, base 40 s -> 41.6 s.
+const SCALE_PERIOD_SECS: f64 = 40.0 * DRIFT_SLOWDOWN;
 /// The zoom amplitude: the sampled square shrinks up to 8% from the
 /// full texture, and the freed margin is the pan's travel room.
 const SCALE_AMPLITUDE: f32 = 0.08;

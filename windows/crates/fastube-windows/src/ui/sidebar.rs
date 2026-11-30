@@ -5,11 +5,13 @@
 //! and a 64 px rail: nav icons centred, playlist covers stacked below,
 //! no labels, nothing pinned at the bottom. The width glides over ~200
 //! ms with the shared easing, labels fade during the transition, and the
-//! collapsed state persists in settings. The surface is the theme's own
-//! darker sidebar strip. Row mechanics ported from TubeFast's sidebar.
-//! Settings is not here: it opens from the account dropdown.
+//! collapsed state persists in settings. The surface is a translucent
+//! ambient gradient over the whole-window backdrop: darker than the
+//! ambient, the accent-derived wash strongest at the top and fading to
+//! the bottom. Row mechanics ported from TubeFast's sidebar. Settings is
+//! not here: it opens from the account dropdown.
 
-use egui::{Frame, Margin, Rect, Sense, Vec2, pos2, vec2};
+use egui::{Color32, Frame, Margin, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
@@ -26,6 +28,14 @@ const RAIL_ROW_HEIGHT: f32 = 48.0;
 const ITEM_PADDING: f32 = 8.0;
 /// The collapse/expand glide and the label fade share the duration.
 const GLIDE_MS: f32 = 200.0;
+/// The gradient's stops over the backdrop (the round-3 verdict: the rail
+/// reads translucent and darker than the ambient, the tint strongest at
+/// the top): ~55% black under a 35% wash at the top, ~70% black with
+/// almost no tint at the bottom.
+const TOP_TINT_STRENGTH: f32 = 0.35;
+const TOP_ALPHA: u8 = 140;
+const BOTTOM_TINT_STRENGTH: f32 = 0.05;
+const BOTTOM_ALPHA: u8 = 178;
 
 fn width_id() -> egui::Id {
     egui::Id::NULL.with("fastube-sidebar-width")
@@ -33,6 +43,13 @@ fn width_id() -> egui::Id {
 
 fn labels_id() -> egui::Id {
     egui::Id::NULL.with("fastube-sidebar-labels")
+}
+
+/// The collapse fade (0 = collapsed, 1 = expanded), keyed on the shared
+/// id so every reader - the sidebar's labels and the title bar's brand -
+/// gets the same value each frame.
+pub(crate) fn collapse_fade(ctx: &egui::Context, visible: bool) -> f32 {
+    ctx.animate_bool_with_time(labels_id(), visible, GLIDE_MS / 1000.0)
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
@@ -48,20 +65,34 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
         if collapsed { rail_w } else { expanded_w },
         GLIDE_MS,
     );
-    let labels = theme::fade(ui.ctx(), labels_id(), !collapsed, GLIDE_MS);
+    let labels = collapse_fade(ui.ctx(), !collapsed);
     let rail = width < rail_w + (expanded_w - rail_w) * 0.5;
     egui::Panel::left("sidebar")
         .resizable(false)
         .exact_size(width)
         .show_separator_line(false)
-        .frame(Frame::new().fill(palette.sidebar).inner_margin(Margin {
-            left: 12,
-            right: 8,
-            top: 12,
-            bottom: 8,
-        }))
+        .frame(Frame::new().fill(Color32::TRANSPARENT))
         .show(ui, |ui| {
-            contents(app, ui, &palette, rail, labels);
+            // The translucent ambient gradient covers the whole panel
+            // (margins included), painted first so every row draws over
+            // it; the backdrop shows through both stops.
+            let tint_rgb = theme::ambient_tint_rgb(&palette);
+            theme::paint_vertical_gradient(
+                ui,
+                ui.max_rect(),
+                theme::ambient_gradient_stop(tint_rgb, TOP_TINT_STRENGTH, TOP_ALPHA),
+                theme::ambient_gradient_stop(tint_rgb, BOTTOM_TINT_STRENGTH, BOTTOM_ALPHA),
+            );
+            Frame::new()
+                .inner_margin(Margin {
+                    left: 12,
+                    right: 8,
+                    top: 12,
+                    bottom: 8,
+                })
+                .show(ui, |ui| {
+                    contents(app, ui, &palette, rail, labels);
+                });
         });
 }
 

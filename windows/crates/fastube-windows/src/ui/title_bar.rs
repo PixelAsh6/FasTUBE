@@ -1,8 +1,10 @@
 //! The merged custom title bar and top bar (the M4.5 spec, round 2).
 //! With the native frame gone, this one row is the window's chrome.
-//! Left to right: the sidebar sandwich button, the FasTUBE brand,
-//! back/forward/refresh (their positions never follow the sidebar's
-//! width: they sit right of the sandwich regardless of the rail), the
+//! Left to right: the sidebar sandwich button, the FasTUBE brand (which
+//! fades out completely with the sidebar's collapse, its slot shrinking
+//! with the shared fade), back/forward/refresh (their positions never
+//! follow the sidebar's width: they sit right of the sandwich regardless
+//! of the rail, in the top panel that spans the window above it), the
 //! left-aligned search pill (clear cross plus the two decorative listen
 //! chips inside), and on the right the compact window cluster: the
 //! account disc (a small dropdown: identity line + Settings) and the
@@ -37,6 +39,9 @@ const DISC_DIAMETER: f32 = 24.0;
 /// too narrow.
 const SEARCH_WIDTH: f32 = 480.0;
 const SEARCH_MIN: f32 = 120.0;
+/// The brand's slot at full fade (the F mark plus the wordmark); the
+/// collapse fade multiplies it away.
+const BRAND_WIDTH: f32 = 112.0;
 /// The account dropdown's width and fade.
 const MENU_WIDTH: f32 = 224.0;
 const MENU_FADE_MS: f32 = 120.0;
@@ -122,6 +127,17 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
 
     // Left cluster: the sidebar sandwich, brand, history, refresh, then
     // the search pill taking what is left between the clusters.
+    //
+    // The brand fades out completely on collapse (the round-3 verdict:
+    // icon and name go with the labels), reading the SAME animated fade
+    // the sidebar's labels use, never the sidebar's width. The arrows'
+    // x positions follow only this shared fade - the cluster's layout is
+    // independent of the sidebar state, and the top panel spans the
+    // window above the rail, so the arrows never land inside it.
+    let brand_fade = crate::ui::sidebar::collapse_fade(
+        ui.ctx(),
+        !app.settings.get().sidebar_collapsed,
+    );
     let mut left = ui.new_child(
         UiBuilder::new()
             .max_rect(bar_rect)
@@ -141,7 +157,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         app.settings
             .set(|s| s.sidebar_collapsed = !s.sidebar_collapsed);
     }
-    brand(&mut left, palette);
+    brand(&mut left, palette, brand_fade);
     left.add_space(6.0);
     if nav_button(
         &mut left,
@@ -406,22 +422,29 @@ fn menu_row(
     response
 }
 
-/// The FasTUBE brand: the F monogram plus the wordmark. Clicks pass
-/// through to the drag background (the brand is not a control).
-fn brand(ui: &mut egui::Ui, palette: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(vec2(112.0, 32.0), Sense::hover());
-    if !ui.is_rect_visible(rect) {
+/// The FasTUBE brand: the F monogram plus the wordmark, fading out
+/// completely as the sidebar collapses (`fade` is the shared collapse
+/// fade; the brand's slot shrinks with it, so the nav arrows glide left
+/// into the freed room and the collapsed rail keeps only the sandwich
+/// area at the window's top). Clicks pass through to the drag background
+/// (the brand is not a control).
+fn brand(ui: &mut egui::Ui, palette: &Palette, fade: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(BRAND_WIDTH * fade, 32.0), Sense::hover());
+    if fade <= 0.02 || !ui.is_rect_visible(rect) {
         return;
     }
+    let tint = |color: Color32| color.gamma_multiply(fade);
     let cy = rect.center().y;
     let mark = Rect::from_center_size(pos2(rect.left() + 14.0, cy), Vec2::splat(28.0));
     let painter = ui.painter();
-    painter.rect_filled(mark, 8.0, TOKENS.color.accent_fallback);
+    painter.rect_filled(mark, 8.0, tint(TOKENS.color.accent_fallback));
     // The F: stem plus two arms, in the near-black ink an accent takes.
-    let ink = TOKENS
-        .color
-        .accent_fallback
-        .lerp_to_gamma(Color32::BLACK, 0.92);
+    let ink = tint(
+        TOKENS
+            .color
+            .accent_fallback
+            .lerp_to_gamma(Color32::BLACK, 0.92),
+    );
     let stem_left = mark.left() + 10.0;
     let stem_width = 2.5;
     let top = mark.top() + 6.0;
@@ -450,7 +473,7 @@ fn brand(ui: &mut egui::Ui, palette: &Palette) {
         egui::Align2::LEFT_CENTER,
         "FasTUBE",
         theme::bold(17.0),
-        palette.text,
+        tint(palette.text),
     );
 }
 

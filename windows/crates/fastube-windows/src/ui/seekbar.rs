@@ -1,26 +1,31 @@
-//! The one seek bar (the M4.5 spec, round 2): a thin accent line docked
-//! directly above the player bar, full width, always the single accent
-//! colour (no white state). Hovering anywhere on its strip grows it and
-//! shows a round knob at the position; clicking or dragging seeks. No
-//! time bubble. The strip is its own bottom panel, so its hit-testing is
-//! fully separate from the player bar's widgets and from the page above.
+//! The one seek bar (the M4.5 spec, round 3): a thin accent line whose
+//! bottom edge paints EXACTLY on the boundary between the content and
+//! the player bar - the strip is the border. It floats on its own area
+//! instead of docking as a panel: a panel would reserve its own 12 px
+//! band and leave the backdrop visible between the content and the bar
+//! (the round-3 verdict), and painting on the root ui would land below
+//! every panel's content. The floating area sits above the panels, so
+//! the strip covers the content's last pixels (which now run flush to
+//! the bar) and, created last, wins the hit test over whatever it
+//! covers. Hovering anywhere on the strip grows the line and shows a
+//! round knob at the position; clicking or dragging seeks; no time
+//! bubble; always the single accent colour.
 
-use egui::{Color32, Margin, Rect, Sense, pos2};
+use egui::{Order, Rect, Sense, pos2};
 
 use crate::app::FastubeApp;
 use crate::theme::glide as theme_glide;
+use crate::tokens::TOKENS;
 
-/// The docked strip's total height (the hit area).
+/// The hit strip's height (the line rides its bottom edge).
 const STRIP_HEIGHT: f32 = 12.0;
 /// The resting line's thickness.
 const LINE_HEIGHT: f32 = 2.5;
 /// The hovered/dragging line's thickness.
 const HOVER_HEIGHT: f32 = 6.0;
-/// The knob's radius at hover.
+/// The knob's radius at full hover, clamped to half the grown line's
+/// height so nothing crosses the boundary into the player bar.
 const KNOB_RADIUS: f32 = 4.0;
-/// Padding under the line so the knob's lower edge stays inside the
-/// strip (panels clip their own rect).
-const BOTTOM_PAD: f32 = 1.0;
 /// The growth animation, shared with the other glides.
 const GROW_MS: f32 = 120.0;
 
@@ -37,21 +42,26 @@ fn preview_id() -> egui::Id {
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
-    egui::Panel::bottom("seek-strip")
-        .exact_size(STRIP_HEIGHT)
-        .resizable(false)
-        .show_separator_line(false)
-        .frame(
-            egui::Frame::new()
-                .fill(Color32::TRANSPARENT)
-                .inner_margin(Margin::ZERO),
-        )
-        .show(ui, |ui| strip(app, ui));
+    // The strip sits directly above the player bar: from the bar's top
+    // edge up STRIP_HEIGHT pixels, full width. Its bottom edge is the
+    // boundary (zero gap in either direction).
+    let window = ui.max_rect();
+    let bar_top = window.bottom() - TOKENS.layout.player_bar_height;
+    let hit = Rect::from_min_max(
+        pos2(window.left(), bar_top - STRIP_HEIGHT),
+        pos2(window.right(), bar_top),
+    );
+    egui::Area::new(strip_id().with("area"))
+        .order(Order::Middle)
+        .fixed_pos(hit.min)
+        .movable(false)
+        .show(ui.ctx(), |ui| {
+            strip(app, ui, hit);
+        });
 }
 
-fn strip(app: &mut FastubeApp, ui: &mut egui::Ui) {
+fn strip(app: &mut FastubeApp, ui: &mut egui::Ui, hit: Rect) {
     let palette = app.palette();
-    let hit = ui.max_rect();
     let width = hit.width();
 
     let status = app.player.as_ref().map(|p| p.status());
@@ -69,6 +79,11 @@ fn strip(app: &mut FastubeApp, ui: &mut egui::Ui) {
                 .map_or(0, |t| (t.duration_secs * 1000) as u32),
         );
 
+    // Reserve the strip's rect first so the floating area measures it
+    // (an `interact` alone adds no layout and the area would size to
+    // zero), then take the interaction on the stable id - the same
+    // allocate-then-interact pattern the thin slider uses.
+    ui.allocate_exact_size(hit.size(), Sense::hover());
     let response = ui.interact(hit, strip_id(), Sense::click_and_drag());
     let dragging = response.dragged() || response.is_pointer_button_down_on();
     let fraction = if dragging {
@@ -103,7 +118,8 @@ fn strip(app: &mut FastubeApp, ui: &mut egui::Ui) {
 
     // Paint: the accent at rest 2.5 px, grown with a knob on hover or
     // drag, always the accent colour. The line grows upward from the
-    // strip's bottom edge, right against the player bar's top.
+    // strip's bottom edge, which IS the boundary: the line's bottom edge
+    // lands exactly on the player bar's top.
     let active = response.hovered() || dragging;
     let grow_t = theme_glide(
         ui.ctx(),
@@ -119,23 +135,22 @@ fn strip(app: &mut FastubeApp, ui: &mut egui::Ui) {
         } else {
             0.0
         });
-    let line_bottom = hit.bottom() - BOTTOM_PAD;
     let line = Rect::from_min_max(
-        pos2(hit.left(), line_bottom - height),
-        pos2(hit.right(), line_bottom),
+        pos2(hit.left(), hit.bottom() - height),
+        pos2(hit.right(), hit.bottom()),
     );
-    ui.painter()
-        .rect_filled(line, height / 2.0, palette.accent.gamma_multiply(0.45));
+    let painter = ui.painter_at(hit);
+    painter.rect_filled(line, height / 2.0, palette.accent.gamma_multiply(0.45));
     let filled = Rect::from_min_max(
         line.min,
         pos2(line.left() + line.width() * shown, line.max.y),
     );
-    ui.painter()
-        .rect_filled(filled, height / 2.0, palette.accent);
+    painter.rect_filled(filled, height / 2.0, palette.accent);
     if grow_t > 0.05 {
-        ui.painter().circle_filled(
+        let radius = KNOB_RADIUS * grow_t;
+        painter.circle_filled(
             pos2(line.left() + line.width() * shown, line.center().y),
-            KNOB_RADIUS * grow_t,
+            radius.min(height / 2.0),
             palette.accent,
         );
     }

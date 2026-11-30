@@ -5,7 +5,7 @@
 //! the album-art accent can drive every surface without per-widget
 //! overrides and a light theme later only swaps the instance.
 
-use egui::{Color32, CornerRadius, Response, Sense, Stroke, Vec2};
+use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Vec2};
 
 use crate::icons::Icon;
 use crate::tokens::TOKENS;
@@ -567,6 +567,45 @@ pub fn blend(base: Color32, tint: Color32, amount: f32) -> Color32 {
     color
 }
 
+/// The ambient tint the translucent side panels wash over themselves: the
+/// live accent softened to the dark theme's tint lightness, as sRGB bytes.
+pub fn ambient_tint_rgb(palette: &Palette) -> [u8; 3] {
+    let [r, g, b, _] = palette.accent.to_srgba_unmultiplied();
+    let [r, g, b, _] = palette.tint_from_art([r, g, b]).to_srgba_unmultiplied();
+    [r, g, b]
+}
+
+/// One stop of the translucent ambient gradient: the ambient tint blended
+/// over black at `tint_strength`, drawn at `alpha` translucency (straight
+/// alpha; `Color32` premultiplies on construction). The backdrop beneath
+/// shows through and supplies the rest of the colour.
+pub fn ambient_gradient_stop(tint_rgb: [u8; 3], tint_strength: f32, alpha: u8) -> Color32 {
+    let channel = |c: u8| ((f32::from(c) * tint_strength) + 0.5) as u8;
+    Color32::from_rgba_unmultiplied(
+        channel(tint_rgb[0]),
+        channel(tint_rgb[1]),
+        channel(tint_rgb[2]),
+        alpha,
+    )
+}
+
+/// Paints a vertical two-stop gradient over `rect` with a four-vertex
+/// mesh: the top edge in `top`, the bottom in `bottom`, interpolated by
+/// the renderer across the two triangles. A plain rect fill cannot
+/// gradient; an untextured mesh samples the font atlas' white pixel, so
+/// the vertex colours come through as-is (both `Color32`s may carry
+/// alpha; interpolation and blending run in premultiplied space).
+pub fn paint_vertical_gradient(ui: &egui::Ui, rect: Rect, top: Color32, bottom: Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(2, 1, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 /// Applies the palette to egui's own widgets so dialogs, menus, and text
 /// fields agree with the custom views.
 pub fn apply(ctx: &egui::Context, palette: &Palette) {
@@ -718,5 +757,23 @@ mod tests {
         assert_eq!(palette.accent, Color32::from_rgb(1, 2, 3));
         assert_eq!(palette.window, light.base);
         assert_eq!(palette.sidebar, light.sidebar);
+    }
+
+    /// A gradient stop is the tint at its strength over translucent
+    /// black: the alpha passes through, the colour scales down.
+    #[test]
+    fn the_ambient_gradient_stop_is_translucent_tint_over_black() {
+        let stop = ambient_gradient_stop([200, 100, 0], 0.35, 140);
+        assert_eq!(stop.a(), 140, "the alpha passes through");
+        let [r, g, b, _] = stop.to_srgba_unmultiplied();
+        // 35% of each channel, within the premultiply round trip.
+        assert!((i16::from(r) - 70).abs() <= 1);
+        assert!((i16::from(g) - 35).abs() <= 1);
+        assert!(b <= 1);
+        // The zero-tint stop is pure translucent black.
+        let clear = ambient_gradient_stop([200, 100, 0], 0.0, 178);
+        assert_eq!(clear.a(), 178);
+        let [r, g, b, _] = clear.to_srgba_unmultiplied();
+        assert!(r + g + b <= 2, "no tint left");
     }
 }
