@@ -30,6 +30,7 @@ jobs:
       # The freshly built exes, so the build can be tested without a local
       # compile (game mode). Debug profile matches the dev workflow.
       - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
         with:
           name: fastube-windows-debug
           path: |
