@@ -80,3 +80,174 @@ path = "windows/crates/fastube-core/src/http_source.rs"
 origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
+
+# ---------------------------------------------------------------------------
+# M4 (shell and theme): fastube-windows. Component code (slider, switch,
+# search field, track row, player bar, sidebar, topbar, shell layout) is a
+# port of the Spotifast-derived widget code TubeFast carries; all colors,
+# radii, and sizes were re-anchored on design/tokens.json and the code was
+# adapted where noted. TubeFast-only state/jobs/cover code is a TubeFast
+# port. Everything else in the M4 set (tokens.rs, icons.rs, tray.rs,
+# drawer.rs, pages, session.rs, main.rs, lib.rs, the assets' plumbing) is
+# fresh, needs no entry.
+
+# Theme: ported from TubeFast theme/mod.rs (TubeFast ported Spotifast's
+# theme.rs); colors moved to tokens.json values, fork-only parts dropped.
+[[file]]
+path = "windows/crates/fastube-windows/src/theme.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Album-art palette engine: extraction (palette/extract.rs) and the
+# contrast transforms (palette/wcag.rs) are Spotifast's art_palette and
+# contrast logic through TubeFast; the lerp engine module around them is
+# TubeFast's own. notice = true for the two Spotifast-derived files.
+[[file]]
+path = "windows/crates/fastube-windows/src/palette/extract.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/palette/wcag.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/palette/mod.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Queue/playback state, pure logic, ported with its tests.
+[[file]]
+path = "windows/crates/fastube-windows/src/state/player.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Navigation routes/back-forward stacks, trimmed to the M4 route set.
+[[file]]
+path = "windows/crates/fastube-windows/src/state/nav.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Settings store (Spotifast's JSON pattern, TubeFast's implementation),
+# trimmed to volume / drawer / last page / dynamic accent.
+[[file]]
+path = "windows/crates/fastube-windows/src/state/settings.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Background jobs: TubeFast's worker/channel pattern onto the fastube
+# engine and InnerTube client.
+[[file]]
+path = "windows/crates/fastube-windows/src/jobs.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Audio playback: TubeFast's player onto stock rodio (the fastframe
+# device stream/tracking dropped for M4).
+[[file]]
+path = "windows/crates/fastube-windows/src/audio.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Cover store and painter, ported nearly verbatim.
+[[file]]
+path = "windows/crates/fastube-windows/src/cover.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# Duration formatters, ported verbatim.
+[[file]]
+path = "windows/crates/fastube-windows/src/util.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# App shell state and frame orchestration (logic/ui split, drain/maintain
+# cycles), adapted to the fastube engine; sign-in and tray added fresh.
+[[file]]
+path = "windows/crates/fastube-windows/src/app.rs"
+origin = "ported:TubeFast@d491557"
+license = "MIT"
+notice = false
+
+# The four widgets and the three bars are Spotifast-derived component
+# ports through TubeFast (notice = true each), adapted to the tokens and
+# the M4 layout facts; stock egui 0.37 already carries the fork's unified
+# Panel and logic/ui App split, so the port stays close to the source.
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/components/slider.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/components/switch.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/components/search_field.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/components/track_row.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/player_bar.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/sidebar.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/topbar.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+[[file]]
+path = "windows/crates/fastube-windows/src/ui/shell.rs"
+origin = "ported:Spotifast"
+license = "MIT"
+notice = true
+
+# Assets (not code): Inter font OTFs copied from the TubeFast repo (the
+# reference/Armas fonts directory), with the OFL-1.1 text at
+# assets/fonts/LICENSE-OFL.txt. Icons are Lucide (ISC, some Feather/MIT)
+# 24px white-stroke SVGs copied from TubeFast's assets and the fastframe
+# lucide set, with their license text at assets/icons/LICENSE-lucide.txt;
+# the filled play/pause/skip variants are TubeFast's own files.
+[[file]]
+path = "windows/crates/fastube-windows/assets/fonts"
+origin = "ported:TubeFast@d491557"
+license = "OFL-1.1"
+notice = false
+
+[[file]]
+path = "windows/crates/fastube-windows/assets/icons"
+origin = "ported:TubeFast@d491557"
+license = "ISC AND MIT"
+notice = false
+

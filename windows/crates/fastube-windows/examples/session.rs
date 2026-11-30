@@ -9,7 +9,8 @@
 //!
 //! - `signin` launches the fastube-signin child (a real Google login in a
 //!   WebView2 window, typed by the user) and stores the captured cookie
-//!   header in the vault.
+//!   header in the vault. The machinery lives in the crate's `session`
+//!   module since M4 - the same path the app's Sign in pill takes.
 //! - `status` / `signout` report or clear the vault; cookie values are
 //!   never printed, only masked lengths.
 //! - `library` lists the signed-in user's playlists through InnerTube.
@@ -20,20 +21,10 @@
 //! other subcommands run unattended.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use fastube_core::engine::Engine;
 use fastube_core::session::{SecretStore, Session};
 use fastube_windows::vault::Vault;
-
-/// The profile the sign-in child browses with (kept separate from the
-/// app's data so it can be deleted without touching downloads).
-fn webview_profile() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("FasTUBE-rework")
-        .join("webview-profile")
-}
 
 /// A well-formed but fake header for the wire-up test of `resolve` when
 /// no real session is stored; not secret.
@@ -55,83 +46,25 @@ fn main() {
     std::process::exit(code);
 }
 
-/// Locates the fastube-signin child next to this example (dev layout:
-/// target/debug/fastube-signin.exe; installed layout: the same directory).
-fn find_signin_child() -> Option<PathBuf> {
-    let name = if cfg!(windows) {
-        "fastube-signin.exe"
-    } else {
-        "fastube-signin"
-    };
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    // Examples live in target/debug/examples/, bins one level up in
-    // target/debug/; installed, everything sits in the same directory.
-    for dir in [
-        dir.to_path_buf(),
-        dir.parent().map(Path::to_path_buf).unwrap_or_default(),
-    ] {
-        let candidate = dir.join(name);
-        if candidate.exists() {
-            return Some(candidate);
-        }
-    }
-    let candidate = dir.parent()?.join(name);
-    candidate.exists().then_some(candidate)
-}
-
-/// Runs the child, parses its last stdout line per the contract, and
-/// stores the captured header in the vault. Prints `stored` on success.
+/// Runs the sign-in child through the crate's shared session module (the
+/// same path the app's Sign in pill takes) and reports the outcome.
 fn signin() -> i32 {
-    let Some(child) = find_signin_child() else {
-        println!("failed fastube-signin not found next to the example; build the workspace first");
-        return 1;
-    };
-    let profile = webview_profile();
+    let profile = fastube_windows::session::webview_profile();
     println!(
         "opening the sign-in window (profile: {})",
         profile.display()
     );
-    let output = match Command::new(&child).arg("--profile").arg(&profile).output() {
-        Ok(output) => output,
-        Err(e) => {
-            println!("failed spawning fastube-signin: {e}");
-            return 1;
+    match fastube_windows::session::run_signin() {
+        fastube_windows::session::SigninResult::Stored => {
+            println!("stored");
+            0
         }
-    };
-    let last_line = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .rev()
-        .find(|line| !line.trim().is_empty())
-        .map(str::to_owned);
-    match last_line.as_deref() {
-        Some(line) if line.starts_with("cookie ") => {
-            let header = line["cookie ".len()..].trim();
-            if header.is_empty() {
-                println!("failed empty cookie header");
-                return 1;
-            }
-            let vault = Vault::new();
-            vault.store(header);
-            // Confirm the store actually persisted before claiming success.
-            if vault.load().as_deref() == Some(header) {
-                println!("stored");
-                0
-            } else {
-                println!("failed vault verification");
-                1
-            }
-        }
-        Some("cancelled") => {
+        fastube_windows::session::SigninResult::Cancelled => {
             println!("cancelled");
             0
         }
-        Some(line) if line.starts_with("failed ") => {
-            println!("{line}");
-            1
-        }
-        _ => {
-            println!("failed unexpected child exit ({})", output.status);
+        fastube_windows::session::SigninResult::Failed(why) => {
+            println!("failed {why}");
             1
         }
     }

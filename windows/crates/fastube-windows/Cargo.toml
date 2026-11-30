@@ -22,6 +22,15 @@ fastube-core = { workspace = true }
 fastube-proto = { workspace = true }
 fastube-group = { workspace = true }
 
+# M4 shell: settings.json and the embedded design tokens.
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+# M4 shell: egui 0.37 (stock; the fork's Panel/logic-ui split is upstream
+# now), glow renderer, no webview.
+egui = "0.37"
+eframe = "0.37"
+
 # M2 spike (examples/play.rs): symphonia decodes the m4a/AAC stream rodio
 # feeds it; symphonia has no opus codec, so the engine prefers m4a.
 rodio = "0.21"
@@ -36,6 +45,24 @@ dirs = { workspace = true }
 keyring = { version = "3", features = ["windows-native"] }
 
 # M3 sign-in child: tao's event loop + wry's WebView2 bindings. Cookies
-# (`cookies_for_url`) are core wry API in 0.57, no feature flag needed.
-tao = "0.37"
-wry = "0.57"
+# (`cookies_for_url`) are core wry API, no feature flag needed. tao 0.38
+# + wry 0.58 (not the 0.37/0.57 pair): their Linux gtk stacks match
+# tray-icon's, keeping one gdk-sys in the graph.
+tao = "0.38"
+wry = "0.58"
+
+# M4 UI: album-art decode + resize for covers.
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+# M4 UI: the Lucide icon SVGs rasterize to white-on-transparent textures once
+# at startup, tinted per use. Icons carry no <text>, so the text/font stack
+# stays off.
+resvg = { version = "0.50", default-features = false }
+
+# M4: the tray icon and its Show/Exit menu. Clicks arrive as channel events
+# the app drains each frame; winit's loop pumps the messages on Windows.
+tray-icon = "0.27"
+
+[dev-dependencies]
+# Snapshot tests: headless wgpu render + PNG compare against tests/snapshots.
+egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }

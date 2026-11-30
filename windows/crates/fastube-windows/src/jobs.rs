@@ -1,0 +1,251 @@
+//! Background jobs: search / resolve / artwork / playlists on worker
+//! threads, results back to the UI thread over a channel. Ported from
+//! TubeFast's jobs pattern onto the fastube engine and InnerTube client.
+
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+
+use fastube_core::engine::Engine;
+use fastube_core::models::SearchResults;
+
+/// The job queue. The session cookie is read live from the shared cell, so
+/// a sign-in mid-session applies to the next job without restarting
+/// workers.
+pub enum Job {
+    Search { query: String },
+    Resolve { video_id: String },
+    FetchArt { video_id: String, url: String },
+    FetchPlaylists,
+}
+
+pub enum Msg {
+    SearchDone {
+        results: SearchResults,
+    },
+    Resolved {
+        video_id: String,
+        stream_url: String,
+    },
+    Artwork {
+        video_id: String,
+        rgba: Vec<u8>,
+        accent: [u8; 4],
+    },
+    PlaylistsDone {
+        playlists: Vec<fastube_core::models::PlaylistSummary>,
+    },
+    Failed {
+        what: String,
+        /// The video id the failed job was for, when there was one, so the
+        /// caller can retry later (clears the pending marker).
+        video_id: Option<String>,
+    },
+}
+
+/// The session cookie, shared between the app (writer) and the workers
+/// (readers). `None` = anonymous.
+pub type SharedSession = Arc<Mutex<Option<String>>>;
+
+pub struct Jobs {
+    /// Taken and forgotten on Drop: the runtime's shutdown wait can block
+    /// the UI thread at close while a worker is still draining a job.
+    _rt: Option<tokio::runtime::Runtime>,
+    job_tx: Sender<Job>,
+    msg_rx: Receiver<Msg>,
+}
+
+impl Drop for Jobs {
+    fn drop(&mut self) {
+        // Disconnect the queue so the workers exit on their own, then skip
+        // the runtime's shutdown wait entirely.
+        drop(self.job_tx.clone());
+        if let Some(rt) = self._rt.take() {
+            std::mem::forget(rt);
+        }
+    }
+}
+
+impl Jobs {
+    /// Starts the workers. `engine` is the shared resolve engine; `art_dir`
+    /// is where cover JPEGs cache on disk.
+    pub fn new(engine: Arc<Engine>, art_dir: PathBuf, session: SharedSession) -> Self {
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let (job_tx, job_rx) = channel::<Job>();
+        let (msg_tx, msg_rx) = channel::<Msg>();
+        // The anonymous InnerTube client for searches, bootstrapped once
+        // and shared behind a mutex (Innertube itself is not Clone).
+        // Playlist browsing needs a signed-in client instead: built per
+        // job there, the way the M3 example does it (Innertube consumes
+        // itself when a session attaches).
+        let innertube = {
+            let http = reqwest::Client::builder()
+                .user_agent(concat!("FasTUBE/", env!("CARGO_PKG_VERSION")))
+                .build()
+                .expect("InnerTube http client");
+            Arc::new(tokio::sync::Mutex::new(
+                rt.block_on(fastube_core::innertube::Innertube::new(http)),
+            ))
+        };
+        let client = Arc::new(
+            reqwest::blocking::Client::builder()
+                .connect_timeout(std::time::Duration::from_secs(10))
+                .build()
+                .expect("artwork http client"),
+        );
+        let playlist_http = reqwest::Client::builder()
+            .user_agent(concat!("FasTUBE/", env!("CARGO_PKG_VERSION")))
+            .build()
+            .expect("playlist http client");
+
+        let shared_rx = Arc::new(Mutex::new(job_rx));
+        for _ in 0..2 {
+            let job_rx = shared_rx.clone();
+            let msg_tx = msg_tx.clone();
+            let rt = rt.handle().clone();
+            let engine = engine.clone();
+            let innertube = innertube.clone();
+            let session = session.clone();
+            let client = client.clone();
+            let art_dir = art_dir.clone();
+            let playlist_http = playlist_http.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let job = {
+                        let rx = job_rx.lock().expect("job queue lock");
+                        rx.recv()
+                    };
+                    let Ok(job) = job else { break };
+                    let cookie = session.lock().expect("session lock").clone();
+                    let msg = match job {
+                        Job::Search { query } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.search(&query, 25).await
+                            });
+                            match result {
+                                Ok(r) => Msg::SearchDone { results: r },
+                                Err(e) => Msg::Failed {
+                                    what: format!("search: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+
+                        Job::Resolve { video_id } => {
+                            match rt
+                                .block_on(engine.resolve_with_cookie(&video_id, cookie.as_deref()))
+                            {
+                                Ok((_track, audio)) => Msg::Resolved {
+                                    video_id,
+                                    stream_url: audio.stream_url,
+                                },
+                                Err(e) => Msg::Failed {
+                                    what: format!("resolve: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::FetchArt { video_id, url } => {
+                            match fetch_art(&client, &art_dir, &video_id, &url) {
+                                Ok(art) => Msg::Artwork {
+                                    video_id,
+                                    rgba: art.rgba,
+                                    accent: art.accent,
+                                },
+                                Err(e) => Msg::Failed {
+                                    what: format!("artwork: {e}"),
+                                    video_id: Some(video_id),
+                                },
+                            }
+                        }
+                        Job::FetchPlaylists => {
+                            let result = rt.block_on(async {
+                                let http = playlist_http.clone();
+                                let client = fastube_core::innertube::Innertube::new(http).await;
+                                match cookie {
+                                    Some(header) => {
+                                        client.with_session(header).library_playlists().await
+                                    }
+                                    None => Err(fastube_core::Error::Innertube(
+                                        "signed out; no playlist library".into(),
+                                    )),
+                                }
+                            });
+                            match result {
+                                Ok(playlists) => Msg::PlaylistsDone { playlists },
+                                Err(e) => Msg::Failed {
+                                    what: format!("playlists: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                    };
+                    let _ = msg_tx.send(msg);
+                }
+            });
+        }
+        Self {
+            _rt: Some(rt),
+            job_tx,
+            msg_rx,
+        }
+    }
+
+    pub fn send(&self, job: Job) {
+        let _ = self.job_tx.send(job);
+    }
+
+    pub fn try_recv(&self) -> Option<Msg> {
+        self.msg_rx.try_recv().ok()
+    }
+}
+
+struct Artwork {
+    rgba: Vec<u8>,
+    accent: [u8; 4],
+}
+
+/// Downloads a cover, extracts its accent, caches a JPEG on disk, and
+/// returns the 224px RGBA the texture stores.
+fn fetch_art(
+    client: &reqwest::blocking::Client,
+    art_dir: &PathBuf,
+    video_id: &str,
+    url: &str,
+) -> Result<Artwork, String> {
+    let bytes = client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .and_then(|r| r.bytes())
+        .map_err(|e| {
+            tracing::warn!(video_id, "artwork download failed: {e}");
+            e.to_string()
+        })?;
+    let img = image::load_from_memory(&bytes).map_err(|e| {
+        tracing::warn!(video_id, "artwork decode failed: {e}");
+        e.to_string()
+    })?;
+    let accent = crate::palette::extract::dominant_accent(&img);
+
+    // Disk copy for the art cache (and later milestones' OS integrations).
+    let _ = std::fs::create_dir_all(art_dir);
+    let path = art_dir.join(format!("{video_id}.jpg"));
+    let small = img.resize(300, 300, image::imageops::FilterType::CatmullRom);
+    if let Err(e) = small.save_with_format(&path, image::ImageFormat::Jpeg) {
+        tracing::warn!(video_id, "art cache write failed: {e}");
+    }
+
+    let rgba = img
+        .resize_exact(224, 224, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    Ok(Artwork {
+        rgba: rgba.into_raw(),
+        accent: [accent.r(), accent.g(), accent.b(), 255],
+    })
+}

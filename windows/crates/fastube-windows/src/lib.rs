@@ -1,5 +1,18 @@
-//! FasTUBE Windows platform crate. The egui app lands at M4; M3 adds the
-//! session vault (Windows Credential Manager) shared by the binaries and
-//! the examples.
+//! FasTUBE Windows platform crate: the egui shell and theme (M4), the
+//! audio playback, the background jobs, and the session vault shared by
+//! the binaries and the examples.
 
+pub mod app;
+pub mod audio;
+pub mod cover;
+pub mod icons;
+pub mod jobs;
+pub mod palette;
+pub mod session;
+pub mod state;
+pub mod theme;
+pub mod tokens;
+pub mod tray;
+pub mod ui;
+pub mod util;
 pub mod vault;

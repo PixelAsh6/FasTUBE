@@ -21,6 +21,10 @@ allow = [
     "Unicode-3.0",
     "Unicode-DFS-2016",
     "OFL-1.1",
+    # egui's bundled default-font crate (epaint_default_fonts) ships under
+    # (MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0; permissive font
+    # licence, same family as OFL. Text joins THIRD-PARTY-NOTICES at release.
+    "Ubuntu-font-1.0",
     "MPL-2.0",
     "PSF-2.0",
     "OpenSSL",
