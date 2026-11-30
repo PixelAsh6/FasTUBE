@@ -34,6 +34,9 @@ const PAGES_TOOLTIP: &str = "Opens with the pages milestone";
 
 /// The All layout's top band height (card and Songs column share it).
 const TOP_BAND_HEIGHT: f32 = 214.0;
+/// The headings row above the band ("Best result" over the card, the
+/// "Songs" title over the column, the ytm-rs pairing).
+const HEADING_HEIGHT: f32 = 24.0;
 /// The Best result card's width.
 const BEST_CARD_WIDTH: f32 = 360.0;
 
@@ -146,6 +149,33 @@ fn all_layout(
     let songs_left = ui.cursor().left() + card_width + 24.0;
     let songs_width = (width - card_width - 24.0).clamp(200.0, 460.0);
 
+    // The headings row: the small-caps "BEST RESULT" label over the card
+    // (the sidebar section headers' treatment), the "Songs" section
+    // title over the column, both on the band's shared row.
+    let heading_top = ui.cursor().top();
+    let heading_rect = Rect::from_min_size(
+        pos2(ui.cursor().left(), heading_top),
+        vec2(width, HEADING_HEIGHT),
+    );
+    let mut heading = ui.new_child(
+        UiBuilder::new()
+            .max_rect(heading_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    if page.best_result.is_some() {
+        small_caps_title(&mut heading, palette, "Best result", card_width);
+    }
+    if !page.songs.is_empty() {
+        heading.painter().text(
+            pos2(songs_left, heading_rect.center().y),
+            Align2::LEFT_CENTER,
+            "Songs",
+            theme::semibold(TOKENS.type_.size_section),
+            palette.text,
+        );
+    }
+    ui.add_space(HEADING_HEIGHT);
+
     // Top band: the card left, the compact Songs column right. The band's
     // room is allocated once; both halves paint inside it.
     let top_top = ui.cursor().top();
@@ -175,8 +205,6 @@ fn all_layout(
                 .max_rect(col_rect)
                 .layout(Layout::top_down(Align::Min)),
         );
-        theme::section_title(&mut col, palette, "Songs");
-        col.add_space(6.0);
         for track in page.songs.iter().take(4) {
             let response = track_row(&mut col, palette, &app.covers, row_model(app, track, true));
             if response.clicked() {
@@ -218,6 +246,24 @@ fn shelf_title(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     ui.add_space(2.0);
     theme::section_title(ui, palette, label);
     ui.add_space(8.0);
+}
+
+/// The small-caps section label (the sidebar's "PLAYLISTS" treatment):
+/// uppercase, small, faint.
+fn small_caps_title(ui: &mut egui::Ui, palette: &Palette, label: &str, max_width: f32) {
+    let (rect, _) = ui.allocate_exact_size(
+        vec2(max_width.min(ui.available_width()), HEADING_HEIGHT),
+        Sense::hover(),
+    );
+    if ui.is_rect_visible(rect) {
+        ui.painter().text(
+            pos2(rect.left() + 2.0, rect.center().y),
+            Align2::LEFT_CENTER,
+            label.to_ascii_uppercase(),
+            theme::medium(11.5),
+            palette.dim,
+        );
+    }
 }
 
 /// A full track row with the video rules: durations hidden when 0.

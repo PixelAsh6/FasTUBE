@@ -34,7 +34,7 @@ pub fn art_palette(bytes: &[u8]) -> Vec<[u8; 3]> {
 
 /// The accent for a decoded cover: its leading palette colour, or the
 /// fallback when the cover shows no hue at all (garbage, empty, or a fully
-/// grey/black cover — alpha-less decode turns transparent pixels black).
+/// grey/black cover - alpha-less decode turns transparent pixels black).
 pub fn dominant_accent(img: &image::DynamicImage) -> Color32 {
     palette_of(img)
         .first()

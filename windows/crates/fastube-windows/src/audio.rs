@@ -61,7 +61,12 @@ impl Player {
         }
         let sink = rodio::Sink::connect_new(self.stream.mixer());
         sink.set_volume(self.volume);
-        let reader = HttpReader::new(client, stream_url);
+        // The read-ahead filler keeps a multi-MB window of the stream in
+        // memory ahead of the decoder, so the callback thread never
+        // blocks on the byte-range reader's network refills (the
+        // split-second dips every 10-30 s). Reads that still underrun
+        // log a warning; seeks stay in-place and instant.
+        let reader = crate::readahead::ReadAhead::new(HttpReader::new(client, stream_url));
         let decoder = rodio::Decoder::new(std::io::BufReader::with_capacity(64 * 1024, reader))
             .map_err(|e| format!("decode: {e:?}"))?;
         self.track_len = decoder.total_duration();

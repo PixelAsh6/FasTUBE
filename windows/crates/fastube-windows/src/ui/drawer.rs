@@ -49,7 +49,10 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     }
 }
 
-/// The queue: the now-playing row on top, up next below.
+/// The queue: the now-playing row on top, up next below, inside a
+/// scroll so a long queue never draws at or past the drawer's bottom
+/// edge (rows escaping the panel were the stray-paint report above the
+/// player bar).
 fn queue_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     header(ui, palette, Icon::ListMusic, "Queue");
     ui.add_space(8.0);
@@ -60,38 +63,42 @@ fn queue_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         return;
     };
 
-    theme::subtle(ui, palette, "Now playing");
-    ui.add_space(2.0);
-    queue_row(
-        ui,
-        palette,
-        &current.title,
-        &current.author,
-        current.duration_secs,
-        true,
-    );
-    ui.add_space(10.0);
-    theme::subtle(ui, palette, "Up next");
-    ui.add_space(2.0);
+    egui::ScrollArea::vertical()
+        .id_salt("queue-scroll")
+        .show(ui, |ui| {
+            theme::subtle(ui, palette, "Now playing");
+            ui.add_space(2.0);
+            queue_row(
+                ui,
+                palette,
+                &current.title,
+                &current.author,
+                current.duration_secs,
+                true,
+            );
+            ui.add_space(10.0);
+            theme::subtle(ui, palette, "Up next");
+            ui.add_space(2.0);
 
-    let mut rows = 0;
-    for (index, track) in app.playback.queue.iter().enumerate() {
-        if current_index.is_some_and(|c| index <= c) {
-            continue;
-        }
-        queue_row(
-            ui,
-            palette,
-            &track.title,
-            &track.author,
-            track.duration_secs,
-            false,
-        );
-        rows += 1;
-    }
-    if rows == 0 {
-        theme::subtle(ui, palette, "End of the queue.");
-    }
+            let mut rows = 0;
+            for (index, track) in app.playback.queue.iter().enumerate() {
+                if current_index.is_some_and(|c| index <= c) {
+                    continue;
+                }
+                queue_row(
+                    ui,
+                    palette,
+                    &track.title,
+                    &track.author,
+                    track.duration_secs,
+                    false,
+                );
+                rows += 1;
+            }
+            if rows == 0 {
+                theme::subtle(ui, palette, "End of the queue.");
+            }
+        });
 }
 
 fn queue_row(

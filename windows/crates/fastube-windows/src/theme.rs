@@ -1,8 +1,9 @@
 //! Shared palette, typography, and base widgets. The port of TubeFast's
 //! theme module, re-anchored on `design\tokens.json`: every constant here
-//! is a token value, not an invention. All colors flow through
-//! [`Palette`] so the album-art accent can drive every surface without
-//! per-widget overrides.
+//! is a token value, not an invention. Every color resolves through a
+//! [`Theme`] instance (dark filled, light reserved) into [`Palette`], so
+//! the album-art accent can drive every surface without per-widget
+//! overrides and a light theme later only swaps the instance.
 
 use egui::{Color32, CornerRadius, Response, Sense, Stroke, Vec2};
 
@@ -19,8 +20,99 @@ pub fn row_height() -> f32 {
     TOKENS.layout.row_height
 }
 
-/// The palette every view paints with. Field names follow TubeFast's;
-/// values come from the tokens file. `with_accent` swaps the accent trio
+/// Every resolved color the interface paints with, for one theme. The
+/// dark instance is filled from the design tokens (plus the two derived
+/// chrome surfaces the tokens file does not carry); the light instance
+/// is reserved with analogous values, unused while v1 ships dark only.
+/// Nothing outside this struct may pick a surface color, so a light
+/// theme later only swaps the instance.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Theme {
+    /// The window/base background.
+    pub base: Color32,
+    /// The central content area.
+    pub content: Color32,
+    /// Cards, inputs, the raised elements.
+    pub surface: Color32,
+    pub surface_raised: Color32,
+    /// The sidebar's own darker strip.
+    pub sidebar: Color32,
+    /// The player bar's darker, art-tinted surface.
+    pub bar_surface: Color32,
+    pub surface_hover: Color32,
+    pub surface_active: Color32,
+    pub outline: Color32,
+    pub text: Color32,
+    pub text_secondary: Color32,
+    pub text_faint: Color32,
+    /// The plain accent when dynamic accenting is off.
+    pub accent_fallback: Color32,
+    pub danger: Color32,
+    pub warning: Color32,
+    pub success: Color32,
+    pub overlay: Color32,
+    pub shadow: Color32,
+}
+
+impl Theme {
+    /// The dark theme, resolved from the design tokens. The two chrome
+    /// surfaces the tokens do not name are derived: both sink the base
+    /// toward black so the sidebar and the player bar read as bands
+    /// darker than the content over the shared backdrop.
+    pub fn dark() -> Self {
+        let c = &TOKENS.color;
+        Self {
+            base: c.base,
+            content: c.content,
+            surface: c.surface,
+            surface_raised: c.surface_raised,
+            sidebar: c.base.lerp_to_gamma(Color32::BLACK, 0.30),
+            bar_surface: c.base.lerp_to_gamma(Color32::BLACK, 0.35),
+            surface_hover: c.hover,
+            surface_active: c.active,
+            outline: c.outline,
+            text: c.text,
+            text_secondary: c.text_secondary,
+            text_faint: c.text_faint,
+            accent_fallback: c.accent_fallback,
+            danger: c.danger,
+            warning: c.warning,
+            success: c.success,
+            overlay: c.overlay,
+            shadow: Color32::from_black_alpha(140),
+        }
+    }
+
+    /// The light theme, reserved: analogous values tuned for a bright
+    /// surface, never selected in v1 (no UI switcher). Every field is
+    /// filled so a later light mode only flips the instance.
+    pub fn light() -> Self {
+        Self {
+            base: Color32::from_rgb(0xf6, 0xf3, 0xf9),
+            content: Color32::from_rgb(0xfd, 0xfc, 0xfe),
+            surface: Color32::from_rgb(0xec, 0xe6, 0xf1),
+            surface_raised: Color32::from_rgb(0xe1, 0xda, 0xe8),
+            sidebar: Color32::from_rgb(0xef, 0xe9, 0xf5),
+            bar_surface: Color32::from_rgb(0xe9, 0xe2, 0xef),
+            surface_hover: Color32::from_rgb(0xdd, 0xd4, 0xe6),
+            surface_active: Color32::from_rgb(0xcf, 0xc5, 0xda),
+            outline: Color32::from_rgb(0xc5, 0xbc, 0xcf),
+            text: Color32::from_rgb(0x1b, 0x16, 0x20),
+            text_secondary: Color32::from_rgb(0x56, 0x4e, 0x63),
+            text_faint: Color32::from_rgb(0x8a, 0x80, 0x98),
+            accent_fallback: Color32::from_rgb(0x65, 0x05, 0x99),
+            danger: Color32::from_rgb(0xc6, 0x2f, 0x3f),
+            warning: Color32::from_rgb(0x9a, 0x6b, 0x0f),
+            success: Color32::from_rgb(0x17, 0x7a, 0x45),
+            overlay: Color32::from_rgba_unmultiplied(0x14, 0x0f, 0x18, 0x66),
+            shadow: Color32::from_black_alpha(60),
+        }
+    }
+}
+
+/// The palette every view paints with: a [`Theme`] resolved for the
+/// frame plus the live accent. Field names follow TubeFast's; values
+/// come from the theme instance. `with_accent` swaps the accent trio
 /// when the album art drives them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Palette {
@@ -28,6 +120,10 @@ pub struct Palette {
     pub window: Color32,
     /// Side panels and bars sit on this.
     pub panel: Color32,
+    /// The sidebar's own darker strip (the theme's).
+    pub sidebar: Color32,
+    /// The player bar's darker surface (the theme's).
+    pub bar_surface: Color32,
     /// The central content area.
     pub content: Color32,
     pub surface: Color32,
@@ -51,30 +147,36 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// The dark-only theme from the tokens.
-    pub fn dark() -> Self {
-        let c = &TOKENS.color;
+    /// Resolves a theme instance plus the frame's accent.
+    pub fn from_theme(theme: &Theme, accent: Color32) -> Self {
         Self {
-            window: c.base,
-            panel: c.base,
-            content: c.content,
-            surface: c.surface,
-            surface_raised: c.surface_raised,
-            surface_hover: c.hover,
-            surface_active: c.active,
-            outline: c.outline,
-            text: c.text,
-            secondary: c.text_secondary,
-            dim: c.text_faint,
-            accent: c.accent_fallback,
-            accent_hover: c.accent_fallback.lerp_to_gamma(Color32::WHITE, 0.10),
-            on_accent: c.accent_fallback.lerp_to_gamma(Color32::BLACK, 0.92),
-            danger: c.danger,
-            warning: c.warning,
-            overlay: c.overlay,
-            shadow: Color32::from_black_alpha(140),
+            window: theme.base,
+            panel: theme.base,
+            sidebar: theme.sidebar,
+            bar_surface: theme.bar_surface,
+            content: theme.content,
+            surface: theme.surface,
+            surface_raised: theme.surface_raised,
+            surface_hover: theme.surface_hover,
+            surface_active: theme.surface_active,
+            outline: theme.outline,
+            text: theme.text,
+            secondary: theme.text_secondary,
+            dim: theme.text_faint,
+            accent,
+            accent_hover: accent.lerp_to_gamma(Color32::WHITE, 0.10),
+            on_accent: accent.lerp_to_gamma(Color32::BLACK, 0.92),
+            danger: theme.danger,
+            warning: theme.warning,
+            overlay: theme.overlay,
+            shadow: theme.shadow,
             tint: Color32::TRANSPARENT,
         }
+    }
+
+    /// The dark-only theme from the tokens.
+    pub fn dark() -> Self {
+        Self::from_theme(&Theme::dark(), TOKENS.color.accent_fallback)
     }
 
     /// Replaces the accent trio. The hover step and the on-accent ink are
@@ -374,6 +476,19 @@ pub fn repaint_after(ctx: &egui::Context, interval: std::time::Duration) {
     ctx.request_repaint_after(interval + std::time::Duration::from_secs_f32(predicted));
 }
 
+/// Eases a number toward `target` over `duration_ms` with egui's own
+/// easing (the shared glide every layout transition uses: the sidebar
+/// collapse, the label fades, the seek strip's growth).
+pub fn glide(ctx: &egui::Context, id: egui::Id, target: f32, duration_ms: f32) -> f32 {
+    ctx.animate_value_with_time(id, target, duration_ms / 1000.0)
+}
+
+/// Eases 0.0..=1.0 toward a boolean state (visible or not). Menus and
+/// labels multiply their colors by the answer for the fade.
+pub fn fade(ctx: &egui::Context, id: egui::Id, visible: bool, duration_ms: f32) -> f32 {
+    ctx.animate_bool_with_time(id, visible, duration_ms / 1000.0)
+}
+
 /// An animated busy indicator paced independently of the graphics driver.
 pub fn spinner(ui: &mut egui::Ui, size: f32, color: Color32) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
@@ -562,3 +677,45 @@ fn apply_to_style(style: &mut egui::Style, palette: &Palette) {
     style.animation_time = animation_time();
     style.url_in_tooltip = false;
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dark_theme_resolves_from_the_tokens() {
+        let theme = Theme::dark();
+        assert_eq!(theme.base, TOKENS.color.base);
+        assert_eq!(theme.surface, TOKENS.color.surface);
+        assert_eq!(theme.accent_fallback, TOKENS.color.accent_fallback);
+    }
+
+    /// Perceived-brightness sum of the sRGB channels.
+    fn lum(c: Color32) -> u32 {
+        let [r, g, b, _] = c.to_srgba_unmultiplied();
+        u32::from(r) + u32::from(g) + u32::from(b)
+    }
+
+    #[test]
+    fn the_chrome_surfaces_sit_darker_than_the_base() {
+        let theme = Theme::dark();
+        // Both bands must read darker than the window base over the
+        // backdrop, and the sidebar lighter than the bar (art-tinted).
+        assert!(lum(theme.sidebar) < lum(theme.base));
+        assert!(lum(theme.bar_surface) < lum(theme.base));
+        assert!(lum(theme.bar_surface) < lum(theme.sidebar));
+    }
+
+    #[test]
+    fn the_light_theme_is_a_complete_reserved_instance() {
+        let light = Theme::light();
+        let dark = Theme::dark();
+        assert!(lum(light.text) < lum(light.base), "ink on a bright base");
+        assert!(lum(dark.text) > lum(dark.base), "ink on a dark base");
+        // The palette resolves from either instance with the same accent
+        // plumbing, so a later light mode only flips the instance.
+        let palette = Palette::from_theme(&light, Color32::from_rgb(1, 2, 3));
+        assert_eq!(palette.accent, Color32::from_rgb(1, 2, 3));
+        assert_eq!(palette.window, light.base);
+        assert_eq!(palette.sidebar, light.sidebar);
+    }

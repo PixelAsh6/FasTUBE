@@ -246,6 +246,8 @@ notice = true
 # 24px white-stroke SVGs copied from TubeFast's assets and the fastframe
 # lucide set, with their license text at assets/icons/LICENSE-lucide.txt;
 # the filled play/pause/skip variants are TubeFast's own files.
+# menu.svg (the sidebar sandwich, M4.5 round 2) is fresh-authored:
+# generic three-line geometry in the house style, no Lucide source.
 [[file]]
 path = "windows/crates/fastube-windows/assets/fonts"
 origin = "ported:TubeFast@d491557"

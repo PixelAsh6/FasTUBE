@@ -1,10 +1,15 @@
-//! The left sidebar: the nav rows (Home, Explore; the Search item moved
-//! into the title bar's pill in M4.5), the "PLAYLISTS" section with the
-//! sign-in pill or the signed-in playlist list (cover art, title, faint
-//! track count), and Settings pinned to the bottom. Row mechanics ported
-//! from TubeFast's sidebar; the geometry and the brand are the M4 spec.
+//! The left sidebar: the nav rows (Home, Explore; the Search item lives
+//! in the title bar's pill), the "PLAYLISTS" section with the sign-in
+//! pill or the signed-in playlist list (cover art, title, faint track
+//! count). The title bar's sandwich toggles it between the full width
+//! and a 64 px rail: nav icons centred, playlist covers stacked below,
+//! no labels, nothing pinned at the bottom. The width glides over ~200
+//! ms with the shared easing, labels fade during the transition, and the
+//! collapsed state persists in settings. The surface is the theme's own
+//! darker sidebar strip. Row mechanics ported from TubeFast's sidebar.
+//! Settings is not here: it opens from the account dropdown.
 
-use egui::{Margin, Rect, Sense, Vec2, pos2, vec2};
+use egui::{Frame, Margin, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
@@ -16,36 +21,69 @@ use crate::tokens::TOKENS;
 const NAV_ROW_HEIGHT: f32 = 40.0;
 /// The saved-playlist row.
 const ROW_HEIGHT: f32 = 56.0;
+/// The rail's cover row.
+const RAIL_ROW_HEIGHT: f32 = 48.0;
 const ITEM_PADDING: f32 = 8.0;
+/// The collapse/expand glide and the label fade share the duration.
+const GLIDE_MS: f32 = 200.0;
+
+fn width_id() -> egui::Id {
+    egui::Id::new("fastube-sidebar-width")
+}
+
+fn labels_id() -> egui::Id {
+    egui::Id::new("fastube-sidebar-labels")
+}
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     let palette = app.palette();
-    let panel = egui::Panel::left("sidebar")
+    let collapsed = app.settings.get().sidebar_collapsed;
+    let expanded_w = TOKENS.layout.sidebar_width;
+    let rail_w = TOKENS.layout.sidebar_rail_width;
+    // The width glides between the two targets; the layout below reads
+    // the animated value, so mid-transition frames are consistent.
+    let width = theme::glide(
+        ui.ctx(),
+        width_id(),
+        if collapsed { rail_w } else { expanded_w },
+        GLIDE_MS,
+    );
+    let labels = theme::fade(ui.ctx(), labels_id(), !collapsed, GLIDE_MS);
+    let rail = width < rail_w + (expanded_w - rail_w) * 0.5;
+    egui::Panel::left("sidebar")
         .resizable(false)
-        .exact_size(TOKENS.layout.sidebar_width)
+        .exact_size(width)
         .show_separator_line(false)
         .frame(
-            egui::Frame::new()
-                .fill(egui::Color32::TRANSPARENT)
+            Frame::new()
+                .fill(palette.sidebar)
                 .inner_margin(Margin {
                     left: 12,
                     right: 8,
                     top: 12,
                     bottom: 8,
                 }),
-        );
-    panel.show(ui, |ui| {
-        contents(app, ui, &palette);
-    });
+        )
+        .show(ui, |ui| {
+            contents(app, ui, &palette, rail, labels);
+        });
 }
 
-fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
+fn contents(
+    app: &mut FastubeApp,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    rail: bool,
+    labels: f32,
+) {
     if nav_row(
         ui,
         palette,
         Icon::House,
         "Home",
         app.nav.route == Route::Home,
+        rail,
+        labels,
     )
     .clicked()
     {
@@ -57,28 +95,33 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         Icon::Compass,
         "Explore",
         app.nav.route == Route::Explore,
+        rail,
+        labels,
     )
     .clicked()
     {
         app.nav.go(Route::Explore);
     }
 
-    ui.add_space(10.0);
-    ui.painter().hline(
-        ui.max_rect().x_range().shrink(4.0),
-        ui.cursor().top(),
-        egui::Stroke::new(1.0, palette.outline),
-    );
-    ui.add_space(10.0);
-
-    // Settings sits at the bottom; the middle section scrolls.
-    let settings_row_height = NAV_ROW_HEIGHT + 6.0;
-    let available = ui.available_height() - settings_row_height;
+    if !rail {
+        ui.add_space(10.0);
+        ui.painter().hline(
+            ui.max_rect().x_range().shrink(4.0),
+            ui.cursor().top(),
+            egui::Stroke::new(1.0, palette.outline),
+        );
+        ui.add_space(10.0);
+    } else {
+        ui.add_space(10.0);
+    }
 
     egui::ScrollArea::vertical()
         .id_salt("sidebar-scroll")
         .show(ui, |ui| {
-            ui.set_min_height(available);
+            if rail {
+                rail_playlists(app, ui, palette);
+                return;
+            }
             section_header(ui, palette, "PLAYLISTS");
             ui.add_space(6.0);
             if app.signin_running() {
@@ -109,18 +152,68 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
                 theme::subtle(ui, palette, "Bring your YouTube Music library.");
             }
         });
+}
 
-    ui.add_space(6.0);
-    if nav_row(
-        ui,
-        palette,
-        Icon::Settings,
-        "Settings",
-        app.nav.route == Route::Settings,
-    )
-    .clicked()
-    {
-        app.nav.go(Route::Settings);
+/// The rail's playlist stack: bare covers, no labels, nothing at the
+/// bottom. Signed out, the user circle stands in for the sign-in pill.
+fn rail_playlists(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
+    if app.signin_running() {
+        return;
+    }
+    if !app.signed_in {
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::splat(RAIL_ROW_HEIGHT - 8.0), Sense::click());
+        if ui.is_rect_visible(rect) {
+            let fill = if response.hovered() {
+                palette.surface_hover
+            } else {
+                palette.surface
+            };
+            ui.painter()
+                .circle_filled(rect.center(), rect.width() / 2.0, fill);
+            theme::paint_icon(ui, Icon::User, rect, 18.0, palette.secondary);
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), "Sign in")
+        });
+        if response.clicked() {
+            app.begin_signin();
+        }
+        return;
+    }
+    for playlist in &app.playlists {
+        let selected = app.selected_playlist.as_deref() == Some(playlist.id.as_str());
+        let (rect, response) = ui.allocate_exact_size(
+            vec2(ui.available_width(), RAIL_ROW_HEIGHT),
+            Sense::click(),
+        );
+        if ui.is_rect_visible(rect) {
+            let art_size = RAIL_ROW_HEIGHT - 8.0;
+            let art = Rect::from_center_size(rect.center(), Vec2::splat(art_size));
+            if selected || response.hovered() {
+                ui.painter()
+                    .circle_filled(rect.center(), art_size / 2.0 + 3.0, palette.surface_hover);
+            }
+            crate::cover::paint_cover(
+                ui,
+                palette,
+                &app.covers,
+                Some(playlist.id.as_str()),
+                art,
+                art_size / 2.0,
+                Icon::ListMusic,
+            );
+        }
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                ui.is_enabled(),
+                format!("Playlist: {}", playlist.title),
+            )
+        });
+        if response.clicked() {
+            app.selected_playlist = Some(playlist.id.clone());
+        }
     }
 }
 
@@ -137,9 +230,10 @@ fn section_header(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     }
 }
 
-/// One saved-playlist row: the cover (placeholder until the artwork job
-/// lands it), the title, and the faint "N tracks" line. (Pages arrive in
-/// M5; selecting is all a click does for now.)
+/// One saved-playlist row: the cover, the title, and the faint "N
+/// tracks" line. (Pages arrive in M5; selecting is all a click does for
+/// now.)
+#[allow(clippy::too_many_arguments)]
 fn playlist_row(
     ui: &mut egui::Ui,
     palette: &Palette,
@@ -153,10 +247,7 @@ fn playlist_row(
         return response;
     }
     let cy = rect.center().y;
-    let art = Rect::from_min_size(
-        pos2(rect.left() + ITEM_PADDING, cy - 22.0),
-        Vec2::splat(44.0),
-    );
+    let art = Rect::from_min_size(pos2(rect.left() + ITEM_PADDING, cy - 22.0), Vec2::splat(44.0));
     let painter = ui.painter();
     if selected || response.hovered() {
         painter.rect_filled(
@@ -223,41 +314,57 @@ fn playlist_row(
     response
 }
 
-/// A navigation row: 40 points tall, the icon centred 22 points in, the
-/// label in semibold at 46 points. Active and hovered rows turn the text
-/// colour; the active one also gets the subtle pill.
+/// A navigation row. Expanded: the icon 22 points in, the label in
+/// semibold. Rail: the icon centred, no label. `labels` (0..1) fades the
+/// label during the collapse glide; active and hovered rows lift.
+#[allow(clippy::too_many_arguments)]
 fn nav_row(
     ui: &mut egui::Ui,
     palette: &Palette,
     icon: Icon,
     label: &str,
     active: bool,
+    rail: bool,
+    labels: f32,
 ) -> egui::Response {
     let (rect, response) =
         ui.allocate_exact_size(vec2(ui.available_width(), NAV_ROW_HEIGHT), Sense::click());
     if ui.is_rect_visible(rect) {
+        let radius = f32::from(TOKENS.radius.pill).min(rect.height() / 2.0);
         if active {
-            ui.painter().rect_filled(
-                rect.shrink2(vec2(2.0, 0.0)),
-                f32::from(TOKENS.radius.pill).min(rect.height() / 2.0),
-                palette.surface,
-            );
+            ui.painter()
+                .rect_filled(rect.shrink2(vec2(2.0, 0.0)), radius, palette.surface);
+        }
+        let hover_fill = if response.hovered() && !active {
+            Some(palette.surface_hover.gamma_multiply(0.7))
+        } else {
+            None
+        };
+        if let Some(fill) = hover_fill {
+            ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.0)), radius, fill);
         }
         let color = if active || response.hovered() {
             palette.text
         } else {
             palette.secondary
         };
+        let icon_center_x = if rail {
+            rect.center().x
+        } else {
+            rect.left() + 22.0
+        };
         let icon_rect =
-            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(20.0));
+            Rect::from_center_size(pos2(icon_center_x, rect.center().y), Vec2::splat(20.0));
         icon.paint_in(ui, icon_rect, 20.0, color);
-        ui.painter().text(
-            pos2(rect.left() + 46.0, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            label,
-            theme::semibold(TOKENS.type_.size_nav),
-            color,
-        );
+        if !rail && labels > 0.02 {
+            ui.painter().text(
+                pos2(rect.left() + 46.0, rect.center().y),
+                egui::Align2::LEFT_CENTER,
+                label,
+                theme::semibold(TOKENS.type_.size_nav),
+                color.gamma_multiply(labels),
+            );
+        }
     }
     response.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), active, label)

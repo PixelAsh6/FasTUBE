@@ -20,6 +20,16 @@ const BLUR_SIDE: u32 = 32;
 const CACHE_BUDGET: usize = 8;
 /// The dark overlay's strength (the spec's ~70% black).
 const OVERLAY_ALPHA: u8 = 178;
+/// The drift: a full pan swing takes this many seconds (the spec's
+/// tens-of-pixels-over-40-60-s pace).
+const PAN_PERIOD_SECS: f64 = 50.0;
+/// The scale oscillation breathes on its own period.
+const SCALE_PERIOD_SECS: f64 = 40.0;
+/// The pan amplitude in texture-uv units (0.06 of the texture; over a
+/// 1600 px window that is roughly a 100 px round trip).
+const DRIFT_UV: f32 = 0.06;
+/// The zoom amplitude (the texture swells up to 8% and back).
+const SCALE_AMPLITUDE: f32 = 0.08;
 
 /// Blurs a cover into the small backdrop texture: RGB 8-bit -> 32 px
 /// grayscale-free colour, one gaussian pass (the image crate's blur;
@@ -65,10 +75,12 @@ impl Backdrop {
             Some(texture) => texture,
             None => {
                 let image = blurred_small(rgba224, 224);
+                // Mirrored repeat: the drift's uv window may cross the
+                // texture's edges, and the mirror keeps it seamless.
                 let texture = ctx.load_texture(
                     format!("backdrop-{video_id}"),
                     image,
-                    egui::TextureOptions::LINEAR,
+                    egui::TextureOptions::LINEAR_MIRRORED_REPEAT,
                 );
                 self.cache.insert(video_id.to_owned(), texture.clone());
                 self.order.push(video_id.to_owned());
@@ -86,19 +98,21 @@ impl Backdrop {
     }
 
     /// Paints the backdrop over `rect` (the whole window), behind
-    /// everything: the blurred art upscaled, faded onto the previous
-    /// track's, then the dark overlay. Without a backdrop the flat base
-    /// colour fills the window instead.
+    /// everything: the blurred art upscaled and slowly drifting (a pan
+    /// plus a gentle scale breath, driven by elapsed time), faded onto
+    /// the previous track's, then the dark overlay. Without a backdrop
+    /// the flat base colour fills the window instead.
     pub fn draw(&mut self, ui: &egui::Ui, palette: &Palette, rect: egui::Rect) {
         ui.painter().rect_filled(rect, 0.0, palette.content);
+        let uv = drift_rect(ui);
         if let Some((_, texture)) = &self.shown {
-            paint_texture(ui, texture, rect, egui::Color32::WHITE);
+            paint_texture(ui, texture, rect, egui::Color32::WHITE, uv);
         }
         if let Some((id, texture, started)) = self.incoming.take() {
             let t = (started.elapsed().as_secs_f32() / (TOKENS.motion.accent_lerp_ms / 1000.0))
                 .clamp(0.0, 1.0);
             let alpha = (t * 255.0) as u8;
-            paint_texture(ui, &texture, rect, egui::Color32::from_white_alpha(alpha));
+            paint_texture(ui, &texture, rect, egui::Color32::from_white_alpha(alpha), uv);
             if t >= 1.0 {
                 self.shown = Some((id, texture));
             } else {
@@ -118,10 +132,33 @@ impl Backdrop {
     }
 }
 
-fn paint_texture(ui: &egui::Ui, texture: &TextureHandle, rect: egui::Rect, tint: egui::Color32) {
+fn paint_texture(
+    ui: &egui::Ui,
+    texture: &TextureHandle,
+    rect: egui::Rect,
+    tint: egui::Color32,
+    uv: egui::Rect,
+) {
     egui::Image::new(egui::load::SizedTexture::new(texture.id(), rect.size()))
+        .uv(uv)
         .tint(tint)
         .paint_at(ui, rect);
+}
+
+/// The drifting uv window the backdrop samples through: a slow
+/// elliptical pan plus a gentle scale breath, both driven by the elapsed
+/// time, looping seamlessly (the sine phases return to their start, and
+/// the mirrored-repeat sampler keeps edges invisible anyway).
+fn drift_rect(ui: &egui::Ui) -> egui::Rect {
+    let t = ui.input(|input| input.time);
+    let tau = std::f64::consts::TAU;
+    let pan_x = DRIFT_UV * (t * tau / PAN_PERIOD_SECS).sin() as f32;
+    let pan_y = DRIFT_UV * (t * tau / (PAN_PERIOD_SECS * 1.4)).sin() as f32;
+    let breath = 0.5 * (1.0 - (t * tau / SCALE_PERIOD_SECS).cos()) as f32;
+    let zoom = 1.0 + SCALE_AMPLITUDE * breath;
+    let half = 0.5 / zoom;
+    let center = egui::pos2(0.5 + pan_x, 0.5 + pan_y);
+    egui::Rect::from_min_max(center - egui::vec2(half, half), center + egui::vec2(half, half))
 }
 
 #[cfg(test)]

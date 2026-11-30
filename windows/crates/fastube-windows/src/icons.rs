@@ -87,6 +87,7 @@ icons! {
         Music => "music",
         Loader => "loader-circle",
         User => "user",
+        Menu => "menu",
     }
 }
 

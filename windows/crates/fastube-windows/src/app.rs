@@ -356,8 +356,8 @@ impl FastubeApp {
         }
     }
 
-    /// The custom title bar's close: hide to the tray while the tray
-    /// exists (the native X used to do this; playback keeps going).
+    /// Hides the window to the tray (playback keeps going). Only the
+    /// "Close to tray" setting routes closes here.
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
@@ -443,9 +443,10 @@ impl FastubeApp {
         }
     }
 
-    /// The palette every view paints with this frame.
+    /// The palette every view paints with this frame: the dark theme
+    /// instance resolved with the frame's accent.
     pub fn palette(&self) -> theme::Palette {
-        theme::Palette::dark().with_accent(self.accent())
+        theme::Palette::from_theme(&theme::Theme::dark(), self.accent())
     }
 
     /// Starts the sign-in child on its own thread; the result arrives on
@@ -562,10 +563,7 @@ impl FastubeApp {
                     // spinner keeps spinning for the one the user asked
                     // for last.
                     if (query.clone(), filter) == self.search_sent {
-                        let ids: Vec<(String, Option<String>)> = results_tracks(&results)
-                            .into_iter()
-                            .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
-                            .collect();
+                        let ids = results_cover_ids(&results);
                         self.queue_covers(&mut sends, &ids);
                         self.search_results = results;
                         self.search_completed = (query, filter);
@@ -686,18 +684,62 @@ impl FastubeApp {
     }
 }
 
-/// Every playable track a search answer carries, for cover prefetching:
-/// the All layout's songs and videos, or the Tracks chip lists.
-fn results_tracks(
+/// Every (id, cover url) pair a search answer carries, for artwork
+/// prefetching: the parsers fill thumbnail urls on all row types, and
+/// the card views key the cover store by the same ids they paint with
+/// (video id for songs, browse id for artists/albums, playlist id for
+/// playlists). Duplicate rows across sections are fine: the store's
+/// pending marker fetches each once.
+fn results_cover_ids(
     results: &fastube_core::models::FilteredResults,
-) -> Vec<&fastube_core::models::Track> {
+) -> Vec<(String, Option<String>)> {
+    let mut ids: Vec<(String, Option<String>)> = Vec::new();
+    let mut push = |id: &str, url: &Option<String>| {
+        ids.push((id.to_owned(), url.clone()));
+    };
     match results {
         fastube_core::models::FilteredResults::Sections(page) => {
-            page.songs.iter().chain(page.videos.iter()).collect()
+            if let Some(best) = &page.best_result {
+                push(&best.id, &best.thumbnail_url);
+            }
+            for track in &page.songs {
+                push(&track.video_id, &track.thumbnail_url);
+            }
+            for artist in &page.artists {
+                push(&artist.browse_id, &artist.thumbnail_url);
+            }
+            for album in &page.albums {
+                push(&album.browse_id, &album.thumbnail_url);
+            }
+            for playlist in &page.playlists {
+                push(&playlist.id, &playlist.thumbnail_url);
+            }
+            for track in &page.videos {
+                push(&track.video_id, &track.thumbnail_url);
+            }
         }
-        fastube_core::models::FilteredResults::Tracks(tracks) => tracks.iter().collect(),
-        _ => Vec::new(),
+        fastube_core::models::FilteredResults::Tracks(tracks) => {
+            for track in tracks {
+                push(&track.video_id, &track.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Artists(cards) => {
+            for card in cards {
+                push(&card.browse_id, &card.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Albums(cards) => {
+            for card in cards {
+                push(&card.browse_id, &card.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Playlists(cards) => {
+            for card in cards {
+                push(&card.id, &card.thumbnail_url);
+            }
+        }
     }
+    ids
 }
 
 impl Drop for FastubeApp {
@@ -712,7 +754,7 @@ impl Drop for FastubeApp {
 
 impl eframe::App for FastubeApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        theme::Palette::dark().window.to_normalized_gamma_f32()
+        theme::Theme::dark().base.to_normalized_gamma_f32()
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -752,21 +794,31 @@ impl eframe::App for FastubeApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The window's close hides to the tray while the tray exists:
-        // playback keeps going (the M4 exit item). The tray's Show brings
-        // it back. With the custom title bar, both Alt+F4 (a real
-        // close request) and the drawn close button land here.
+        // The close paths (the drawn X and Alt+F4 both land here): with
+        // the "Close to tray" setting on and a tray alive, the window
+        // hides and playback keeps going (the tray's Show brings it
+        // back); otherwise the close REALLY exits, through the same
+        // explicit teardown the tray Exit uses.
         let close_requested = ui.ctx().input(|input| input.viewport().close_requested());
-        let wants_hide = (close_requested && self.tray.is_some() && !self.exiting)
-            || (self.hide_to_tray && self.tray.is_some());
+        let wants_tray_hide = (self.hide_to_tray || close_requested)
+            && self.tray.is_some()
+            && self.settings.get().close_to_tray
+            && !self.exiting;
         self.hide_to_tray = false;
-        if wants_hide {
+        if wants_tray_hide {
             if close_requested {
                 ui.ctx()
                     .send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        } else if close_requested && !self.exiting {
+            // A real close: cancel the native teardown (dropping the
+            // audio and job threads here is the known hang) and take the
+            // explicit exit path on the next logic pass.
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.request_exit();
         }
         crate::ui::shell::draw(self, ui);
     }
