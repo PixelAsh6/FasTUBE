@@ -16,6 +16,35 @@ pub enum Repeat {
     One,
 }
 
+/// Where the current queue came from. The search page's live play/pause
+/// buttons compare this tag for artist and album targets (a song target
+/// compares the video id), so the pause glyph shows exactly while that
+/// card's own playback is on. Every queue replacement sets it: a song
+/// click tags the video, a fetched collection tags its origin.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub enum PlayOrigin {
+    /// No queue has been started yet.
+    #[default]
+    None,
+    /// A single track queue: a song row, the best-result song card, or
+    /// the player bar's fallback. The value is the video id.
+    Song(String),
+    /// The queue is an artist's top songs; the value is the channel id.
+    Artist(String),
+    /// The queue is an album's tracks; the value is the release browse id.
+    Album(String),
+}
+
+impl PlayOrigin {
+    /// The id the origin names, when there is one.
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Self::None => None,
+            Self::Song(id) | Self::Artist(id) | Self::Album(id) => Some(id),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct PlayerState {
     /// The playback queue; `current` indexes into it.
@@ -25,6 +54,8 @@ pub struct PlayerState {
     /// Shuffle: `order` holds shuffled indices into `queue`.
     pub shuffle: bool,
     order: Vec<usize>,
+    /// What the queue came from (the search cards' live-button target).
+    pub origin: PlayOrigin,
     /// Resolved stream URLs by video id (yt-dlp answers expire; a re-resolve
     /// on failure refreshes them).
     pub resolved: std::collections::HashMap<String, ResolvedTrack>,
@@ -97,6 +128,7 @@ impl PlayerState {
         self.queue.clear();
         self.order.clear();
         self.current = None;
+        self.origin = PlayOrigin::None;
         self.played_once.clear();
     }
 
@@ -272,5 +304,19 @@ mod tests {
         let mut state = PlayerState::default();
         state.play_all(vec![track("a"), track("b"), track("c")], 1);
         assert_eq!(state.previous_index(), Some(0));
+    }
+
+    /// The origin tag names the queue's source, and clearing the queue
+    /// drops it (nothing is playing, no card may claim "pause").
+    #[test]
+    fn the_origin_tag_travels_with_the_queue() {
+        let mut state = PlayerState::default();
+        assert_eq!(state.origin, PlayOrigin::None);
+        state.origin = PlayOrigin::Artist("UCabc".into());
+        state.play_all(vec![track("a")], 0);
+        assert_eq!(state.origin, PlayOrigin::Artist("UCabc".into()));
+        assert_eq!(state.origin.id(), Some("UCabc"));
+        state.clear();
+        assert_eq!(state.origin, PlayOrigin::None);
     }
 }

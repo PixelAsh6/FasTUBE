@@ -52,7 +52,7 @@ fn playlist(title: &str, id: &str, author: &str, count: u32) -> PlaylistCard {
     }
 }
 
-/// The sectioned All layout of the fixture query (a best result, the
+/// The sectioned All layout of the fixture query (a best match, the
 /// Songs column, and every shelf the layout carries).
 fn fixture_search_page(query: &str) -> SearchPage {
     SearchPage {
@@ -153,6 +153,15 @@ fn shell_at_680x720() {
     snapshot("shell_680x720", [680.0, 720.0]);
 }
 
+/// The collapsed rail (round-7 verdict): separator, squircle covers,
+/// centred icons - no other snapshot exercises the rail.
+#[test]
+fn shell_with_collapsed_rail() {
+    snapshot_with("shell_collapsed_rail_1280x800", [1280.0, 800.0], |app| {
+        app.settings.set(|s| s.sidebar_collapsed = true);
+    });
+}
+
 #[test]
 fn shell_with_queue_drawer() {
     snapshot_with("shell_queue_drawer_1280x800", [1280.0, 800.0], |app| {
@@ -176,7 +185,7 @@ fn shell_with_lyrics_drawer() {
 }
 
 /// The All-layout search page with fixture data (no network): chips row,
-/// the Best result card, the compact Songs column, and the shelves.
+/// the Best match card, the compact Songs column, and the shelves.
 #[test]
 fn shell_search_all_layout_1280x800() {
     snapshot_with("shell_search_all_layout_1280x800", [1280.0, 800.0], |app| {

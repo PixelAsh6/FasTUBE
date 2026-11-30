@@ -435,12 +435,14 @@ fn extract_ytcfg_string(page: &str, key: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// The All layout / filtered search response: the top-result card plus
-/// every row routed to its section. Two layouts exist and both parse:
-/// titled shelves (`musicShelfRenderer`, the filtered responses and
-/// older layouts) route by their header title, and the flat All layout
-/// (one row per item section, no headers) routes by each row's own
-/// navigation and wording. Rows the app doesn't show (profiles, podcast
-/// shows) and unknown shapes degrade to fewer results, never to errors.
+/// every row routed to its section. Three containers hold rows and all
+/// parse: titled shelves (`musicShelfRenderer`, the filtered responses
+/// and older layouts) route by their header title, the best-result card
+/// shelf (`musicCardShelfRenderer`) carries the top songs beside the
+/// card in its own contents, and the flat All layout (one row per item
+/// section, no headers) routes by each row's own navigation and
+/// wording. Rows the app doesn't show (profiles, podcast shows) and
+/// unknown shapes degrade to fewer results, never to errors.
 fn parse_search_page(query: &str, node: &Value) -> SearchPage {
     let mut page = SearchPage {
         query: query.to_owned(),
@@ -448,6 +450,22 @@ fn parse_search_page(query: &str, node: &Value) -> SearchPage {
     };
     page.best_result = first(node, "musicCardShelfRenderer").and_then(parse_best_result);
     let mut seen = SectionSets::default();
+    // The best-result card's attached rows come FIRST (the card's own top
+    // songs, before the flat sections repeat them; the per-section dedup
+    // keeps the card's copy).
+    for card in find_all(node, "musicCardShelfRenderer") {
+        let Some(contents) = card.get("contents").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in contents {
+            if item.get("musicResponsiveListItemRenderer").is_none() {
+                continue;
+            }
+            if let Some(row) = infer_row(item) {
+                push_row(&mut page, &mut seen, row);
+            }
+        }
+    }
     for shelf in find_all(node, "musicShelfRenderer") {
         let section = section_of(&runs_text(shelf.get("title")));
         let Some(contents) = shelf.get("contents").and_then(Value::as_array) else {
@@ -647,7 +665,9 @@ fn parse_best_result(card: &Value) -> Option<BestResult> {
             title,
             subtitle,
             id: video_id.to_owned(),
-            thumbnail_url,
+            // A song card always has a video id to derive its cover from
+            // when the card words none.
+            thumbnail_url: thumbnail_url.or_else(|| video_art_url(video_id)),
         });
     }
     let (id, kind) = classify_navigation(Some(endpoint))?;
@@ -1021,9 +1041,6 @@ fn parse_two_row_card(item: &Value) -> Option<MediaCard> {
         return None;
     }
     let subtitle = runs_text(renderer.get("subtitle"));
-    let thumbnail_url = renderer
-        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
     let (id, kind) = classify_navigation(
         renderer
             .get("navigationEndpoint")
@@ -1036,6 +1053,19 @@ fn parse_two_row_card(item: &Value) -> Option<MediaCard> {
             .and_then(Value::as_str)
             .map(|id| (id.to_owned(), CardKind::Track))
     })?;
+    // Video-backed cards (track/video kinds carry a video id) derive
+    // their cover when the card words none; browse-backed cards keep
+    // None (no canonical URL exists for a browse id).
+    let thumbnail_url = renderer
+        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail)
+        .or_else(|| {
+            if matches!(kind, CardKind::Track | CardKind::Video) {
+                video_art_url(&id)
+            } else {
+                None
+            }
+        });
     Some(MediaCard {
         id,
         kind,
@@ -1055,9 +1085,6 @@ fn parse_responsive_card(item: &Value) -> Option<MediaCard> {
         return None;
     }
     let subtitle = flex_text(renderer, 1);
-    let thumbnail_url = renderer
-        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
     let (id, kind) = classify_navigation(renderer.get("navigationEndpoint"))
         .or_else(|| {
             renderer
@@ -1071,6 +1098,17 @@ fn parse_responsive_card(item: &Value) -> Option<MediaCard> {
                 .and_then(Value::as_str)
                 .map(|id| (id.to_owned(), CardKind::Track))
         })?;
+    // The same video-backed cover derivation the carousel cards take.
+    let thumbnail_url = renderer
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail)
+        .or_else(|| {
+            if matches!(kind, CardKind::Track | CardKind::Video) {
+                video_art_url(&id)
+            } else {
+                None
+            }
+        });
     Some(MediaCard {
         id,
         kind,
@@ -1117,9 +1155,13 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
         })?
         .to_string();
     let duration_secs = duration_of(renderer);
+    // Rows the API words no thumbnail for (a few songs ship none) still
+    // carry the video id: the canonical /vi/ cover heals them, so the
+    // row never stays a placeholder for a missing thumbnail alone.
     let thumbnail_url = renderer
         .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
-        .and_then(pick_thumbnail);
+        .and_then(pick_thumbnail)
+        .or_else(|| video_art_url(&video_id));
     if title.is_empty() {
         return None;
     }
@@ -1128,11 +1170,19 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
     const EPISODE_WORDS: [&str; 3] = ["Episode", "Podcast", "Podcasts"];
     let is_episode = EPISODE_WORDS.iter().any(|word| all_runs.contains(word));
     // Episode rows word their line "Episode • date • show name"; the
-    // show name is the line worth keeping as the author.
+    // show name is the line worth keeping as the author. Song rows whose
+    // subtitle runs name no artist (the All layout words some of them
+    // "Song • 3:48" only) take the artist from their own play button's
+    // accessibility label instead.
     let author = if is_episode {
         podcast_line(renderer)
     } else {
-        artist_line(renderer)
+        let from_runs = artist_line(renderer);
+        if from_runs.is_empty() {
+            overlay_artist_line(renderer).unwrap_or_default()
+        } else {
+            from_runs
+        }
     };
     Some(Track {
         video_id,
@@ -1146,9 +1196,12 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
 }
 
 /// The duration: the fixed column first (playlist/album/search rows),
-/// then a `m:ss` run anywhere in the subtitle columns ("artist • views •
-/// 3:48"). Rows carrying no duration at all yield 0; plain numbers
-/// (years, counts) are never mistaken for durations.
+/// then a `m:ss` run in the subtitle columns ("Song • artist • 3:48"),
+/// including durations glued into a longer run ("Song • 3:48" as one
+/// run). The title column never counts: a song name with a time in it is
+/// not a duration. Rows carrying no duration at all yield 0 (the row
+/// renders none); plain numbers (years, counts) are never mistaken for
+/// durations.
 fn duration_of(renderer: &Value) -> u64 {
     let fixed = renderer
         .pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text")
@@ -1160,8 +1213,13 @@ fn duration_of(renderer: &Value) -> u64 {
     let Some(columns) = renderer.get("flexColumns").and_then(Value::as_array) else {
         return 0;
     };
-    for column in columns {
-        let column = column.pointer("/musicResponsiveListItemFlexColumnRenderer/text");
+    for (index, flex) in columns.iter().enumerate() {
+        // The title column is skipped: its text is the song's name, and
+        // names may contain anything.
+        if index == 0 {
+            continue;
+        }
+        let column = flex.pointer("/musicResponsiveListItemFlexColumnRenderer/text");
         if let Some(text) = column
             .and_then(|t| t.get("simpleText"))
             .and_then(Value::as_str)
@@ -1174,13 +1232,24 @@ fn duration_of(renderer: &Value) -> u64 {
         };
         for run in runs {
             if let Some(text) = run.get("text").and_then(Value::as_str)
-                && let Some(secs) = parse_duration(text)
+                && let Some(secs) = parse_duration(text).or_else(|| duration_tail(text))
             {
                 return secs;
             }
         }
     }
     0
+}
+
+/// A duration embedded in a longer run (" • 3:48" glued onto the kind
+/// word or the artist): the last separator segment that parses as a
+/// time. Bullet-separated segments keep years and view counts away (they
+/// carry no colon).
+fn duration_tail(text: &str) -> Option<u64> {
+    text.split(['\u{2022}', '|'])
+        .rev()
+        .map(str::trim)
+        .find_map(parse_duration)
 }
 
 /// Every run text in the row, joined (for kind words like "Episode").
@@ -1294,6 +1363,32 @@ fn text_of(text: &Value) -> String {
 fn artist_line(renderer: &Value) -> String {
     let runs = flex_column_runs(renderer, 1);
     artist_from_runs(runs).unwrap_or_else(|| plain_artist_from_runs(runs).unwrap_or_default())
+}
+
+/// The artist a row's own play button names: the thumbnail overlay's
+/// accessibility label spells "Play {title} - {artist}" on playable rows,
+/// including the All layout's top song rows whose subtitle runs carry
+/// only "Song • 3:48". The last " - " segment is the artist - song
+/// titles carry dashes more often than artist names do.
+fn overlay_artist_line(renderer: &Value) -> Option<String> {
+    for spelling in ["overlay", "thumbnailOverlay"] {
+        let label = renderer
+            .pointer(&format!(
+                "/{spelling}/musicItemThumbnailOverlayRenderer/content/\
+                 musicPlayButtonRenderer/accessibilityPlayData/accessibilityData/label"
+            ))
+            .and_then(Value::as_str);
+        if let Some(label) = label
+            && let Some(rest) = label.strip_prefix("Play ")
+            && let Some((_, artist)) = rest.rsplit_once(" - ")
+        {
+            let artist = artist.trim();
+            if !artist.is_empty() {
+                return Some(artist.to_owned());
+            }
+        }
+    }
+    None
 }
 
 /// The navigate-bearing artist / user-channel run texts of a column,
@@ -1466,21 +1561,35 @@ fn walk<'a>(node: &'a Value, name: &str, found: &mut Vec<&'a Value>) {
     }
 }
 
-/// The best thumbnail URL: smallest at least 226px wide, else the largest.
+/// The best thumbnail URL: smallest at least 226px wide, else the
+/// largest. Entries without a usable url are skipped rather than fatal:
+/// one malformed rung must not cost the row its artwork.
 fn pick_thumbnail(thumbnail: &Value) -> Option<String> {
     let thumbs = thumbnail.get("thumbnails")?.as_array()?;
     let mut best: Option<(u64, String)> = None;
     for thumb in thumbs {
-        let url = thumb.get("url")?.as_str()?.to_string();
+        let Some(url) = thumb.get("url").and_then(Value::as_str) else {
+            continue;
+        };
         let width = thumb.get("width").and_then(Value::as_u64).unwrap_or(0);
         if width >= 226 {
-            return Some(url);
+            return Some(url.to_string());
         }
         if best.is_none() || width > best.as_ref().map_or(0, |(w, _)| *w) {
-            best = Some((width, url));
+            best = Some((width, url.to_string()));
         }
     }
     best.map(|(_, url)| url)
+}
+
+/// The canonical cover URL for a video-backed row the API worded no
+/// thumbnail for: the image CDN serves `/vi/{id}/...` for every public
+/// video, so the id alone heals the row (the fetch ladder falls through
+/// further variants when one answer is missing). This was the missing-
+/// artwork root cause: such rows carried `None` and never fetched at
+/// all.
+fn video_art_url(video_id: &str) -> Option<String> {
+    (!video_id.is_empty()).then(|| format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg"))
 }
 
 /// "3:45" / "1:02:30" -> seconds. At least one colon is required, so
@@ -1742,9 +1851,10 @@ mod tests {
         );
     }
 
-    /// The recorded real All-layout response for "daft punk" (flat item
-    /// sections, no shelf headers): pins the row classification, the
-    /// best-result card and the metadata lines.
+    /// The recorded real All-layout response for "daft punk" (a
+    /// best-result card shelf carrying the top songs, then flat item
+    /// sections): pins the row classification, the best-result card and
+    /// the metadata lines.
     #[test]
     fn search_all_fixture_parses_flat_sections() {
         let raw = include_bytes!("../tests/fixtures/innertube_search_all.json");
@@ -1762,6 +1872,24 @@ mod tests {
             assert_ne!(song.author, "Song", "kind word leaked: {}", song.title);
             assert_eq!(song.video_id.len(), 11);
         }
+        // The best-result card's own top songs ride the card shelf's
+        // contents (not the flat sections) and lead the songs list; the
+        // flat sections' rows follow.
+        assert_eq!(
+            page.songs[0].title, "Derezzed (Remixed by The Glitch Mob)",
+            "card-shelf rows route into songs"
+        );
+        // The card's song rows word their subtitle "Song • 3:48" with no
+        // artist run at all: the artist comes from the row's play button
+        // accessibility label. Every song row in this fixture names an
+        // artist now.
+        let derezzed = &page.songs[0];
+        assert_eq!(derezzed.author, "Daft Punk", "overlay artist recovered");
+        assert_eq!(derezzed.duration_secs, 263, "the run duration");
+        // The later song rows carry no duration text anywhere; they parse
+        // as 0 and the row renders no duration, never "0:00".
+        let undated = page.songs.iter().filter(|s| s.duration_secs == 0);
+        assert!(undated.count() >= 3, "duration-less rows stay 0");
         // Episode rows keep flowing through (flagged, hidden behind the
         // podcasts toggle) with the show name as their author line.
         let episode = page
@@ -1974,6 +2102,49 @@ mod tests {
         assert_eq!(parse_count("12 tracks"), Some(12));
         assert_eq!(parse_count("248 views"), None, "views are not a count");
         assert_eq!(parse_count("Playlist"), None);
+    }
+
+    /// The play button's accessibility label yields the artist the
+    /// subtitle runs left out; a label without a dash yields nothing.
+    #[test]
+    fn the_overlay_label_yields_the_missing_artist() {
+        let renderer = |label: Value| {
+            serde_json::json!({ "overlay": { "musicItemThumbnailOverlayRenderer": {
+                "content": { "musicPlayButtonRenderer": {
+                    "accessibilityPlayData": { "accessibilityData": { "label": label } }
+                } } } } })
+        };
+        let with_artist = renderer(serde_json::json!(
+            "Play Derezzed (Remixed by The Glitch Mob) - Daft Punk"
+        ));
+        assert_eq!(
+            overlay_artist_line(&with_artist),
+            Some("Daft Punk".to_owned()),
+            "the last dash segment is the artist"
+        );
+        let dashed_title = renderer(serde_json::json!(
+            "Play Around the World - Part 2 - Daft Punk"
+        ));
+        assert_eq!(
+            overlay_artist_line(&dashed_title),
+            Some("Daft Punk".to_owned()),
+            "a dashed title does not swallow the artist"
+        );
+        let nameless = renderer(serde_json::json!("Play Something Or Other"));
+        assert_eq!(overlay_artist_line(&nameless), None, "no dash, no artist");
+        let bare = serde_json::json!({ "flexColumns": [] });
+        assert_eq!(overlay_artist_line(&bare), None, "no overlay at all");
+    }
+
+    /// Durations glued into a longer run parse; titles, years and counts
+    /// never do (the title column is skipped by the caller anyway).
+    #[test]
+    fn duration_tails_parse_out_of_longer_runs() {
+        assert_eq!(duration_tail("Song • 3:48"), Some(228));
+        assert_eq!(duration_tail("Daft Punk • 1:02:30"), Some(3750));
+        assert_eq!(duration_tail(" • 4:23"), Some(263));
+        assert_eq!(duration_tail("2013"), None, "a year is not a duration");
+        assert_eq!(duration_tail("65M views"), None);
     }
 
     /// The filter `params` are the public base64 constants every web

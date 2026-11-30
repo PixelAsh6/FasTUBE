@@ -1,12 +1,13 @@
 //! The now-playing bar along the bottom of the window. Ported from
 //! TubeFast's player bar (itself a Spotifast port), re-anchored on the
-//! tokens and the M4.5 spec: a darker surface with the art tint bleeding
-//! through, the transport centred (the center seek slider and its labels
-//! are gone; the one seek bar lives on the window's top edge), the
+//! tokens and the M4.5 spec: a translucent ambient gradient a step
+//! darker than the sidebar's (the art tint bleeds through its wash), the
+//! transport centred (the center seek slider and its labels are gone;
+//! the one seek strip rides the boundary directly above this bar), the
 //! combined `1:14 / 2:27` time label in the right cluster, the volume
 //! percent always visible, and the exclusive queue/lyrics drawer pair.
 
-use egui::{Align, Color32, Frame, Layout, Margin, Rect, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align, Frame, Layout, Margin, Rect, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
@@ -17,102 +18,90 @@ use crate::tokens::TOKENS;
 use crate::ui::components::slider::{SliderEvent, thin_slider};
 use crate::util::format_duration_ms;
 
-/// How much of the playing art's tint the bar's fill carries.
-const TINT_STRENGTH: f32 = 0.12;
-/// How long the bar takes to cross over to a new song's tint.
-const TINT_FADE_SECONDS: f32 = 0.45;
-const TINT_SESSION_ID: &str = "player-bar-tint-session";
+/// The bar's ambient gradient (the round-3 verdict: the sidebar's
+/// gradient darkened a step), so the art tint bleeds through it too.
+/// More black in both stops, the same wash strengths.
+const TOP_TINT_STRENGTH: f32 = 0.35;
+const TOP_ALPHA: u8 = 154;
+const BOTTOM_TINT_STRENGTH: f32 = 0.05;
+const BOTTOM_ALPHA: u8 = 190;
 /// The transport's button widths: icon buttons occupy icon size + 12; the
 /// disc is 36.
 const TRANSPORT_WIDTHS: [f32; 5] = [29.0, 30.0, 36.0, 30.0, 29.0];
 const TRANSPORT_GAP: f32 = 10.0;
 
+/// Stable widget ids: `Id::unique` mints a fresh id every pass, which
+/// breaks egui's memory for drag previews, stored values, and value
+/// animations. `Id::new` is deprecated in egui 0.37; `NULL.with(salt)`
+/// is the stable constructor.
+fn volume_slider_id() -> egui::Id {
+    egui::Id::NULL.with("fastube-volume-slider")
+}
+
+fn volume_preview_id() -> egui::Id {
+    egui::Id::NULL.with("fastube-volume-preview")
+}
+
+fn volume_restore_id() -> egui::Id {
+    egui::Id::NULL.with("fastube-volume-restore")
+}
+
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     let palette = app.palette();
-    let tint = playing_art_tint(app);
-    // The M4.5 surface: darker than the window, with the art tint
-    // bleeding through at low strength.
-    let base = palette.window.lerp_to_gamma(Color32::BLACK, 0.35);
-    let fill = eased_fill(ui.ctx(), base, tint);
     egui::Panel::bottom("player-bar")
         .exact_size(TOKENS.layout.player_bar_height)
         .resizable(false)
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(fill)
-                .inner_margin(Margin::symmetric(16, 0)),
-        )
+        .frame(Frame::new().fill(egui::Color32::TRANSPARENT))
         .show(ui, |ui| {
-            let rect = ui.max_rect();
-            let width = rect.width();
-            let side = (width * 0.3).clamp(180.0, 420.0);
-            let cy = rect.center().y;
-            let left = Rect::from_min_max(rect.min, pos2(rect.left() + side, rect.bottom()));
-            let center = Rect::from_min_max(
-                pos2(rect.left() + side, rect.top()),
-                pos2(rect.right() - side, rect.bottom()),
+            // The translucent ambient gradient covers the whole bar
+            // (margins included), painted first so every widget draws
+            // over it. The accent is already eased by the palette
+            // engine, so the tint cross-fades with the track change with
+            // no extra animation here.
+            let tint_rgb = theme::ambient_tint_rgb(&palette);
+            theme::paint_vertical_gradient(
+                ui,
+                ui.max_rect(),
+                theme::ambient_gradient_stop(tint_rgb, TOP_TINT_STRENGTH, TOP_ALPHA),
+                theme::ambient_gradient_stop(tint_rgb, BOTTOM_TINT_STRENGTH, BOTTOM_ALPHA),
             );
+            Frame::new()
+                .inner_margin(Margin::symmetric(16, 0))
+                .show(ui, |ui| {
+                    let rect = ui.max_rect();
+                    let width = rect.width();
+                    let side = (width * 0.3).clamp(180.0, 420.0);
+                    let cy = rect.center().y;
+                    let left =
+                        Rect::from_min_max(rect.min, pos2(rect.left() + side, rect.bottom()));
+                    let center = Rect::from_min_max(
+                        pos2(rect.left() + side, rect.top()),
+                        pos2(rect.right() - side, rect.bottom()),
+                    );
 
-            // Each region is placed in an explicit band centred on the
-            // bar's midline: egui's cross-axis centring is unreliable
-            // across nested layouts of mixed heights.
-            now_playing_block(app, ui, left);
-            transport(app, ui, center);
-            // The right cluster keeps the room its fixed children need
-            // (five buttons, the percent, the combined time label), even
-            // at the window's minimum width.
-            let right_side = side.max(304.0);
-            let right_band = Rect::from_min_size(
-                pos2(rect.right() - right_side, cy - 15.0),
-                vec2(right_side, 30.0),
-            );
-            let mut right_ui = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(right_band)
-                    .layout(Layout::right_to_left(Align::Center)),
-            );
-            let transport_right = center.center().x + transport_width() / 2.0;
-            extras(app, &mut right_ui, transport_right);
+                    // Each region is placed in an explicit band centred on the
+                    // bar's midline: egui's cross-axis centring is unreliable
+                    // across nested layouts of mixed heights.
+                    now_playing_block(app, ui, left);
+                    transport(app, ui, center);
+                    // The right cluster keeps the room its fixed children need
+                    // (five buttons, the percent, the combined time label), even
+                    // at the window's minimum width.
+                    let right_side = side.max(304.0);
+                    let right_band = Rect::from_min_size(
+                        pos2(rect.right() - right_side, cy - 15.0),
+                        vec2(right_side, 30.0),
+                    );
+                    let mut right_ui = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(right_band)
+                            .layout(Layout::right_to_left(Align::Center)),
+                    );
+                    let transport_right = center.center().x + transport_width() / 2.0;
+                    extras(app, &mut right_ui, transport_right);
+                });
         });
-}
-
-/// The playing track's softened colour for the bar fill, once its artwork
-/// landed in the store (the accent carries the extracted colour).
-fn playing_art_tint(app: &FastubeApp) -> Option<Color32> {
-    let id = app.current_video_id()?;
-    app.covers.get(&id).map(|_| {
-        let accent = app.accent();
-        let [r, g, b, _] = accent.to_srgba_unmultiplied();
-        let palette = app.palette();
-        palette.tint_from_art([r, g, b])
-    })
-}
-
-/// Ease the final fill's RGB toward the art tint. Untinted states keep the
-/// base colour.
-fn eased_fill(ctx: &egui::Context, base: Color32, tint: Option<Color32>) -> Color32 {
-    let target = tint.map_or(base, |tint| theme::blend(base, tint, TINT_STRENGTH));
-    // Color32 stores premultiplied RGB, so interpolate unmultiplied channels.
-    let [r, g, b, _] = target.to_srgba_unmultiplied();
-    let pass = ctx.cumulative_pass_nr();
-    let session = ctx.data_mut(|data| {
-        *data.get_temp_mut_or_insert_with(egui::Id::unique(TINT_SESSION_ID), || pass)
-    });
-    let channel = |axis: &'static str, value: u8| {
-        ctx.animate_value_with_time(
-            egui::Id::unique(("player-bar-tint", session, axis)),
-            f32::from(value),
-            TINT_FADE_SECONDS,
-        )
-        .round() as u8
-    };
-    let eased = [channel("r", r), channel("g", g), channel("b", b)];
-    if eased == [r, g, b] {
-        target
-    } else {
-        Color32::from_rgba_unmultiplied(eased[0], eased[1], eased[2], target.a())
-    }
 }
 
 fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
@@ -220,8 +209,8 @@ fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
 
 /// The transport's buttons from Shuffle to Repeat, centred in the bar.
 /// The seek slider and its time labels are gone (the M4.5 spec): the one
-/// seek bar lives on the window's top edge, so the transport sits on the
-/// bar's midline.
+/// seek strip docks directly above this bar, so the transport sits on
+/// the bar's midline.
 fn transport_width() -> f32 {
     TRANSPORT_WIDTHS.iter().sum::<f32>() + TRANSPORT_GAP * 4.0
 }
@@ -286,10 +275,8 @@ fn transport(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
         "Previous",
     )
     .clicked()
-        && let Some(previous) = app.playback.previous_index()
     {
-        app.playback.current = Some(previous);
-        app.start_current();
+        app.previous_track();
     }
 
     let disc = slot(widths[2]);
@@ -346,11 +333,8 @@ fn transport(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
         "Next",
     )
     .clicked()
-        && let Some(current) = app.playback.current
-        && let Some(next) = app.playback.advance_from(Some(current))
     {
-        app.playback.current = Some(next);
-        app.start_current();
+        app.next_track();
     }
 
     let (repeat_icon, repeat_color, tip) = match repeat {
@@ -386,7 +370,7 @@ fn transport(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
 fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
     let palette = app.palette();
     ui.spacing_mut().item_spacing.x = 4.0;
-    let shown = match ui.data(|data| data.get_temp::<f32>(egui::Id::unique("volume-preview"))) {
+    let shown = match ui.data(|data| data.get_temp::<f32>(volume_preview_id())) {
         Some(fraction) => (fraction * 100.0).round() as u8,
         None => (app.settings.get().volume * 100.0).round() as u8,
     };
@@ -487,20 +471,20 @@ fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
     match thin_slider(
         ui,
         &palette,
-        egui::Id::unique("volume-slider"),
+        volume_slider_id(),
         "Volume (%)",
         f32::from(shown) / 100.0,
         volume_width,
         Some(0.05),
     ) {
         SliderEvent::Dragging(value) => {
-            ui.data_mut(|data| data.insert_temp(egui::Id::unique("volume-preview"), value));
+            ui.data_mut(|data| data.insert_temp(volume_preview_id(), value));
             if let Some(player) = &mut app.player {
                 player.set_volume(value.clamp(0.0, 1.0));
             }
         }
         SliderEvent::Committed(value) => {
-            ui.data_mut(|data| data.remove::<f32>(egui::Id::unique("volume-preview")));
+            ui.data_mut(|data| data.remove::<f32>(volume_preview_id()));
             let percent = value.clamp(0.0, 1.0);
             if let Some(player) = &mut app.player {
                 player.set_volume(percent);
@@ -528,17 +512,12 @@ fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
     {
         if muted {
             let restore = ui
-                .data(|data| data.get_temp::<f32>(egui::Id::unique("volume-restore")))
+                .data(|data| data.get_temp::<f32>(volume_restore_id()))
                 .unwrap_or(0.8);
             player.set_volume(restore);
             app.settings.set(|settings| settings.volume = restore);
         } else {
-            ui.data_mut(|data| {
-                data.insert_temp(
-                    egui::Id::unique("volume-restore"),
-                    app.settings.get().volume,
-                )
-            });
+            ui.data_mut(|data| data.insert_temp(volume_restore_id(), app.settings.get().volume));
             player.set_volume(0.0);
             app.settings.set(|settings| settings.volume = 0.0);
         }

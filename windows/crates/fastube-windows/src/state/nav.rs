@@ -2,15 +2,15 @@
 //! trimmed to the M4 route set).
 
 /// The main navigation routes. `Collection` carries the browse id of the
-/// playlist page (pages themselves land in M5).
+/// playlist page; clicking a sidebar playlist opens it (and drives the
+/// sidebar's highlight), the page itself lands in M5.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Home,
     Explore,
     Search,
     Settings,
-    /// A playlist page by browse id (reserved for M5).
-    #[allow(dead_code)]
+    /// A playlist page by browse id.
     Collection(String),
 }
 

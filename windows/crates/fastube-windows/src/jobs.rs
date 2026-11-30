@@ -13,10 +13,27 @@ use fastube_core::models::{FilteredResults, SearchFilter};
 /// a sign-in mid-session applies to the next job without restarting
 /// workers.
 pub enum Job {
-    Search { query: String, filter: SearchFilter },
-    Resolve { video_id: String },
-    FetchArt { video_id: String, url: String },
+    Search {
+        query: String,
+        filter: SearchFilter,
+    },
+    Resolve {
+        video_id: String,
+    },
+    FetchArt {
+        video_id: String,
+        url: String,
+    },
     FetchPlaylists,
+    /// An artist's top songs for the search card's play button (one
+    /// catalog request; the artist page carries the listing).
+    FetchArtistSongs {
+        browse_id: String,
+    },
+    /// An album's track listing for the search card's play button.
+    FetchAlbumTracks {
+        browse_id: String,
+    },
 }
 
 pub enum Msg {
@@ -37,6 +54,18 @@ pub enum Msg {
     PlaylistsDone {
         playlists: Vec<fastube_core::models::PlaylistSummary>,
     },
+    ArtistSongs {
+        browse_id: String,
+        tracks: Vec<fastube_core::models::Track>,
+    },
+    AlbumTracks {
+        browse_id: String,
+        tracks: Vec<fastube_core::models::Track>,
+    },
+    /// An artist/album fetch failed: the card's spinner stops, no queue
+    /// starts (its own variant because the generic Failed carries no
+    /// browse id).
+    CollectionFailed { browse_id: String },
     Failed {
         what: String,
         /// The video id the failed job was for, when there was one, so the
@@ -190,6 +219,38 @@ impl Jobs {
                                 },
                             }
                         }
+                        Job::FetchArtistSongs { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client
+                                    .browse_artist(&browse_id)
+                                    .await
+                                    .map(|page| page.top_tracks)
+                            });
+                            match result {
+                                Ok(tracks) => Msg::ArtistSongs { browse_id, tracks },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "artist fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
+                            }
+                        }
+                        Job::FetchAlbumTracks { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client
+                                    .browse_collection(&browse_id)
+                                    .await
+                                    .map(|page| page.tracks)
+                            });
+                            match result {
+                                Ok(tracks) => Msg::AlbumTracks { browse_id, tracks },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "album fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
+                            }
+                        }
                     };
                     let _ = msg_tx.send(msg);
                 }
@@ -216,42 +277,83 @@ struct Artwork {
     accent: [u8; 4],
 }
 
-/// Downloads a cover, extracts its accent, caches a JPEG on disk, and
-/// returns the 224px RGBA the texture stores.
+/// The cover candidates for one fetch: the parsed variant first, then
+/// the image CDN's derived fallbacks (the square crop, the guaranteed
+/// hqdefault) for /vi/ URLs. A variant that answers nothing no longer
+/// starves the row - the next rung lands (the round-5 artwork fix).
+fn art_url_candidates(video_id: &str, parsed: &str) -> Vec<String> {
+    let mut out = vec![parsed.to_owned()];
+    let vi = format!("https://i.ytimg.com/vi/{video_id}/");
+    if parsed.starts_with(vi.as_str()) {
+        for derived in [
+            format!("{vi}w226-h226-l90-rj.jpg"),
+            format!("{vi}hqdefault.jpg"),
+        ] {
+            if !out.contains(&derived) {
+                out.push(derived);
+            }
+        }
+    }
+    out
+}
+
+/// The texture source and accent extraction every arrival path shares.
+fn artwork_of(img: &image::DynamicImage) -> Artwork {
+    let accent = crate::palette::extract::dominant_accent(img);
+    let rgba = img
+        .resize_exact(224, 224, image::imageops::FilterType::Triangle)
+        .to_rgba8();
+    Artwork {
+        rgba: rgba.into_raw(),
+        accent: [accent.r(), accent.g(), accent.b(), 255],
+    }
+}
+
+/// Serves a cover: the disk copy from an earlier session first (no
+/// network at all, and it heals a row whose fetch failed this session),
+/// then the candidate ladder over the network. The first decode wins;
+/// a network hit also caches its JPEG on disk.
 fn fetch_art(
     client: &reqwest::blocking::Client,
     art_dir: &PathBuf,
     video_id: &str,
     url: &str,
 ) -> Result<Artwork, String> {
-    let bytes = client
-        .get(url)
-        .send()
-        .and_then(|r| r.error_for_status())
-        .and_then(|r| r.bytes())
-        .map_err(|e| {
-            tracing::warn!(video_id, "artwork download failed: {e}");
-            e.to_string()
-        })?;
-    let img = image::load_from_memory(&bytes).map_err(|e| {
-        tracing::warn!(video_id, "artwork decode failed: {e}");
-        e.to_string()
-    })?;
-    let accent = crate::palette::extract::dominant_accent(&img);
-
-    // Disk copy for the art cache (and later milestones' OS integrations).
-    let _ = std::fs::create_dir_all(art_dir);
-    let path = art_dir.join(format!("{video_id}.jpg"));
-    let small = img.resize(300, 300, image::imageops::FilterType::CatmullRom);
-    if let Err(e) = small.save_with_format(&path, image::ImageFormat::Jpeg) {
-        tracing::warn!(video_id, "art cache write failed: {e}");
+    let cached = art_dir.join(format!("{video_id}.jpg"));
+    if let Ok(bytes) = std::fs::read(&cached)
+        && let Ok(img) = image::load_from_memory(&bytes)
+    {
+        return Ok(artwork_of(&img));
     }
 
-    let rgba = img
-        .resize_exact(224, 224, image::imageops::FilterType::Triangle)
-        .to_rgba8();
-    Ok(Artwork {
-        rgba: rgba.into_raw(),
-        accent: [accent.r(), accent.g(), accent.b(), 255],
-    })
+    let mut last_error = String::from("no cover variant answered");
+    for candidate in art_url_candidates(video_id, url) {
+        let bytes = match client
+            .get(&candidate)
+            .send()
+            .and_then(|r| r.error_for_status())
+            .and_then(|r| r.bytes())
+        {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                last_error = format!("download failed for {candidate}: {e}");
+                continue;
+            }
+        };
+        let Ok(img) = image::load_from_memory(&bytes) else {
+            last_error = format!("decode failed for {candidate}");
+            continue;
+        };
+
+        // Disk copy for the art cache (and later milestones' OS
+        // integrations).
+        let _ = std::fs::create_dir_all(art_dir);
+        let small = img.resize(300, 300, image::imageops::FilterType::CatmullRom);
+        if let Err(e) = small.save_with_format(&cached, image::ImageFormat::Jpeg) {
+            tracing::warn!(video_id, "art cache write failed: {e}");
+        }
+        return Ok(artwork_of(&img));
+    }
+    tracing::warn!(video_id, "artwork fetch failed: {last_error}");
+    Err(last_error)
 }

@@ -32,6 +32,13 @@ pub struct Settings {
     /// The page the app closed on.
     #[serde(default)]
     pub last_page: String,
+    /// The title bar's close hides to the tray instead of exiting (only
+    /// while the tray exists). Off: close really exits.
+    #[serde(default)]
+    pub close_to_tray: bool,
+    /// The sidebar collapsed to its 64 px rail.
+    #[serde(default)]
+    pub sidebar_collapsed: bool,
 }
 
 /// Which right-hand drawer shows, one at a time.
@@ -64,6 +71,8 @@ impl Default for Settings {
             drawer_width: default_drawer_width(),
             drawer: Drawer::None,
             last_page: String::new(),
+            close_to_tray: false,
+            sidebar_collapsed: false,
         }
     }
 }
@@ -208,6 +217,26 @@ mod tests {
     fn drawer_width_defaults_to_the_token() {
         let settings = Settings::default();
         assert!((settings.drawer_width - TOKENS.layout.drawer_width_default).abs() < 0.01);
+    }
+
+    #[test]
+    fn close_really_exits_and_the_sidebar_starts_expanded() {
+        let settings = Settings::default();
+        assert!(!settings.close_to_tray, "close-to-tray is off by default");
+        assert!(!settings.sidebar_collapsed);
+        // The round trip carries both through the file.
+        let path =
+            std::env::temp_dir().join(format!("fastube-restyle-{}.json", std::process::id()));
+        let mut store = store_in(path.clone());
+        store.set(|s| {
+            s.close_to_tray = true;
+            s.sidebar_collapsed = true;
+        });
+        assert!(store.flush());
+        let reloaded = store_in(path.clone());
+        assert!(reloaded.get().close_to_tray);
+        assert!(reloaded.get().sidebar_collapsed);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

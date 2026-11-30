@@ -18,8 +18,9 @@ const PALETTE_SHARE: f32 = 0.06;
 /// fraction of a turn.
 const PALETTE_HUE_GAP: f32 = 1.0 / 12.0;
 
-/// Fallback accent when a cover yields nothing usable: the tokens' deep
-/// purple (the user's default, decided 2026-11-24).
+/// Fallback accent when a cover yields nothing at all (no palette): the
+/// tokens' deep purple (the user's default, decided 2026-11-24). A
+/// greyscale cover never lands here - it takes the neutral dim accent.
 pub const FALLBACK_ACCENT: Color32 = Color32::from_rgb(0x65, 0x05, 0x99);
 
 /// The colours that represent an album cover, at most four. The first is the
@@ -32,27 +33,54 @@ pub fn art_palette(bytes: &[u8]) -> Vec<[u8; 3]> {
     }
 }
 
-/// The accent for a decoded cover: its leading palette colour, or the
-/// fallback when the cover shows no hue at all (garbage, empty, or a fully
-/// grey/black cover — alpha-less decode turns transparent pixels black).
+/// The accent for a decoded cover: its leading palette colour, the
+/// neutral dim accent when that colour is greyscale, or - only when the
+/// extraction produced NOTHING at all (garbage, empty) - the brand
+/// fallback. A low-saturation palette (a B/W cover) still yields real
+/// colours: the user's "Bad" play must not throw the whole UI onto the
+/// purple.
 pub fn dominant_accent(img: &image::DynamicImage) -> Color32 {
-    palette_of(img)
-        .first()
-        .copied()
-        .filter(|colour| has_hue(*colour))
-        .map(|[r, g, b]| Color32::from_rgb(r, g, b))
-        .unwrap_or(FALLBACK_ACCENT)
+    match palette_of(img).first().copied() {
+        Some(colour) if has_hue(colour) => Color32::from_rgb(colour[0], colour[1], colour[2]),
+        Some(colour) => neutral_dim_accent(colour),
+        None => FALLBACK_ACCENT,
+    }
 }
 
 /// Whether `rgb` shows a hue rather than a grey: saturated enough, and light
-/// enough that its hue shows.
+/// enough that its hue shows. This module's own bar - saturation at least
+/// 0.2 (the same `HUE_SATURATION` the WCAG clamp holds) and a minimum
+/// brightness - is also the threshold for the neutral-accent path.
 pub fn has_hue([r, g, b]: [u8; 3]) -> bool {
     let (max, min) = (r.max(g).max(b) as f32, r.min(g).min(b) as f32);
     max >= 48.0 && (max - min) / max >= 0.2
 }
 
+/// The neutral accent for a greyscale palette: the cover's own grey lifted
+/// toward white into a warm silver with barely a touch of darkening, so
+/// the neutral stays bright like every other accent (the round-4 verdict:
+/// still no hue, but a bit brighter). Desaturated by construction (the
+/// warmth stays far below `has_hue`'s 0.2 bar), so greyscale art keeps
+/// the UI neutral instead of purple.
+pub fn neutral_dim_accent(grey: [u8; 3]) -> Color32 {
+    let base = Color32::from_rgb(grey[0], grey[1], grey[2]);
+    let silver = base.lerp_to_gamma(Color32::WHITE, 0.45);
+    let lit = silver.lerp_to_gamma(Color32::BLACK, 0.12);
+    // A touch of warmth so the neutral never reads as cold blue-grey.
+    Color32::from_rgb(
+        lit.r().saturating_add(5),
+        lit.g().saturating_add(1),
+        lit.b().saturating_sub(4),
+    )
+}
+
 /// The palette of an already decoded cover, accent first.
 pub fn palette_of(decoded: &image::DynamicImage) -> Vec<[u8; 3]> {
+    // A zero-sized image is no art at all: the resize would degenerate to
+    // a one-pixel black sample, which must not ride the neutral path.
+    if decoded.width() == 0 || decoded.height() == 0 {
+        return Vec::new();
+    }
     let Some(buckets) = buckets_of(decoded.thumbnail(48, 48).to_rgb8()) else {
         return Vec::new();
     };
@@ -163,5 +191,46 @@ mod tests {
     fn empty_cover_falls_back() {
         let img = image::DynamicImage::new_rgba8(0, 0);
         assert_eq!(dominant_accent(&img), FALLBACK_ACCENT);
+    }
+
+    /// A greyscale cover keeps the accent neutral: never the purple
+    /// fallback, still no real hue, warmed slightly toward silver.
+    #[test]
+    fn greyscale_cover_takes_the_neutral_accent() {
+        let img = image::DynamicImage::new_rgb8(32, 32);
+        let mut grey = img.to_rgba8();
+        for px in grey.pixels_mut() {
+            *px = image::Rgba([128, 128, 128, 255]);
+        }
+        let accent = dominant_accent(&image::DynamicImage::ImageRgba8(grey));
+        assert_ne!(accent, FALLBACK_ACCENT, "grey must not jump to purple");
+        assert!(!has_hue([accent.r(), accent.g(), accent.b()]));
+        let [r, _, b, _] = accent.to_srgba_unmultiplied();
+        assert!(r > b, "the warmth leans red over blue");
+        assert!(i16::from(r) - i16::from(b) <= 12, "still neutral");
+    }
+
+    /// The neutral accent derives from the cover's own grey: a darker
+    /// cover gives a dimmer accent than a lighter one.
+    #[test]
+    fn the_neutral_accent_follows_the_grey() {
+        let bright = |c: Color32| u16::from(c.r()) + u16::from(c.g()) + u16::from(c.b());
+        let light = neutral_dim_accent([180, 180, 180]);
+        let dark = neutral_dim_accent([30, 30, 30]);
+        assert!(bright(light) > bright(dark));
+    }
+
+    /// Only a palette with no colours at all reaches the purple: a
+    /// near-black cover (transparent pixels decode black) still goes
+    /// neutral.
+    #[test]
+    fn black_cover_takes_the_neutral_accent_too() {
+        let img = image::DynamicImage::new_rgb8(32, 32);
+        let mut black = img.to_rgba8();
+        for px in black.pixels_mut() {
+            *px = image::Rgba([8, 8, 8, 255]);
+        }
+        let accent = dominant_accent(&image::DynamicImage::ImageRgba8(black));
+        assert_ne!(accent, FALLBACK_ACCENT);
     }
 }

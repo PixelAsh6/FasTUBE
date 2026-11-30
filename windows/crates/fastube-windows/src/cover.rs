@@ -50,6 +50,13 @@ impl CoverStore {
         self.map.get(video_id)
     }
 
+    /// Whether the artwork for `video_id` is already stored: callers
+    /// check this before queueing a fetch, so a resolve never
+    /// re-downloads art the store holds.
+    pub fn has(&self, video_id: &str) -> bool {
+        self.map.contains_key(video_id)
+    }
+
     /// The dominant colour extracted for this artwork, when its cover
     /// landed.
     pub fn accent_of(&self, video_id: &str) -> Option<[u8; 3]> {
@@ -106,4 +113,15 @@ pub fn art_dir() -> std::path::PathBuf {
     crate::state::settings::data_dir()
         .map(|d| d.join("cache").join("art"))
         .unwrap_or_else(std::env::temp_dir)
+}
+
+/// Deletes the disk art cache (the settings page's cache-management
+/// button). Textures already in memory keep showing until the session
+/// ends; later fetches refill the directory on demand.
+pub fn clear_art_dir() {
+    if let Err(e) = std::fs::remove_dir_all(art_dir())
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!("art cache clear failed: {e}");
+    }
 }

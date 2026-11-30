@@ -19,7 +19,7 @@ use crate::jobs::{self, Jobs, SharedSession};
 use crate::palette::{FALLBACK_ACCENT, PaletteEngine};
 use crate::session::{self, SigninResult};
 use crate::state::nav::{Nav, Route};
-use crate::state::player::PlayerState;
+use crate::state::player::{PlayOrigin, PlayerState};
 use crate::state::settings::SettingsStore;
 use crate::theme;
 use crate::tray::Tray;
@@ -64,12 +64,12 @@ pub struct FastubeApp {
     pub playback: PlayerState,
     /// The video ids a resolve is in flight for (dedup).
     resolving: std::collections::HashSet<String>,
+    /// The artist/album fetches in flight (the search cards' spinners;
+    /// keyed by browse id, dedup).
+    collection_fetching: std::collections::HashSet<String>,
     /// The signed-in user's playlists (sidebar list).
     pub playlists: Vec<fastube_core::models::PlaylistSummary>,
     playlists_pending: bool,
-    /// The playlist the sidebar highlights (M4: selection only; pages in
-    /// M5).
-    pub selected_playlist: Option<String>,
     /// The session cookie the workers resolve and browse with.
     pub session: SharedSession,
     /// Whether the vault held a usable session at startup / after sign-in.
@@ -159,9 +159,9 @@ impl FastubeApp {
             player,
             playback: PlayerState::default(),
             resolving: std::collections::HashSet::new(),
+            collection_fetching: std::collections::HashSet::new(),
             playlists: Vec::new(),
             playlists_pending: false,
-            selected_playlist: None,
             session: session_cell,
             signed_in,
             signin: None,
@@ -252,8 +252,10 @@ impl FastubeApp {
     /// Plays a track right now: replaces the queue with it. Whatever is
     /// sounding keeps sounding until the new track's stream resolves (the
     /// keep-playing swap); the clicked row shows the inline spinner
-    /// meanwhile.
+    /// meanwhile. The queue's origin tag names the video, so the song
+    /// cards' live buttons follow it.
     pub fn play_track(&mut self, track: fastube_core::models::Track) {
+        self.playback.origin = PlayOrigin::Song(track.video_id.clone());
         let needs_start = self.playback.queue.is_empty();
         if needs_start {
             self.playback.play_all(vec![track], 0);
@@ -283,8 +285,25 @@ impl FastubeApp {
         if let Some(id) = self.current_video_id()
             && let Some(rgb) = self.covers.accent_of(&id)
         {
-            self.engine
-                .set_target(Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+            // The round-4 verdict: the live accent keeps the art's hue but
+            // lifts into a brighter band, so a dark cover does not dim
+            // everything it tints. Hue-less colours keep the neutral path.
+            let lifted = crate::palette::wcag::bright_accent(rgb)
+                .unwrap_or_else(|| Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+            self.engine.set_target(lifted);
+        }
+    }
+
+    /// Starts the backdrop cross-fade to the current track's art when its
+    /// blurred texture is already cached (the artwork landed before the
+    /// click). `Backdrop::set` covers the reverse order (art arrives
+    /// while the track plays, feeding the fade then). Both paths run
+    /// wherever `sync_accent` runs, so the accent ease and the fade
+    /// share one start event and one clock: no more accent arriving
+    /// while the background still fades.
+    fn sync_backdrop(&mut self) {
+        if let Some(id) = self.current_video_id() {
+            self.backdrop.show(&id);
         }
     }
 
@@ -297,8 +316,11 @@ impl FastubeApp {
             return;
         };
         // The new current track's own cover may already sit in the store
-        // from the search-page prefetch: feed the accent at once.
+        // from the search-page prefetch: feed the accent at once, and
+        // start the backdrop fade on the SAME event. One track change,
+        // one transition (the round-5 verdict).
         self.sync_accent();
+        self.sync_backdrop();
 
         // A cached resolve plays at once; otherwise the worker resolves.
         if let Some(resolved) = self.playback.resolved.get(&track.video_id).cloned()
@@ -356,8 +378,153 @@ impl FastubeApp {
         }
     }
 
-    /// The custom title bar's close: hide to the tray while the tray
-    /// exists (the native X used to do this; playback keeps going).
+    /// Toggles pause/resume of the current playback; a drained sink
+    /// restarts the current track from zero. The player bar's toggle
+    /// semantics, shared with the search cards' live play/pause buttons.
+    pub fn toggle_current_playback(&mut self) {
+        let restart = self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.drained() && !p.status().playing);
+        if restart {
+            self.start_current();
+        } else if let Some(player) = &mut self.player {
+            player.toggle();
+        }
+    }
+
+    /// Starts an artist's top songs: one catalog request, the answer
+    /// replaces the queue with the [`PlayOrigin::Artist`] tag and plays
+    /// the first track through the keep-playing swap. The card's button
+    /// spins while the fetch runs.
+    pub fn play_artist_top_songs(&mut self, browse_id: &str) {
+        self.fetch_collection(PlayOrigin::Artist(browse_id.to_owned()));
+    }
+
+    /// Starts an album: its track listing, the same pattern as the
+    /// artist's top songs, with the [`PlayOrigin::Album`] tag.
+    pub fn play_album_tracks(&mut self, browse_id: &str) {
+        self.fetch_collection(PlayOrigin::Album(browse_id.to_owned()));
+    }
+
+    /// Sends the collection fetch for `origin` (dedup by its id).
+    fn fetch_collection(&mut self, origin: PlayOrigin) {
+        let Some(id) = origin.id().map(str::to_owned) else {
+            return;
+        };
+        if self.jobs.is_none() || self.collection_fetching.contains(&id) {
+            return;
+        }
+        let job = match &origin {
+            PlayOrigin::Artist(_) => crate::jobs::Job::FetchArtistSongs {
+                browse_id: id.clone(),
+            },
+            PlayOrigin::Album(_) => crate::jobs::Job::FetchAlbumTracks {
+                browse_id: id.clone(),
+            },
+            PlayOrigin::Song(_) | PlayOrigin::None => return,
+        };
+        if let Some(jobs) = &self.jobs {
+            jobs.send(job);
+        }
+        self.collection_fetching.insert(id);
+    }
+
+    /// Whether an artist/album fetch for `id` is in flight (the card's
+    /// button spins).
+    pub fn is_fetching_collection(&self, id: &str) -> bool {
+        self.collection_fetching.contains(id)
+    }
+
+    /// Replaces the queue with a fetched collection and starts its first
+    /// track (the old sink keeps sounding until the swap). The origin tag
+    /// rides along: the source card's button reads live from it.
+    fn play_collection(&mut self, origin: PlayOrigin, tracks: Vec<fastube_core::models::Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        self.playback.play_all(tracks, 0);
+        self.playback.origin = origin;
+        self.start_current();
+    }
+
+    /// The transport's previous path (its button and Ctrl+Left): the
+    /// track before this one under the shuffle rules, started in place.
+    pub fn previous_track(&mut self) {
+        if let Some(previous) = self.playback.previous_index() {
+            self.playback.current = Some(previous);
+            self.start_current();
+        }
+    }
+
+    /// The transport's next path (its button and Ctrl+Right).
+    pub fn next_track(&mut self) {
+        if let Some(current) = self.playback.current
+            && let Some(next) = self.playback.advance_from(Some(current))
+        {
+            self.playback.current = Some(next);
+            self.start_current();
+        }
+    }
+
+    /// Keyboard shortcuts, drained on the logic pass so they land even
+    /// when the frame was idle: Space toggles play/pause, Ctrl+Up /
+    /// Ctrl+Down step the volume by 5 percent, Ctrl+Left / Ctrl+Right go
+    /// previous / next track. They yield whenever egui owns the
+    /// keyboard: a focused text field types spaces and moves the caret,
+    /// and the focused sliders step on the horizontal arrows without
+    /// checking modifiers.
+    fn handle_shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        let ctrl = ctx.input(|input| input.modifiers.ctrl);
+        let space = ctx.input(|input| input.key_pressed(egui::Key::Space) && !input.modifiers.ctrl);
+        if space {
+            self.toggle_current_playback();
+        }
+        if !ctrl {
+            return;
+        }
+        let (up, down, left, right) = ctx.input(|input| {
+            (
+                input.key_pressed(egui::Key::ArrowUp),
+                input.key_pressed(egui::Key::ArrowDown),
+                input.key_pressed(egui::Key::ArrowLeft),
+                input.key_pressed(egui::Key::ArrowRight),
+            )
+        });
+        if up {
+            self.nudge_volume(0.05);
+        }
+        if down {
+            self.nudge_volume(-0.05);
+        }
+        if left {
+            self.previous_track();
+        }
+        if right {
+            self.next_track();
+        }
+    }
+
+    /// Steps the volume by `delta` (clamped 0..1) onto the sink and the
+    /// persisted setting. The player bar's percent label reads the
+    /// setting, so it doubles as the step's feedback.
+    fn nudge_volume(&mut self, delta: f32) {
+        let current = self.settings.get().volume;
+        let next = (current + delta).clamp(0.0, 1.0);
+        if next == current {
+            return;
+        }
+        if let Some(player) = &mut self.player {
+            player.set_volume(next);
+        }
+        self.settings.set(|settings| settings.volume = next);
+    }
+
+    /// Hides the window to the tray (playback keeps going). Only the
+    /// "Close to tray" setting routes closes here.
     pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
     }
@@ -374,6 +541,25 @@ impl FastubeApp {
         self.playback
             .current_track()
             .map(|track| track.video_id.clone())
+    }
+
+    /// Clears the disk artwork cache (the settings page's button).
+    /// In-memory textures keep showing for the session; new fetches
+    /// refill the directory on demand.
+    pub fn clear_artwork_cache(&self) {
+        crate::cover::clear_art_dir();
+    }
+
+    /// Clears the resolve cache (the settings page's button). Headless
+    /// test builds have no engine: nothing to clear there. Playback
+    /// state in memory keeps for the session; later resolves start
+    /// from the network and refill.
+    pub fn clear_resolve_cache(&self) {
+        if let Some(engine) = &self.resolve_engine
+            && let Err(e) = engine.clear_resolve_cache()
+        {
+            tracing::warn!("resolve cache clear failed: {e}");
+        }
     }
 
     /// Whether a resolve for `id` is in flight (the play disc shows a
@@ -443,9 +629,10 @@ impl FastubeApp {
         }
     }
 
-    /// The palette every view paints with this frame.
+    /// The palette every view paints with this frame: the dark theme
+    /// instance resolved with the frame's accent.
     pub fn palette(&self) -> theme::Palette {
-        theme::Palette::dark().with_accent(self.accent())
+        theme::Palette::from_theme(&theme::Theme::dark(), self.accent())
     }
 
     /// Starts the sign-in child on its own thread; the result arrives on
@@ -510,7 +697,6 @@ impl FastubeApp {
         self.signed_in = false;
         self.playlists.clear();
         self.playlists_pending = false;
-        self.selected_playlist = None;
         *self.session.lock().expect("session lock") = None;
     }
 
@@ -562,10 +748,7 @@ impl FastubeApp {
                     // spinner keeps spinning for the one the user asked
                     // for last.
                     if (query.clone(), filter) == self.search_sent {
-                        let ids: Vec<(String, Option<String>)> = results_tracks(&results)
-                            .into_iter()
-                            .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
-                            .collect();
+                        let ids = results_cover_ids(&results);
                         self.queue_covers(&mut sends, &ids);
                         self.search_results = results;
                         self.search_completed = (query, filter);
@@ -598,8 +781,13 @@ impl FastubeApp {
                         },
                     );
                     // The playing track's cover drives the dynamic accent:
-                    // make sure its artwork is on its way.
-                    if self.covers.mark_pending(&video_id)
+                    // make sure its artwork is on its way. A track whose
+                    // art the store already holds is skipped: the old path
+                    // re-downloaded it, and the duplicate's late arrival
+                    // started the backdrop fade long after the accent's
+                    // (the desync the round-5 verdict names).
+                    if !self.covers.has(&video_id)
+                        && self.covers.mark_pending(&video_id)
                         && let Some(url) = thumb_url
                     {
                         sends.push(jobs::Job::FetchArt {
@@ -636,8 +824,14 @@ impl FastubeApp {
                         image,
                         [accent[0], accent[1], accent[2]],
                     );
+                    // EVERY arrival warms the backdrop's blur cache: the
+                    // search prefetch lands long before the click, and
+                    // with the refetch gate skipping stored covers no
+                    // later artwork message would ever build the texture
+                    // (the round-6 pitch-black regression).
+                    self.backdrop.precache(ctx, &video_id, &rgba);
                     if self.current_video_id().as_deref() == Some(video_id.as_str()) {
-                        self.backdrop.set(ctx, &video_id, &rgba);
+                        self.backdrop.show(&video_id);
                         self.sync_accent();
                     }
                 }
@@ -649,6 +843,29 @@ impl FastubeApp {
                     self.queue_covers(&mut sends, &ids);
                     self.playlists = playlists;
                     self.playlists_pending = false;
+                }
+                Msg::ArtistSongs { browse_id, tracks } => {
+                    self.collection_fetching.remove(&browse_id);
+                    let covers: Vec<(String, Option<String>)> = tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &covers);
+                    self.play_collection(PlayOrigin::Artist(browse_id), tracks);
+                }
+                Msg::AlbumTracks { browse_id, tracks } => {
+                    self.collection_fetching.remove(&browse_id);
+                    let covers: Vec<(String, Option<String>)> = tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &covers);
+                    self.play_collection(PlayOrigin::Album(browse_id), tracks);
+                }
+                Msg::CollectionFailed { browse_id } => {
+                    // The fetch died: stop the card's spinner, start
+                    // nothing (the click can retry).
+                    self.collection_fetching.remove(&browse_id);
                 }
                 Msg::Failed { what, video_id } => {
                     if let Some(id) = video_id {
@@ -686,18 +903,62 @@ impl FastubeApp {
     }
 }
 
-/// Every playable track a search answer carries, for cover prefetching:
-/// the All layout's songs and videos, or the Tracks chip lists.
-fn results_tracks(
+/// Every (id, cover url) pair a search answer carries, for artwork
+/// prefetching: the parsers fill thumbnail urls on all row types, and
+/// the card views key the cover store by the same ids they paint with
+/// (video id for songs, browse id for artists/albums, playlist id for
+/// playlists). Duplicate rows across sections are fine: the store's
+/// pending marker fetches each once.
+fn results_cover_ids(
     results: &fastube_core::models::FilteredResults,
-) -> Vec<&fastube_core::models::Track> {
+) -> Vec<(String, Option<String>)> {
+    let mut ids: Vec<(String, Option<String>)> = Vec::new();
+    let mut push = |id: &str, url: &Option<String>| {
+        ids.push((id.to_owned(), url.clone()));
+    };
     match results {
         fastube_core::models::FilteredResults::Sections(page) => {
-            page.songs.iter().chain(page.videos.iter()).collect()
+            if let Some(best) = &page.best_result {
+                push(&best.id, &best.thumbnail_url);
+            }
+            for track in &page.songs {
+                push(&track.video_id, &track.thumbnail_url);
+            }
+            for artist in &page.artists {
+                push(&artist.browse_id, &artist.thumbnail_url);
+            }
+            for album in &page.albums {
+                push(&album.browse_id, &album.thumbnail_url);
+            }
+            for playlist in &page.playlists {
+                push(&playlist.id, &playlist.thumbnail_url);
+            }
+            for track in &page.videos {
+                push(&track.video_id, &track.thumbnail_url);
+            }
         }
-        fastube_core::models::FilteredResults::Tracks(tracks) => tracks.iter().collect(),
-        _ => Vec::new(),
+        fastube_core::models::FilteredResults::Tracks(tracks) => {
+            for track in tracks {
+                push(&track.video_id, &track.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Artists(cards) => {
+            for card in cards {
+                push(&card.browse_id, &card.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Albums(cards) => {
+            for card in cards {
+                push(&card.browse_id, &card.thumbnail_url);
+            }
+        }
+        fastube_core::models::FilteredResults::Playlists(cards) => {
+            for card in cards {
+                push(&card.id, &card.thumbnail_url);
+            }
+        }
     }
+    ids
 }
 
 impl Drop for FastubeApp {
@@ -712,7 +973,7 @@ impl Drop for FastubeApp {
 
 impl eframe::App for FastubeApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        theme::Palette::dark().window.to_normalized_gamma_f32()
+        theme::Theme::dark().base.to_normalized_gamma_f32()
     }
 
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
@@ -727,6 +988,7 @@ impl eframe::App for FastubeApp {
         self.ensure_playlists();
         self.drain_jobs(ctx);
         self.maintain_playback();
+        self.handle_shortcuts(ctx);
         let changed = self.engine.tick(ctx);
         let palette = self.palette();
         let accent = palette.accent;
@@ -752,21 +1014,31 @@ impl eframe::App for FastubeApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The window's close hides to the tray while the tray exists:
-        // playback keeps going (the M4 exit item). The tray's Show brings
-        // it back. With the custom title bar, both Alt+F4 (a real
-        // close request) and the drawn close button land here.
+        // The close paths (the drawn X and Alt+F4 both land here): with
+        // the "Close to tray" setting on and a tray alive, the window
+        // hides and playback keeps going (the tray's Show brings it
+        // back); otherwise the close REALLY exits, through the same
+        // explicit teardown the tray Exit uses.
         let close_requested = ui.ctx().input(|input| input.viewport().close_requested());
-        let wants_hide = (close_requested && self.tray.is_some() && !self.exiting)
-            || (self.hide_to_tray && self.tray.is_some());
+        let wants_tray_hide = (self.hide_to_tray || close_requested)
+            && self.tray.is_some()
+            && self.settings.get().close_to_tray
+            && !self.exiting;
         self.hide_to_tray = false;
-        if wants_hide {
+        if wants_tray_hide {
             if close_requested {
                 ui.ctx()
                     .send_viewport_cmd(egui::ViewportCommand::CancelClose);
             }
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        } else if close_requested && !self.exiting {
+            // A real close: cancel the native teardown (dropping the
+            // audio and job threads here is the known hang) and take the
+            // explicit exit path on the next logic pass.
+            ui.ctx()
+                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.request_exit();
         }
         crate::ui::shell::draw(self, ui);
     }

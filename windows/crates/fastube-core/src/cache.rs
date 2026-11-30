@@ -76,6 +76,14 @@ impl ResolveCache {
         )?;
         Ok(())
     }
+
+    /// Drops every cached resolve (the settings page's cache-management
+    /// button). The connection stays open; later resolves refill the
+    /// table as they run.
+    pub fn clear(&self) -> Result<()> {
+        self.conn.execute("DELETE FROM resolve_cache", ())?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -143,6 +151,24 @@ mod tests {
         cache.put(&t, &a).unwrap();
         let got = cache.get("over0000001", 3600).unwrap().unwrap();
         assert_eq!(got.1.stream_url, "https://example.invalid/new");
+        let _ = std::fs::remove_file(db);
+    }
+
+    /// The settings page's clear: every entry drops, and the connection
+    /// keeps working (later puts land and read back).
+    #[test]
+    fn clear_drops_every_entry_and_stays_usable() {
+        let db = temp_db("clear");
+        let cache = ResolveCache::open(&db).unwrap();
+        let (t1, a1) = sample("clear000001");
+        let (t2, a2) = sample("clear000002");
+        cache.put(&t1, &a1).unwrap();
+        cache.put(&t2, &a2).unwrap();
+        cache.clear().unwrap();
+        assert!(cache.get("clear000001", 3600).unwrap().is_none());
+        assert!(cache.get("clear000002", 3600).unwrap().is_none());
+        cache.put(&t1, &a1).unwrap();
+        assert!(cache.get("clear000001", 3600).unwrap().is_some());
         let _ = std::fs::remove_file(db);
     }
 }
