@@ -134,10 +134,8 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     // x positions follow only this shared fade - the cluster's layout is
     // independent of the sidebar state, and the top panel spans the
     // window above the rail, so the arrows never land inside it.
-    let brand_fade = crate::ui::sidebar::collapse_fade(
-        ui.ctx(),
-        !app.settings.get().sidebar_collapsed,
-    );
+    let brand_fade =
+        crate::ui::sidebar::collapse_fade(ui.ctx(), !app.settings.get().sidebar_collapsed);
     let mut left = ui.new_child(
         UiBuilder::new()
             .max_rect(bar_rect)
