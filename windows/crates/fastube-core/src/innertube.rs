@@ -15,7 +15,9 @@
 
 use crate::Result;
 use crate::models::{
-    CardKind, CollectionPage, HomeFeed, MediaCard, PlaylistSummary, SearchResults, Shelf, Track,
+    AlbumCard, ArtistCard, BestResult, BestResultKind, CardKind, CollectionPage, FilteredResults,
+    HomeFeed, MediaCard, PlaylistCard, PlaylistSummary, SearchFilter, SearchPage, SearchResults,
+    Shelf, Track,
 };
 use crate::session::{MUSIC_ORIGIN, Session};
 use serde_json::Value;
@@ -203,18 +205,64 @@ impl Innertube {
             .map_err(|e| crate::Error::Innertube(format!("innertube parse: {e}")))
     }
 
-    /// Search the YouTube Music catalog: categorized like the app's search
-    /// page (top result, songs, artists, albums, playlists).
+    /// Search the YouTube Music catalog: the All layout, fully sectioned
+    /// (top-result card plus the songs/artists/albums/playlists/videos
+    /// shelves). The UI lays [`SearchPage`] out in its own order.
+    pub async fn search_sections(&self, query: &str) -> Result<SearchPage> {
+        let json = self.search_response(query, SearchFilter::All).await?;
+        Ok(parse_search_page(query, &json))
+    }
+
+    /// Search under one filter chip: the same `search` endpoint with the
+    /// filter's `params`, returning the matching typed list (`All`
+    /// returns the whole sectioned page).
+    pub async fn search_filtered(
+        &self,
+        query: &str,
+        filter: SearchFilter,
+    ) -> Result<FilteredResults> {
+        let json = self.search_response(query, filter).await?;
+        let page = parse_search_page(query, &json);
+        Ok(match filter {
+            SearchFilter::All => FilteredResults::Sections(Box::new(page)),
+            SearchFilter::Songs => FilteredResults::Tracks(page.songs),
+            SearchFilter::Videos => FilteredResults::Tracks(page.videos),
+            SearchFilter::Artists => FilteredResults::Artists(page.artists),
+            SearchFilter::Albums => FilteredResults::Albums(page.albums),
+            SearchFilter::Playlists => FilteredResults::Playlists(page.playlists),
+        })
+    }
+
+    /// The categorized answer of a plain search (pre-M4.5 shape), kept
+    /// until the UI migrates to [`SearchPage`]/[`FilteredResults`]: a thin
+    /// projection of [`Self::search_sections`].
     pub async fn search(&self, query: &str, limit: u32) -> Result<SearchResults> {
+        let page = self.search_sections(query).await?;
+        let mut results = SearchResults {
+            query: query.to_owned(),
+            top: page.best_result.as_ref().map(MediaCard::from),
+            songs: page.songs.clone(),
+            artists: page.artists.iter().map(MediaCard::from).collect(),
+            albums: page.albums.iter().map(MediaCard::from).collect(),
+            playlists: page.playlists.iter().map(MediaCard::from).collect(),
+        };
+        results.songs.truncate(limit as usize);
+        results.artists.truncate(8);
+        results.albums.truncate(8);
+        results.playlists.truncate(8);
+        Ok(results)
+    }
+
+    /// The raw InnerTube search response for `query` under `filter`
+    /// (public catalog data; public so the CLI example's fixture recorder
+    /// can store real responses for the parser tests).
+    pub async fn search_response(&self, query: &str, filter: SearchFilter) -> Result<Value> {
         let cfg = self.config().await;
-        let json = self
-            .post(
-                &cfg,
-                "search",
-                serde_json::json!({ "context": context(&cfg), "query": query }),
-            )
-            .await?;
-        Ok(parse_search(query, &json, limit))
+        let mut body = serde_json::json!({ "context": context(&cfg), "query": query });
+        if let Some(params) = filter.params() {
+            body["params"] = Value::String(params.to_owned());
+        }
+        self.post(&cfg, "search", body).await
     }
 
     /// The anonymous home feed: titled shelves of cards.
@@ -386,90 +434,404 @@ fn extract_ytcfg_string(page: &str, key: &str) -> Option<String> {
 // Parsers (defensive: missing shapes yield empty, never errors)
 // ---------------------------------------------------------------------------
 
-/// Categorizes every responsive row of a search response.
-fn parse_search(query: &str, node: &Value, limit: u32) -> SearchResults {
-    let mut results = SearchResults {
+/// The All layout / filtered search response: the top-result card plus
+/// every row routed to its section. Two layouts exist and both parse:
+/// titled shelves (`musicShelfRenderer`, the filtered responses and
+/// older layouts) route by their header title, and the flat All layout
+/// (one row per item section, no headers) routes by each row's own
+/// navigation and wording. Rows the app doesn't show (profiles, podcast
+/// shows) and unknown shapes degrade to fewer results, never to errors.
+fn parse_search_page(query: &str, node: &Value) -> SearchPage {
+    let mut page = SearchPage {
         query: query.to_owned(),
         ..Default::default()
     };
-    // The best match rides a musicCardShelfRenderer.
-    let top = first(node, "musicCardShelfRenderer").and_then(|shelf| {
-        let title = shelf
-            .pointer("/title/runs/0/text")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_string();
-        if title.is_empty() {
-            return None;
-        }
-        let subtitle = runs_text(shelf.get("subtitle"));
-        let thumbnail_url = shelf
-            .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
-            .and_then(pick_thumbnail);
-        let (id, kind) = classify_navigation(shelf.get("navigationEndpoint"))?;
-        Some(MediaCard {
-            id,
-            kind,
-            title,
-            subtitle,
-            thumbnail_url,
-        })
-    });
-    if let Some(card) = top {
-        results.top = Some(card);
-    }
-    let mut songs: Vec<Track> = Vec::new();
-    let mut seen_songs = std::collections::HashSet::new();
-    for item in find_all(node, "musicResponsiveListItemRenderer") {
-        let wrapper = Value::Object(
-            [("musicResponsiveListItemRenderer".to_string(), item.clone())]
-                .into_iter()
-                .collect(),
-        );
-        if let Some(track) = parse_responsive_track(&wrapper) {
-            if seen_songs.insert(track.video_id.clone()) {
-                songs.push(track);
-            }
+    page.best_result = first(node, "musicCardShelfRenderer").and_then(parse_best_result);
+    let mut seen = SectionSets::default();
+    for shelf in find_all(node, "musicShelfRenderer") {
+        let section = section_of(&runs_text(shelf.get("title")));
+        let Some(contents) = shelf.get("contents").and_then(Value::as_array) else {
             continue;
-        }
-        if let Some(card) = parse_responsive_card(&wrapper) {
-            match card.kind {
-                CardKind::Artist => results.artists.push(card),
-                CardKind::Album => results.albums.push(card),
-                CardKind::Playlist => results.playlists.push(card),
-                _ => {}
+        };
+        for item in contents {
+            if item.get("musicResponsiveListItemRenderer").is_none() {
+                continue;
+            }
+            let row = match section {
+                Some(Section::Songs) => parse_responsive_track(item).map(SectionRow::Song),
+                Some(Section::Videos) => parse_responsive_track(item).map(SectionRow::Video),
+                Some(Section::Artists) => parse_artist_row(item).map(SectionRow::Artist),
+                Some(Section::Albums) => parse_album_row(item).map(SectionRow::Album),
+                Some(Section::Playlists) => parse_playlist_row(item).map(SectionRow::Playlist),
+                None => infer_row(item),
+            };
+            if let Some(row) = row {
+                push_row(&mut page, &mut seen, row);
             }
         }
     }
-    songs.truncate(limit as usize);
-    // Song rows carry a "Song"/"Video" word in the artist line; keep the
-    // artist names themselves for display.
-    for song in &mut songs {
-        song.author = clean_author(&song.author);
+    // The flat All layout: rows wrapped in one itemSectionRenderer each.
+    for section in find_all(node, "itemSectionRenderer") {
+        let Some(contents) = section.get("contents").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in contents {
+            if item.get("musicResponsiveListItemRenderer").is_none() {
+                continue;
+            }
+            if let Some(row) = infer_row(item) {
+                push_row(&mut page, &mut seen, row);
+            }
+        }
     }
-    results.songs = songs;
-    results.artists.truncate(8);
-    results.albums.truncate(8);
-    results.playlists.truncate(8);
-    results
+    page
 }
 
-/// Drops the row's kind words ("Song", "Video", "Episode") from a joined
-/// artist line, keeping the names around the separators.
-fn clean_author(joined: &str) -> String {
-    let parts: Vec<&str> = joined
-        .split(['\u{2022}', '|', ','])
-        .map(str::trim)
-        .filter(|part| {
-            !part.is_empty()
-                && !matches!(
-                    *part,
-                    "Song" | "Video" | "Episode" | "Podcast" | "single" | "EP"
-                )
-        })
-        .collect();
-    parts.join(", ")
+/// Files one parsed row into its [`SearchPage`] slot, deduped per section.
+fn push_row(page: &mut SearchPage, seen: &mut SectionSets, row: SectionRow) {
+    match row {
+        SectionRow::Song(track) => {
+            push_unique(&mut page.songs, &mut seen.songs, Some(track), |t| {
+                t.video_id.clone()
+            });
+        }
+        SectionRow::Video(track) => {
+            push_unique(&mut page.videos, &mut seen.videos, Some(track), |t| {
+                t.video_id.clone()
+            });
+        }
+        SectionRow::Artist(card) => {
+            push_unique(&mut page.artists, &mut seen.artists, Some(card), |a| {
+                a.browse_id.clone()
+            });
+        }
+        SectionRow::Album(card) => {
+            push_unique(&mut page.albums, &mut seen.albums, Some(card), |a| {
+                a.browse_id.clone()
+            });
+        }
+        SectionRow::Playlist(card) => {
+            push_unique(&mut page.playlists, &mut seen.playlists, Some(card), |p| {
+                p.id.clone()
+            });
+        }
+    }
 }
+
+/// Per-section dedup keys of one [`parse_search_page`] pass.
+#[derive(Default)]
+struct SectionSets {
+    songs: std::collections::HashSet<String>,
+    videos: std::collections::HashSet<String>,
+    artists: std::collections::HashSet<String>,
+    albums: std::collections::HashSet<String>,
+    playlists: std::collections::HashSet<String>,
+}
+
+/// A row parsed from a headerless shelf: which section it belongs to.
+#[derive(Debug, Clone)]
+enum SectionRow {
+    Song(Track),
+    Video(Track),
+    Artist(ArtistCard),
+    Album(AlbumCard),
+    Playlist(PlaylistCard),
+}
+
+/// Appends an already-parsed row when parsing succeeded and its key is
+/// new for this section.
+fn push_unique<T>(
+    out: &mut Vec<T>,
+    seen: &mut std::collections::HashSet<String>,
+    parsed: Option<T>,
+    key: impl Fn(&T) -> String,
+) {
+    if let Some(value) = parsed
+        && seen.insert(key(&value))
+    {
+        out.push(value);
+    }
+}
+
+/// Row-kind inference for headerless layouts: the row's own navigation
+/// page type first (album/artist/playlist), then the song-vs-video
+/// heuristic on the playable rows (video rows word "views" or "Video").
+/// The other page types the flat layout carries (user profiles, podcast
+/// shows) are skipped: the app doesn't render them from search.
+fn infer_row(item: &Value) -> Option<SectionRow> {
+    let renderer = item.get("musicResponsiveListItemRenderer")?;
+    let page_type = row_browse_endpoint(renderer)
+        .and_then(|endpoint| endpoint.pointer(ROW_PAGE_TYPE))
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    match page_type {
+        "MUSIC_PAGE_TYPE_ALBUM" => parse_album_row(item).map(SectionRow::Album),
+        "MUSIC_PAGE_TYPE_ARTIST" => parse_artist_row(item).map(SectionRow::Artist),
+        "MUSIC_PAGE_TYPE_PLAYLIST" => parse_playlist_row(item).map(SectionRow::Playlist),
+        // Playable audio rows (songs, videos, podcast episodes): they
+        // word themselves in the subtitle runs; episodes carry the
+        // NON_MUSIC_AUDIO_TRACK_PAGE type and an MPED browse id beside
+        // their playlistItemData.
+        "" | "MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE" => parse_playable_row(item),
+        // User profiles, podcast shows and other page types the app
+        // doesn't render from search.
+        _ => None,
+    }
+}
+
+/// A playable row, classified song-vs-video by its own wording.
+fn parse_playable_row(item: &Value) -> Option<SectionRow> {
+    let track = parse_responsive_track(item)?;
+    let all = all_runs_text(item.get("musicResponsiveListItemRenderer")?);
+    if all.contains("Video") || all.contains("views") {
+        Some(SectionRow::Video(track))
+    } else {
+        Some(SectionRow::Song(track))
+    }
+}
+
+/// Which shelf a title words ("Songs", "Community playlists", ...) maps
+/// to; the casing and exact wording drift, the nouns don't.
+fn section_of(title: &str) -> Option<Section> {
+    let title = title.to_ascii_lowercase();
+    if title.contains("playlist") {
+        Some(Section::Playlists)
+    } else if title.contains("song") {
+        Some(Section::Songs)
+    } else if title.contains("video") {
+        Some(Section::Videos)
+    } else if title.contains("artist") {
+        Some(Section::Artists)
+    } else if title.contains("album") {
+        Some(Section::Albums)
+    } else {
+        None
+    }
+}
+
+/// A search section: which [`SearchPage`] slot its rows belong to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Section {
+    Songs,
+    Videos,
+    Artists,
+    Albums,
+    Playlists,
+}
+
+/// The top-result card (`musicCardShelfRenderer`). The card navigates to
+/// the artist channel, the song's watch page, an album or a playlist -
+/// on the card level or the title run's; anything else is skipped,
+/// never guessed.
+fn parse_best_result(card: &Value) -> Option<BestResult> {
+    let title = card
+        .pointer("/title/runs/0/text")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)?;
+    let subtitle = runs_text(card.get("subtitle"));
+    let thumbnail_url = card
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    let endpoint = card
+        .get("navigationEndpoint")
+        .filter(|endpoint| !endpoint.is_null())
+        .or_else(|| card.pointer("/title/runs/0/navigationEndpoint"))?;
+    if let Some(video_id) = endpoint
+        .pointer("/watchEndpoint/videoId")
+        .and_then(Value::as_str)
+    {
+        return Some(BestResult {
+            kind: BestResultKind::Song,
+            title,
+            subtitle,
+            id: video_id.to_owned(),
+            thumbnail_url,
+        });
+    }
+    let (id, kind) = classify_navigation(Some(endpoint))?;
+    let kind = match kind {
+        CardKind::Artist => BestResultKind::Artist,
+        CardKind::Album => BestResultKind::Album,
+        CardKind::Playlist => BestResultKind::Playlist,
+        CardKind::Track | CardKind::Video => return None,
+    };
+    Some(BestResult {
+        kind,
+        title,
+        subtitle,
+        id,
+        thumbnail_url,
+    })
+}
+
+/// An artist row: a row navigating to an artist channel page, with the
+/// audience stat line when present.
+fn parse_artist_row(item: &Value) -> Option<ArtistCard> {
+    let renderer = item.get("musicResponsiveListItemRenderer")?;
+    let endpoint = row_browse_endpoint(renderer)?;
+    let browse_id = endpoint
+        .pointer("/browseEndpoint/browseId")
+        .and_then(Value::as_str)?;
+    let page_type = endpoint
+        .pointer(ROW_PAGE_TYPE)
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if page_type != "MUSIC_PAGE_TYPE_ARTIST"
+        && !(page_type.is_empty() && browse_id.starts_with("UC"))
+    {
+        return None;
+    }
+    let name = flex_text(renderer, 0);
+    if name.is_empty() {
+        return None;
+    }
+    // The stat line is the subtitle's last segment as the row words it
+    // ("249M monthly audience", "5.4M subscribers"); the kind word and
+    // user profiles' @handles are dropped.
+    let joined: String = flex_column_runs(renderer, 1)
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .collect();
+    let subscriber_count = joined
+        .split(['\u{2022}', '|'])
+        .rev()
+        .map(str::trim)
+        .find(|part| !part.is_empty() && !matches!(*part, "Artist" | "Profile"))
+        .map(str::to_owned);
+    let thumbnail_url = renderer
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    Some(ArtistCard {
+        name,
+        browse_id: browse_id.to_owned(),
+        subscriber_count,
+        thumbnail_url,
+    })
+}
+
+/// An album row: a row navigating to an album release, with the artist
+/// line, the release year and the playable playlist id when present.
+fn parse_album_row(item: &Value) -> Option<AlbumCard> {
+    let renderer = item.get("musicResponsiveListItemRenderer")?;
+    let endpoint = row_browse_endpoint(renderer)?;
+    let browse_id = endpoint
+        .pointer("/browseEndpoint/browseId")
+        .and_then(Value::as_str)?;
+    let page_type = endpoint
+        .pointer(ROW_PAGE_TYPE)
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if page_type != "MUSIC_PAGE_TYPE_ALBUM"
+        && !browse_id.starts_with("MPREb")
+        && !browse_id.starts_with("OLAK5uy")
+    {
+        return None;
+    }
+    let title = flex_text(renderer, 0);
+    if title.is_empty() {
+        return None;
+    }
+    let column = flex_column_runs(renderer, 1);
+    let year = column
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .find(|text| text.trim().len() == 4 && text.trim().chars().all(|c| c.is_ascii_digit()))
+        .map(str::to_owned);
+    let playlist_id = find_all(renderer, "watchEndpoint")
+        .into_iter()
+        .filter_map(|watch| watch.get("playlistId").and_then(Value::as_str))
+        .find(|id| id.starts_with("OLAK5uy"))
+        .map(str::to_owned);
+    let thumbnail_url = renderer
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    Some(AlbumCard {
+        title,
+        browse_id: browse_id.to_owned(),
+        playlist_id,
+        artist: artist_line(renderer),
+        year,
+        thumbnail_url,
+    })
+}
+
+/// A community-playlist row: a row navigating to a playlist page, with
+/// the author line and the track count when present.
+fn parse_playlist_row(item: &Value) -> Option<PlaylistCard> {
+    let renderer = item.get("musicResponsiveListItemRenderer")?;
+    let endpoint = row_browse_endpoint(renderer)?;
+    let browse_id = endpoint
+        .pointer("/browseEndpoint/browseId")
+        .and_then(Value::as_str)?;
+    let id = browse_id.strip_prefix("VL").unwrap_or(browse_id);
+    if !id.starts_with("PL") && !id.starts_with("RD") {
+        return None;
+    }
+    let title = flex_text(renderer, 0);
+    if title.is_empty() {
+        return None;
+    }
+    let column = flex_column_runs(renderer, 1);
+    let author = artist_from_runs(column)
+        .or_else(|| plain_artist_from_runs(column))
+        .unwrap_or_default();
+    let count = column
+        .iter()
+        .chain(
+            renderer
+                .get("secondSubtitle")
+                .and_then(Value::as_object)
+                .and_then(|o| o.get("runs"))
+                .and_then(Value::as_array)
+                .map(|runs| runs.as_slice())
+                .unwrap_or(&[]),
+        )
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .find_map(parse_count);
+    let thumbnail_url = renderer
+        .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    Some(PlaylistCard {
+        title,
+        id: id.to_owned(),
+        author,
+        count: count.unwrap_or(0),
+        thumbnail_url,
+    })
+}
+
+/// "1,024 songs" / "50 items" / "12 tracks" -> 1024 / 50 / 12; anything
+/// else -> None.
+fn parse_count(text: &str) -> Option<u32> {
+    let text = text.trim();
+    let (number, unit) = text.split_once(' ')?;
+    let unit = unit.trim_end_matches('s');
+    if !matches!(unit, "song" | "item" | "track" | "video" | "episode") {
+        return None;
+    }
+    number.replace(',', "").parse().ok()
+}
+
+/// The row-level browse navigation, else the title run's (some rows
+/// carry navigation only on the title run). Explicit nulls count as
+/// absent.
+fn row_browse_endpoint(renderer: &Value) -> Option<&Value> {
+    let row_endpoint = renderer
+        .get("navigationEndpoint")
+        .filter(|e| !e.is_null())
+        .filter(|e| e.pointer("/browseEndpoint/browseId").is_some());
+    if row_endpoint.is_some() {
+        return row_endpoint;
+    }
+    renderer.pointer(
+        "/flexColumns/0/musicResponsiveListItemFlexColumnRenderer/text/runs/0/navigationEndpoint",
+    )
+}
+
+/// The page-type pointer inside a browse navigation.
+const ROW_PAGE_TYPE: &str = "/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType";
 
 /// Every carousel shelf in the response tree, in document order.
 fn parse_carousels(node: &Value) -> Vec<Shelf> {
@@ -715,7 +1077,9 @@ fn parse_responsive_card(item: &Value) -> Option<MediaCard> {
     })
 }
 
-/// A playable track row from `musicResponsiveListItemRenderer`.
+/// A playable track row from `musicResponsiveListItemRenderer` (songs,
+/// videos, episodes share the shape; episode rows are flagged, videos
+/// carry "views" wording in their subtitle runs).
 fn parse_responsive_track(item: &Value) -> Option<Track> {
     let renderer = item.get("musicResponsiveListItemRenderer")?;
     let title = flex_text(renderer, 0);
@@ -729,11 +1093,26 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
         })
         .or_else(|| {
             renderer
+                .pointer("/navigationEndpoint/watchEndpoint/videoId")
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            renderer
                 .pointer("/overlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
                 .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            renderer
+                .pointer("/thumbnailOverlay/musicItemThumbnailOverlayRenderer/content/musicPlayButtonRenderer/playNavigationEndpoint/watchEndpoint/videoId")
+                .and_then(Value::as_str)
+        })
+        .or_else(|| {
+            // The menu's watch endpoints ("Start radio") as a last resort.
+            find_all(renderer, "watchEndpoint")
+                .into_iter()
+                .find_map(|watch| watch.get("videoId").and_then(Value::as_str))
         })?
         .to_string();
-    let author = flex_artist(renderer).unwrap_or_default();
     let duration_secs = duration_of(renderer);
     let thumbnail_url = renderer
         .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
@@ -745,6 +1124,13 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
     let all_runs = all_runs_text(renderer);
     const EPISODE_WORDS: [&str; 3] = ["Episode", "Podcast", "Podcasts"];
     let is_episode = EPISODE_WORDS.iter().any(|word| all_runs.contains(word));
+    // Episode rows word their line "Episode • date • show name"; the
+    // show name is the line worth keeping as the author.
+    let author = if is_episode {
+        podcast_line(renderer)
+    } else {
+        artist_line(renderer)
+    };
     Some(Track {
         video_id,
         title,
@@ -756,24 +1142,31 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
     })
 }
 
-/// The duration: the fixed column on playlist/album rows, else a `m:ss`
-/// run anywhere in the flex columns (search rows put it there).
+/// The duration: the fixed column first (playlist/album/search rows),
+/// then a `m:ss` run anywhere in the subtitle columns ("artist • views •
+/// 3:48"). Rows carrying no duration at all yield 0; plain numbers
+/// (years, counts) are never mistaken for durations.
 fn duration_of(renderer: &Value) -> u64 {
-    if let Some(text) = renderer
-        .pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text/runs/0/text")
-        .and_then(Value::as_str)
-        .and_then(parse_duration)
-    {
-        return text;
+    let fixed = renderer
+        .pointer("/fixedColumns/0/musicResponsiveListItemFixedColumnRenderer/text")
+        .map(text_of)
+        .unwrap_or_default();
+    if let Some(secs) = parse_duration(fixed.trim()) {
+        return secs;
     }
     let Some(columns) = renderer.get("flexColumns").and_then(Value::as_array) else {
         return 0;
     };
     for column in columns {
-        let Some(runs) = column
-            .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
-            .and_then(Value::as_array)
-        else {
+        let column = column.pointer("/musicResponsiveListItemFlexColumnRenderer/text");
+        if let Some(text) = column
+            .and_then(|t| t.get("simpleText"))
+            .and_then(Value::as_str)
+            && let Some(secs) = parse_duration(text)
+        {
+            return secs;
+        }
+        let Some(runs) = column.and_then(|t| t.get("runs")).and_then(Value::as_array) else {
             continue;
         };
         for run in runs {
@@ -792,10 +1185,15 @@ fn all_runs_text(renderer: &Value) -> String {
     let mut text = String::new();
     if let Some(columns) = renderer.get("flexColumns").and_then(Value::as_array) {
         for column in columns {
-            if let Some(runs) = column
-                .pointer("/musicResponsiveListItemFlexColumnRenderer/text/runs")
-                .and_then(Value::as_array)
+            let column = column.pointer("/musicResponsiveListItemFlexColumnRenderer/text");
+            if let Some(simple) = column
+                .and_then(|t| t.get("simpleText"))
+                .and_then(Value::as_str)
             {
+                text.push_str(simple);
+                text.push(' ');
+            }
+            if let Some(runs) = column.and_then(|t| t.get("runs")).and_then(Value::as_array) {
                 for run in runs {
                     if let Some(part) = run.get("text").and_then(Value::as_str) {
                         text.push_str(part);
@@ -840,53 +1238,180 @@ fn classify_navigation(endpoint: Option<&Value>) -> Option<(String, CardKind)> {
     Some((id, kind))
 }
 
-/// Joins the runs of flex column `index`, skipping separator runs.
+/// Joins the text of flex column `index` (runs or `simpleText`).
 fn flex_text(renderer: &Value, index: usize) -> String {
-    let runs = renderer.pointer(&format!(
-        "/flexColumns/{index}/musicResponsiveListItemFlexColumnRenderer/text/runs"
-    ));
-    let Some(runs) = runs.and_then(Value::as_array) else {
-        return String::new();
-    };
-    let mut text = String::new();
-    for run in runs {
-        if let Some(part) = run.get("text").and_then(Value::as_str) {
-            text.push_str(part);
-        }
-    }
-    text.trim().to_string()
+    renderer
+        .pointer(&format!(
+            "/flexColumns/{index}/musicResponsiveListItemFlexColumnRenderer/text"
+        ))
+        .map(text_of)
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
 }
 
-/// The artist line: runs whose navigation targets an artist page, joined;
-/// the whole column when nothing navigates.
-fn flex_artist(renderer: &Value) -> Option<String> {
-    let runs =
-        renderer.pointer("/flexColumns/1/musicResponsiveListItemFlexColumnRenderer/text/runs")?;
-    let array = runs.as_array()?;
-    let mut artists: Vec<String> = Vec::new();
-    let mut plain = String::new();
-    for run in array {
-        let text = run.get("text").and_then(Value::as_str).unwrap_or_default();
-        let is_artist = run
-            .pointer("/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType")
-            .and_then(Value::as_str)
-            .is_some_and(|page| page == "MUSIC_PAGE_TYPE_ARTIST");
-        if is_artist {
-            artists.push(text.trim().to_string());
+/// The runs of flex column `index` (empty slice when the shape is
+/// absent).
+fn flex_column_runs(renderer: &Value, index: usize) -> &[Value] {
+    const NO_RUNS: [Value; 0] = [];
+    renderer
+        .pointer(&format!(
+            "/flexColumns/{index}/musicResponsiveListItemFlexColumnRenderer/text/runs"
+        ))
+        .and_then(Value::as_array)
+        .map(|runs| runs.as_slice())
+        .unwrap_or(NO_RUNS.as_slice())
+}
+
+/// The joined run texts of a Music `text` node, or its `simpleText`
+/// when the shape spells the column that way.
+fn text_of(text: &Value) -> String {
+    if let Some(runs) = text.get("runs").and_then(Value::as_array) {
+        let mut joined = String::new();
+        for run in runs {
+            if let Some(part) = run.get("text").and_then(Value::as_str) {
+                joined.push_str(part);
+            }
         }
-        plain.push_str(text);
+        if !joined.is_empty() {
+            return joined;
+        }
     }
-    if artists.is_empty() {
-        let cleaned = plain
-            .split(['\u{2022}', '|'])
-            .map(str::trim)
-            .find(|part| !part.is_empty())
-            .unwrap_or_default()
-            .to_string();
-        (!cleaned.is_empty()).then_some(cleaned)
-    } else {
-        Some(artists.join(", "))
+    text.get("simpleText")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// The artist display line of a row: the navigate-bearing artist /
+/// user-channel runs joined, else the plain text with the row's kind
+/// words, counts and years dropped. Covers every real run shape: song
+/// rows ("Song • artist • album" with navigations), video rows
+/// ("artist • views"), and plain-text rows.
+fn artist_line(renderer: &Value) -> String {
+    let runs = flex_column_runs(renderer, 1);
+    artist_from_runs(runs).unwrap_or_else(|| plain_artist_from_runs(runs).unwrap_or_default())
+}
+
+/// The navigate-bearing artist / user-channel run texts of a column,
+/// joined for display.
+fn artist_from_runs(runs: &[Value]) -> Option<String> {
+    let mut names: Vec<String> = Vec::new();
+    for run in runs {
+        let page_type = run
+            .pointer(
+                "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
+                 browseEndpointContextMusicConfig/pageType",
+            )
+            .and_then(Value::as_str);
+        if matches!(
+            page_type,
+            Some("MUSIC_PAGE_TYPE_ARTIST") | Some("MUSIC_PAGE_TYPE_USER_CHANNEL")
+        ) && let Some(text) = run.get("text").and_then(Value::as_str)
+        {
+            let name = text.trim();
+            if !name.is_empty() {
+                names.push(name.to_owned());
+            }
+        }
     }
+    (!names.is_empty()).then(|| names.join(", "))
+}
+
+/// The podcast line of an episode row: the show-name run (navigating to
+/// the podcast show page) joined, else the subtitle's last segment
+/// ("Episode • Apr 9, 2025 • One Song Podcast" -> "One Song Podcast").
+fn podcast_line(renderer: &Value) -> String {
+    let runs = flex_column_runs(renderer, 1);
+    let mut shows: Vec<String> = Vec::new();
+    for run in runs {
+        let page_type = run
+            .pointer(
+                "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
+                 browseEndpointContextMusicConfig/pageType",
+            )
+            .and_then(Value::as_str);
+        if matches!(
+            page_type,
+            Some("MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE") | Some("MUSIC_PAGE_TYPE_PODCAST_SHOW")
+        ) && let Some(text) = run.get("text").and_then(Value::as_str)
+        {
+            let name = text.trim();
+            if !name.is_empty() {
+                shows.push(name.to_owned());
+            }
+        }
+    }
+    if !shows.is_empty() {
+        return shows.join(", ");
+    }
+    let joined: String = runs
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .collect();
+    joined
+        .split(['\u{2022}', '|'])
+        .rev()
+        .map(str::trim)
+        .find(|part| !part.is_empty() && !matches!(*part, "Episode" | "Podcast"))
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// Plain-text fallback for artist lines: split on the separators, drop
+/// the row's kind words, counts, durations and years, keep the first
+/// segment left (the artist).
+fn plain_artist_from_runs(runs: &[Value]) -> Option<String> {
+    let joined: String = runs
+        .iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .collect();
+    joined
+        .split(['\u{2022}', '|'])
+        .map(str::trim)
+        .find(|part| !part.is_empty() && is_artist_part(part))
+        .map(str::to_owned)
+}
+
+/// Whether a trimmed separator segment looks like an artist name rather
+/// than the row's kind word, a view/subscriber/count line, a duration
+/// or a year.
+fn is_artist_part(part: &str) -> bool {
+    if matches!(
+        part,
+        "Song"
+            | "Video"
+            | "Album"
+            | "Single"
+            | "EP"
+            | "Playlist"
+            | "Artist"
+            | "Episode"
+            | "Podcast"
+            | "Featured playlists"
+    ) {
+        return false;
+    }
+    let lower = part.to_ascii_lowercase();
+    for suffix in [
+        "views",
+        "view",
+        "subscribers",
+        "subscriber",
+        "songs",
+        "song",
+        "items",
+        "plays",
+        "listeners",
+    ] {
+        if lower.ends_with(suffix) {
+            return false;
+        }
+    }
+    if parse_duration(part).is_some() {
+        return false;
+    }
+    !(part.len() == 4 && part.chars().all(|c| c.is_ascii_digit()))
 }
 
 /// Joins a `runs` object's texts with spaces between segments.
@@ -955,12 +1480,15 @@ fn pick_thumbnail(thumbnail: &Value) -> Option<String> {
     best.map(|(_, url)| url)
 }
 
-/// "3:45" / "1:02:30" -> seconds.
+/// "3:45" / "1:02:30" -> seconds. At least one colon is required, so
+/// plain numbers (years, view counts, counts) never parse as durations.
 fn parse_duration(text: &str) -> Option<u64> {
     let parts: Vec<&str> = text.trim().split(':').collect();
+    if parts.len() < 2 || parts.len() > 3 {
+        return None;
+    }
     let nums: Option<Vec<u64>> = parts.iter().map(|p| p.trim().parse().ok()).collect();
     match nums?.as_slice() {
-        [s] => Some(*s),
         [m, s] => Some(m * 60 + s),
         [h, m, s] => Some(h * 3600 + m * 60 + s),
         _ => None,
@@ -1158,9 +1686,9 @@ mod tests {
     fn search_fixture_parses_categorized_results() {
         let raw = include_bytes!("../tests/fixtures/innertube_search.json");
         let json: Value = serde_json::from_slice(raw).expect("fixture json");
-        let results = parse_search("test", &json, 25);
-        assert!(results.songs.len() >= 2, "fixture holds two track rows");
-        let first = &results.songs[0];
+        let page = parse_search_page("test", &json);
+        assert!(page.songs.len() >= 2, "fixture holds two track rows");
+        let first = &page.songs[0];
         assert_eq!(first.video_id.len(), 11, "a real video id");
         assert!(!first.title.is_empty());
         assert!(
@@ -1194,6 +1722,267 @@ mod tests {
                 .items
                 .iter()
                 .any(|card| card.kind == CardKind::Album && card.id.starts_with("MPREb"))
+        );
+    }
+
+    /// The recorded real All-layout response for "daft punk" (flat item
+    /// sections, no shelf headers): pins the row classification, the
+    /// best-result card and the metadata lines.
+    #[test]
+    fn search_all_fixture_parses_flat_sections() {
+        let raw = include_bytes!("../tests/fixtures/innertube_search_all.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let page = parse_search_page("daft punk", &json);
+        let best = page.best_result.as_ref().expect("a best-result card");
+        assert_eq!(best.kind, BestResultKind::Artist);
+        assert_eq!(best.title, "Daft Punk");
+        assert!(best.id.starts_with("UC"));
+        assert!(best.subtitle.contains("monthly audience"));
+
+        assert!(page.songs.len() >= 5, "songs: {}", page.songs.len());
+        for song in &page.songs {
+            assert!(!song.author.is_empty(), "song author: {}", song.title);
+            assert_ne!(song.author, "Song", "kind word leaked: {}", song.title);
+            assert_eq!(song.video_id.len(), 11);
+        }
+        // Episode rows keep flowing through (flagged, hidden behind the
+        // podcasts toggle) with the show name as their author line.
+        let episode = page
+            .songs
+            .iter()
+            .find(|song| song.video_id == "sgeykEelDOc")
+            .expect("the episode row of the fixture");
+        assert!(episode.is_episode);
+        assert_eq!(episode.author, "One Song Podcast - Full Episodes");
+
+        assert!(page.artists.len() >= 3, "artists: {}", page.artists.len());
+        for artist in &page.artists {
+            assert!(artist.browse_id.starts_with("UC"), "{}", artist.name);
+            assert!(!artist.name.is_empty());
+        }
+        assert!(
+            page.artists.iter().any(|artist| artist
+                .subscriber_count
+                .as_deref()
+                .is_some_and(|s| s.contains("monthly audience"))),
+            "the audience stat line is kept"
+        );
+
+        assert!(page.albums.len() >= 3, "albums: {}", page.albums.len());
+        for album in &page.albums {
+            assert!(album.browse_id.starts_with("MPREb"), "{}", album.title);
+            assert!(!album.artist.is_empty(), "{}", album.title);
+        }
+        let ram = page
+            .albums
+            .iter()
+            .find(|album| album.title == "Random Access Memories")
+            .expect("RAM in the fixture");
+        assert_eq!(ram.year.as_deref(), Some("2013"));
+        assert!(
+            ram.playlist_id
+                .as_deref()
+                .is_some_and(|id| id.starts_with("OLAK5uy")),
+            "the playable album playlist id"
+        );
+
+        assert!(
+            page.playlists.len() >= 5,
+            "playlists: {}",
+            page.playlists.len()
+        );
+        for playlist in &page.playlists {
+            assert!(
+                playlist.id.starts_with("PL") || playlist.id.starts_with("RD"),
+                "{}",
+                playlist.id
+            );
+            assert!(
+                !playlist.author.is_empty(),
+                "playlist author: {}",
+                playlist.title
+            );
+        }
+        let presenting = page
+            .playlists
+            .iter()
+            .find(|pl| pl.title == "Presenting Daft Punk")
+            .expect("the curated playlist");
+        assert_eq!(presenting.author, "YouTube Music");
+        assert_eq!(presenting.count, 35);
+
+        assert!(page.videos.len() >= 3, "videos: {}", page.videos.len());
+
+        // Rows the app doesn't render from search stay out of the typed
+        // sections.
+        assert!(
+            page.artists
+                .iter()
+                .all(|artist| !artist.name.contains("lover")),
+            "user profiles are not artists"
+        );
+        assert!(
+            page.playlists
+                .iter()
+                .all(|pl| pl.title != "Humo sobre el Rock"),
+            "podcast shows are not playlists"
+        );
+    }
+
+    /// The recorded real Songs-filter response for "daft punk": one
+    /// titled shelf, durations inline in the subtitle runs.
+    #[test]
+    fn search_songs_fixture_parses_filter_shelf() {
+        let raw = include_bytes!("../tests/fixtures/innertube_search_songs.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let page = parse_search_page("daft punk", &json);
+        assert!(
+            page.best_result.is_none(),
+            "filtered responses have no card"
+        );
+        assert!(page.artists.is_empty());
+        assert!(page.albums.is_empty());
+        assert!(page.playlists.is_empty());
+        assert_eq!(page.songs.len(), 20, "the full Songs shelf");
+        for song in &page.songs {
+            assert!(song.duration_secs > 0, "duration: {}", song.title);
+            assert!(!song.author.is_empty(), "author: {}", song.title);
+            assert!(!song.is_episode);
+        }
+        let crush = &page.songs[0];
+        assert_eq!(crush.title, "Instant Crush (feat. Julian Casablancas)");
+        assert!(
+            crush.author.contains("Daft Punk") && crush.author.contains("Julian Casablancas"),
+            "both artists parsed: {}",
+            crush.author
+        );
+    }
+
+    /// The artist line parses from every real run shape: navigate-bearing
+    /// runs (song and video rows), plain runs (collection rows), and
+    /// multi-artist rows; kind words, counts and years never leak in.
+    #[test]
+    fn artist_line_covers_every_run_shape() {
+        let artist_run = |text: &str| {
+            serde_json::json!({
+                "text": text,
+                "navigationEndpoint": { "browseEndpoint": {
+                    "browseId": "UC123",
+                    "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": {
+                            "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                        }
+                    }
+                }}
+            })
+        };
+        let plain_run = |text: &str| serde_json::json!({ "text": text });
+        let renderer = |runs: Vec<Value>| {
+            serde_json::json!({ "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": {
+                    "runs": [{ "text": "Title" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": runs } } }
+            ] })
+        };
+        // Song row: "Song • Daft Punk<artist> • Discovery<album>".
+        let song = renderer(vec![
+            plain_run("Song"),
+            plain_run(" \u{2022} "),
+            artist_run("Daft Punk"),
+            plain_run(" \u{2022} "),
+            serde_json::json!({ "text": "Discovery", "navigationEndpoint": {
+                "browseEndpoint": { "browseId": "MPREb1", "browseEndpointContextSupportedConfigs": {
+                    "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } } }),
+        ]);
+        assert_eq!(artist_line(&song), "Daft Punk", "nav runs win");
+        // Plain runs: "Song • Daft Punk • Discovery" (no navigations).
+        let plain = renderer(vec![
+            plain_run("Song"),
+            plain_run(" \u{2022} "),
+            plain_run("Daft Punk"),
+            plain_run(" \u{2022} "),
+            plain_run("Discovery"),
+        ]);
+        assert_eq!(artist_line(&plain), "Daft Punk", "kind word dropped");
+        // Video row: "Daft Punk<artist> • 65M views".
+        let video = renderer(vec![
+            artist_run("Daft Punk"),
+            plain_run(" \u{2022} "),
+            plain_run("65M views"),
+        ]);
+        assert_eq!(artist_line(&video), "Daft Punk", "views line dropped");
+        // Multi-artist: two artist runs.
+        let multi = renderer(vec![
+            artist_run("Daft Punk"),
+            plain_run(" & "),
+            artist_run("Julian Casablancas"),
+        ]);
+        assert_eq!(artist_line(&multi), "Daft Punk, Julian Casablancas");
+        // Year-only trailing run never becomes the artist.
+        let album = renderer(vec![
+            plain_run("Album"),
+            plain_run(" \u{2022} "),
+            plain_run("Daft Punk"),
+            plain_run(" \u{2022} "),
+            plain_run("2013"),
+        ]);
+        assert_eq!(artist_line(&album), "Daft Punk", "year dropped");
+        // A user channel run also counts as the artist line.
+        let channel = serde_json::json!({
+            "flexColumns": [
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{ "text": "T" }] } } },
+                { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [{
+                    "text": "Some Channel",
+                    "navigationEndpoint": { "browseEndpoint": { "browseId": "UC9",
+                        "browseEndpointContextSupportedConfigs": {
+                            "browseEndpointContextMusicConfig": { "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL" } } } }
+                }] } } }
+            ]
+        });
+        assert_eq!(artist_line(&channel), "Some Channel");
+    }
+
+    /// Durations require a colon: plain numbers (years, counts) never
+    /// parse; the count wordings do.
+    #[test]
+    fn duration_and_count_shapes() {
+        assert_eq!(parse_duration("3:48"), Some(228));
+        assert_eq!(parse_duration("1:02:30"), Some(3750));
+        assert_eq!(parse_duration("2001"), None, "a year is not a duration");
+        assert_eq!(parse_duration("65M views"), None);
+        assert_eq!(parse_duration(""), None);
+        assert_eq!(parse_duration("57M plays"), None);
+        assert_eq!(parse_count("1,024 songs"), Some(1024));
+        assert_eq!(parse_count("50 items"), Some(50));
+        assert_eq!(parse_count("12 tracks"), Some(12));
+        assert_eq!(parse_count("248 views"), None, "views are not a count");
+        assert_eq!(parse_count("Playlist"), None);
+    }
+
+    /// The filter `params` are the public base64 constants every web
+    /// client sends; `All` sends none.
+    #[test]
+    fn search_filter_params_are_the_public_constants() {
+        assert_eq!(SearchFilter::All.params(), None);
+        assert_eq!(
+            SearchFilter::Songs.params(),
+            Some("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+        );
+        assert_eq!(
+            SearchFilter::Artists.params(),
+            Some("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D")
+        );
+        assert_eq!(
+            SearchFilter::Albums.params(),
+            Some("EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D")
+        );
+        assert_eq!(
+            SearchFilter::Playlists.params(),
+            Some("EgeKAQQoAEABagoQAxAEEAkQBRAE")
+        );
+        assert_eq!(
+            SearchFilter::Videos.params(),
+            Some("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D")
         );
     }
 

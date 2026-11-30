@@ -42,6 +42,220 @@ impl SearchResults {
     }
 }
 
+/// Which YouTube Music search filter a search runs against. `All` is the
+/// unfiltered query (the sectioned layout); the rest send the filter's
+/// `params` and return one typed list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchFilter {
+    #[default]
+    All,
+    Songs,
+    Artists,
+    Albums,
+    Playlists,
+    Videos,
+}
+
+impl SearchFilter {
+    /// The InnerTube search `params` selecting this filter: the public
+    /// base64 constants every web client sends (`All` sends none). The
+    /// `Playlists` value is the community-playlists scope.
+    pub fn params(self) -> Option<&'static str> {
+        match self {
+            Self::All => None,
+            Self::Songs => Some("EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D"),
+            Self::Artists => Some("EgWKAQIgAWoKEAkQChAFEAMQBA%3D%3D"),
+            Self::Albums => Some("EgWKAQIYAWoKEAkQChAFEAMQBA%3D%3D"),
+            Self::Playlists => Some("EgeKAQQoAEABagoQAxAEEAkQBRAE"),
+            Self::Videos => Some("EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D"),
+        }
+    }
+}
+
+/// An artist row of a search (the Artists shelf or the Artists filter).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtistCard {
+    pub name: String,
+    /// Channel id (`UC...`), ready to browse.
+    pub browse_id: String,
+    /// The audience stat line as the row words it ("5.4M subscribers",
+    /// "249M monthly audience"), absent on some rows.
+    #[serde(default)]
+    pub subscriber_count: Option<String>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+}
+
+/// An album row of a search (the Albums shelf or the Albums filter).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AlbumCard {
+    pub title: String,
+    /// The album release browse id (`MPREb...`), ready to browse.
+    pub browse_id: String,
+    /// The release's playlist id (`OLAK5uy_...`) when the row carries it
+    /// (the play button target); lets the player stream the album.
+    #[serde(default)]
+    pub playlist_id: Option<String>,
+    pub artist: String,
+    /// Release year when the row words it.
+    #[serde(default)]
+    pub year: Option<String>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+}
+
+/// A playlist row of a search (the community-playlists shelf or the
+/// Playlists filter).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlaylistCard {
+    pub title: String,
+    /// Playlist id without the VL prefix, ready to browse.
+    pub id: String,
+    pub author: String,
+    /// Track count when the row words it ("50 songs"), else 0.
+    pub count: u32,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+}
+
+/// What the top-result card opens as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BestResultKind {
+    Artist,
+    Song,
+    Album,
+    Playlist,
+}
+
+/// The top-result card of the All layout (`musicCardShelfRenderer`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BestResult {
+    pub kind: BestResultKind,
+    pub title: String,
+    /// The card's subtitle line ("Artist • 5.4M subscribers" for artists,
+    /// "Song • artist • year" for songs), as the API words it.
+    pub subtitle: String,
+    /// Video id for songs, browse id for the rest.
+    pub id: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+}
+
+/// The All layout of a catalog search: the top-result card plus every
+/// row routed into its fixed slot (the flat row layout and the older
+/// titled shelves both parse). The UI lays the struct out in its own
+/// order.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct SearchPage {
+    pub query: String,
+    pub best_result: Option<BestResult>,
+    pub songs: Vec<Track>,
+    pub artists: Vec<ArtistCard>,
+    pub albums: Vec<AlbumCard>,
+    pub playlists: Vec<PlaylistCard>,
+    /// The "Videos" shelf when present (official music videos).
+    pub videos: Vec<Track>,
+}
+
+impl SearchPage {
+    /// Whether nothing parsed at all.
+    pub fn is_empty(&self) -> bool {
+        self.best_result.is_none()
+            && self.songs.is_empty()
+            && self.artists.is_empty()
+            && self.albums.is_empty()
+            && self.playlists.is_empty()
+            && self.videos.is_empty()
+    }
+}
+
+/// The typed answer of a filtered search
+/// ([`crate::innertube::Innertube::search_filtered`]): which variant is
+/// filled follows the requested [`SearchFilter`] (`All` -> sections).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilteredResults {
+    /// The All layout, fully sectioned.
+    Sections(Box<SearchPage>),
+    /// Songs and Videos filters.
+    Tracks(Vec<Track>),
+    Artists(Vec<ArtistCard>),
+    Albums(Vec<AlbumCard>),
+    Playlists(Vec<PlaylistCard>),
+}
+
+/// The pre-M4.5 card view of the new search rows, one `From` each so the
+/// legacy [`SearchResults`] stays a thin projection of [`SearchPage`].
+impl From<&ArtistCard> for MediaCard {
+    fn from(card: &ArtistCard) -> Self {
+        Self {
+            id: card.browse_id.clone(),
+            kind: CardKind::Artist,
+            title: card.name.clone(),
+            subtitle: card.subscriber_count.clone().unwrap_or_default(),
+            thumbnail_url: card.thumbnail_url.clone(),
+        }
+    }
+}
+
+impl From<&AlbumCard> for MediaCard {
+    fn from(card: &AlbumCard) -> Self {
+        let mut subtitle = card.artist.clone();
+        if let Some(year) = &card.year {
+            if !subtitle.is_empty() {
+                subtitle.push_str(" • ");
+            }
+            subtitle.push_str(year);
+        }
+        Self {
+            id: card.browse_id.clone(),
+            kind: CardKind::Album,
+            title: card.title.clone(),
+            subtitle,
+            thumbnail_url: card.thumbnail_url.clone(),
+        }
+    }
+}
+
+impl From<&PlaylistCard> for MediaCard {
+    fn from(card: &PlaylistCard) -> Self {
+        let mut subtitle = card.author.clone();
+        if card.count > 0 {
+            if !subtitle.is_empty() {
+                subtitle.push_str(" • ");
+            }
+            subtitle.push_str(&format!("{} songs", card.count));
+        }
+        Self {
+            id: card.id.clone(),
+            kind: CardKind::Playlist,
+            title: card.title.clone(),
+            subtitle,
+            thumbnail_url: card.thumbnail_url.clone(),
+        }
+    }
+}
+
+impl From<&BestResult> for MediaCard {
+    fn from(card: &BestResult) -> Self {
+        let kind = match card.kind {
+            BestResultKind::Artist => CardKind::Artist,
+            BestResultKind::Song => CardKind::Track,
+            BestResultKind::Album => CardKind::Album,
+            BestResultKind::Playlist => CardKind::Playlist,
+        };
+        Self {
+            id: card.id.clone(),
+            kind,
+            title: card.title.clone(),
+            subtitle: card.subtitle.clone(),
+            thumbnail_url: card.thumbnail_url.clone(),
+        }
+    }
+}
+
 /// Which YouTube surface a search runs against.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -1,16 +1,24 @@
 //! Manual verification CLI: real anonymous YouTube Music catalog calls.
 //!
 //! Usage:
-//!   cargo run -p fastube-core --example cli -- search "query" [limit]
+//!   cargo run -p fastube-core --example cli -- search --filter songs "query"
+//!   cargo run -p fastube-core --example cli -- search-all "query"
 //!   cargo run -p fastube-core --example cli -- home
 //!   cargo run -p fastube-core --example cli -- explore
 //!   cargo run -p fastube-core --example cli -- album <browseId>
 //!   cargo run -p fastube-core --example cli -- artist <browseId>
 //!   cargo run -p fastube-core --example cli -- playlist <browseId_or_url_id>
+//!   cargo run -p fastube-core --example cli -- record songs "query"
+//!     (gated by FASTUBE_RECORD_SEARCH=1; writes the raw response to
+//!      tests/fixtures/innertube_search_<filter>.json for parser tests)
 
 use fastube_core::innertube::Innertube;
-use fastube_core::models::{CardKind, MediaCard, Track};
+use fastube_core::models::{
+    AlbumCard, ArtistCard, BestResult, BestResultKind, CardKind, FilteredResults, MediaCard,
+    PlaylistCard, SearchFilter, SearchPage, Track,
+};
 use serde::Serialize;
+use std::path::PathBuf;
 
 /// Compact JSON to stdout.
 fn print<T: Serialize>(v: &T) {
@@ -33,17 +41,35 @@ struct CardSummary<'a> {
 }
 
 #[derive(Serialize)]
-struct SearchSummary<'a> {
-    query: &'a str,
-    top: Option<CardSummary<'a>>,
-    song_count: usize,
-    songs: Vec<TrackSummary<'a>>,
-    artist_count: usize,
-    artists: Vec<CardSummary<'a>>,
-    album_count: usize,
-    albums: Vec<CardSummary<'a>>,
-    playlist_count: usize,
-    playlists: Vec<CardSummary<'a>>,
+struct ArtistCardSummary<'a> {
+    id: &'a str,
+    name: &'a str,
+    subscribers: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct AlbumCardSummary<'a> {
+    id: &'a str,
+    playlist_id: Option<&'a str>,
+    title: &'a str,
+    artist: &'a str,
+    year: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct PlaylistCardSummary<'a> {
+    id: &'a str,
+    title: &'a str,
+    author: &'a str,
+    count: u32,
+}
+
+#[derive(Serialize)]
+struct BestSummary<'a> {
+    kind: &'static str,
+    title: &'a str,
+    subtitle: &'a str,
+    id: &'a str,
 }
 
 #[derive(Serialize)]
@@ -107,6 +133,168 @@ fn kind_str(kind: &CardKind) -> &'static str {
     }
 }
 
+fn best_summary(best: &BestResult) -> BestSummary<'_> {
+    BestSummary {
+        kind: best_kind_str(best.kind),
+        title: &best.title,
+        subtitle: &best.subtitle,
+        id: &best.id,
+    }
+}
+
+fn best_kind_str(kind: BestResultKind) -> &'static str {
+    match kind {
+        BestResultKind::Artist => "artist",
+        BestResultKind::Song => "song",
+        BestResultKind::Album => "album",
+        BestResultKind::Playlist => "playlist",
+    }
+}
+
+fn artist_summary(card: &ArtistCard) -> ArtistCardSummary<'_> {
+    ArtistCardSummary {
+        id: &card.browse_id,
+        name: &card.name,
+        subscribers: card.subscriber_count.as_deref(),
+    }
+}
+
+fn album_summary(card: &AlbumCard) -> AlbumCardSummary<'_> {
+    AlbumCardSummary {
+        id: &card.browse_id,
+        playlist_id: card.playlist_id.as_deref(),
+        title: &card.title,
+        artist: &card.artist,
+        year: card.year.as_deref(),
+    }
+}
+
+fn playlist_summary(card: &PlaylistCard) -> PlaylistCardSummary<'_> {
+    PlaylistCardSummary {
+        id: &card.id,
+        title: &card.title,
+        author: &card.author,
+        count: card.count,
+    }
+}
+
+/// Section counts plus the first few rows of each: the human-readable
+/// shape of an All-layout search.
+#[derive(Serialize)]
+struct PageSummary<'a> {
+    query: &'a str,
+    best_result: Option<BestSummary<'a>>,
+    song_count: usize,
+    songs: Vec<TrackSummary<'a>>,
+    artist_count: usize,
+    artists: Vec<ArtistCardSummary<'a>>,
+    album_count: usize,
+    albums: Vec<AlbumCardSummary<'a>>,
+    playlist_count: usize,
+    playlists: Vec<PlaylistCardSummary<'a>>,
+    video_count: usize,
+    videos: Vec<TrackSummary<'a>>,
+}
+
+fn page_summary(page: &SearchPage) -> PageSummary<'_> {
+    PageSummary {
+        query: &page.query,
+        best_result: page.best_result.as_ref().map(best_summary),
+        song_count: page.songs.len(),
+        songs: page.songs.iter().take(5).map(track_summary).collect(),
+        artist_count: page.artists.len(),
+        artists: page.artists.iter().take(3).map(artist_summary).collect(),
+        album_count: page.albums.len(),
+        albums: page.albums.iter().take(3).map(album_summary).collect(),
+        playlist_count: page.playlists.len(),
+        playlists: page
+            .playlists
+            .iter()
+            .take(3)
+            .map(playlist_summary)
+            .collect(),
+        video_count: page.videos.len(),
+        videos: page.videos.iter().take(3).map(track_summary).collect(),
+    }
+}
+
+/// Filtered-search output: the one typed list the filter asked for.
+#[derive(Serialize)]
+struct FilteredSummary<'a> {
+    query: &'a str,
+    filter: &'static str,
+    count: usize,
+    tracks: Vec<TrackSummary<'a>>,
+    artists: Vec<ArtistCardSummary<'a>>,
+    albums: Vec<AlbumCardSummary<'a>>,
+    playlists: Vec<PlaylistCardSummary<'a>>,
+}
+
+fn filtered_summary<'a>(
+    query: &'a str,
+    filter: SearchFilter,
+    results: &'a FilteredResults,
+) -> FilteredSummary<'a> {
+    let mut summary = FilteredSummary {
+        query,
+        filter: filter_name(filter),
+        count: 0,
+        tracks: vec![],
+        artists: vec![],
+        albums: vec![],
+        playlists: vec![],
+    };
+    match results {
+        FilteredResults::Sections(page) => {
+            summary.count = page.songs.len()
+                + page.videos.len()
+                + page.artists.len()
+                + page.albums.len()
+                + page.playlists.len();
+        }
+        FilteredResults::Tracks(tracks) => {
+            summary.count = tracks.len();
+            summary.tracks = tracks.iter().map(track_summary).collect();
+        }
+        FilteredResults::Artists(artists) => {
+            summary.count = artists.len();
+            summary.artists = artists.iter().map(artist_summary).collect();
+        }
+        FilteredResults::Albums(albums) => {
+            summary.count = albums.len();
+            summary.albums = albums.iter().map(album_summary).collect();
+        }
+        FilteredResults::Playlists(playlists) => {
+            summary.count = playlists.len();
+            summary.playlists = playlists.iter().map(playlist_summary).collect();
+        }
+    }
+    summary
+}
+
+fn parse_filter(name: &str) -> Option<SearchFilter> {
+    match name {
+        "all" => Some(SearchFilter::All),
+        "songs" => Some(SearchFilter::Songs),
+        "artists" => Some(SearchFilter::Artists),
+        "albums" => Some(SearchFilter::Albums),
+        "playlists" => Some(SearchFilter::Playlists),
+        "videos" => Some(SearchFilter::Videos),
+        _ => None,
+    }
+}
+
+fn filter_name(filter: SearchFilter) -> &'static str {
+    match filter {
+        SearchFilter::All => "all",
+        SearchFilter::Songs => "songs",
+        SearchFilter::Artists => "artists",
+        SearchFilter::Albums => "albums",
+        SearchFilter::Playlists => "playlists",
+        SearchFilter::Videos => "videos",
+    }
+}
+
 fn feed_summary(feed: &fastube_core::models::HomeFeed) -> FeedSummary<'_> {
     FeedSummary {
         shelf_count: feed.shelves.len(),
@@ -127,7 +315,7 @@ async fn main() {
     tracing_subscriber::fmt::init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
-        eprintln!("usage: cli <search|home|explore|album|artist|playlist> ...");
+        eprintln!("usage: cli <search|search-all|home|explore|album|artist|playlist|record> ...");
         std::process::exit(2);
     }
 
@@ -135,26 +323,95 @@ async fn main() {
     let innertube = Innertube::new(http).await;
     let exit = match args[0].as_str() {
         "search" => {
-            let Some(query) = args.get(1) else {
+            // search [--filter <f>] <query words...>
+            let mut filter = SearchFilter::All;
+            let mut words: Vec<&str> = Vec::new();
+            let mut rest: &[String] = &args[1..];
+            while let Some(arg) = rest.first() {
+                if *arg == "--filter" {
+                    let Some(value) = rest.get(1).and_then(|v| parse_filter(v)) else {
+                        eprintln!(
+                            "--filter needs one of all|songs|artists|albums|playlists|videos"
+                        );
+                        std::process::exit(2);
+                    };
+                    filter = value;
+                    rest = &rest[2..];
+                } else {
+                    words.push(arg);
+                    rest = &rest[1..];
+                }
+            }
+            if words.is_empty() {
                 eprintln!("search needs a query");
                 std::process::exit(2);
-            };
-            let limit = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(10);
-            match innertube.search(query, limit).await {
-                Ok(r) => {
-                    print(&SearchSummary {
-                        query: &r.query,
-                        top: r.top.as_ref().map(card_summary),
-                        song_count: r.songs.len(),
-                        songs: r.songs.iter().map(track_summary).collect(),
-                        artist_count: r.artists.len(),
-                        artists: r.artists.iter().map(card_summary).collect(),
-                        album_count: r.albums.len(),
-                        albums: r.albums.iter().map(card_summary).collect(),
-                        playlist_count: r.playlists.len(),
-                        playlists: r.playlists.iter().map(card_summary).collect(),
-                    });
+            }
+            let query = words.join(" ");
+            match innertube.search_filtered(&query, filter).await {
+                Ok(results) => {
+                    print(&filtered_summary(&query, filter, &results));
                     0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "search-all" => {
+            if args[1..].is_empty() {
+                eprintln!("search-all needs a query");
+                std::process::exit(2);
+            }
+            let query = args[1..].join(" ");
+            match innertube.search_sections(&query).await {
+                Ok(page) => {
+                    print(&page_summary(&page));
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "record" => {
+            // record <all|songs|artists|albums|playlists|videos> <query...>
+            // gated: writes the raw search response into tests/fixtures/.
+            if std::env::var("FASTUBE_RECORD_SEARCH").as_deref() != Ok("1") {
+                eprintln!("recording is gated: set FASTUBE_RECORD_SEARCH=1 to write fixtures");
+                std::process::exit(2);
+            }
+            let Some(name) = args.get(1).and_then(|n| parse_filter(n)) else {
+                eprintln!("record needs one of all|songs|artists|albums|playlists|videos");
+                std::process::exit(2);
+            };
+            if args[2..].is_empty() {
+                eprintln!("record needs a query");
+                std::process::exit(2);
+            }
+            let query = args[2..].join(" ");
+            match innertube.search_response(&query, name).await {
+                Ok(response) => {
+                    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+                    if std::fs::create_dir_all(&dir).is_err() {
+                        eprintln!("error: cannot create {}", dir.display());
+                        std::process::exit(1);
+                    }
+                    let path = dir.join(format!("innertube_search_{}.json", filter_name(name)));
+                    match std::fs::write(
+                        &path,
+                        serde_json::to_string_pretty(&response).expect("json"),
+                    ) {
+                        Ok(()) => {
+                            eprintln!("wrote {}", path.display());
+                            0
+                        }
+                        Err(e) => {
+                            eprintln!("error: write {}: {e}", path.display());
+                            1
+                        }
+                    }
                 }
                 Err(e) => {
                     eprintln!("error: {e}");
