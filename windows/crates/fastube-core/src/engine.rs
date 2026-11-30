@@ -113,6 +113,14 @@ impl Engine {
         &self.data_dir
     }
 
+    /// Empties the resolve cache (the settings page's cache-management
+    /// button). Resolves afterward start from the network and refill
+    /// the table as they run.
+    pub fn clear_resolve_cache(&self) -> Result<()> {
+        let guard = self.cache.lock().expect("cache mutex poisoned");
+        guard.clear()
+    }
+
     /// Resolves a video anonymously, through the resolve cache.
     pub async fn resolve(&self, video_id: &str) -> Result<(Track, ResolvedAudio)> {
         self.resolve_with_cookie(video_id, None).await

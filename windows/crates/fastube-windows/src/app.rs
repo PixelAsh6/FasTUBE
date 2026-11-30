@@ -541,6 +541,25 @@ impl FastubeApp {
             .map(|track| track.video_id.clone())
     }
 
+    /// Clears the disk artwork cache (the settings page's button).
+    /// In-memory textures keep showing for the session; new fetches
+    /// refill the directory on demand.
+    pub fn clear_artwork_cache(&self) {
+        crate::cover::clear_art_dir();
+    }
+
+    /// Clears the resolve cache (the settings page's button). Headless
+    /// test builds have no engine: nothing to clear there. Playback
+    /// state in memory keeps for the session; later resolves start
+    /// from the network and refill.
+    pub fn clear_resolve_cache(&self) {
+        if let Some(engine) = &self.resolve_engine
+            && let Err(e) = engine.clear_resolve_cache()
+        {
+            tracing::warn!("resolve cache clear failed: {e}");
+        }
+    }
+
     /// Whether a resolve for `id` is in flight (the play disc shows a
     /// spinner while so).
     pub fn is_resolving(&self, id: &str) -> bool {

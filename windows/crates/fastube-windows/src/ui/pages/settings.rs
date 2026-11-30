@@ -1,4 +1,5 @@
-//! The Settings page: the "Close to tray" switch plus the disabled
+//! The Settings page: the "Close to tray" switch, the cache-management
+//! buttons (all caches, artwork, resolve), and the disabled
 //! song-recognition device rows (they wire up in the recognition
 //! milestone, with device pickers). Every toggle persists in
 //! settings.json through the settings store.
@@ -38,6 +39,37 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     if close_to_tray != app.settings.get().close_to_tray {
         app.settings.set(|s| s.close_to_tray = close_to_tray);
     }
+
+    ui.add_space(24.0);
+    theme::text(
+        ui,
+        "Cache management",
+        theme::semibold(SECTION_SIZE),
+        palette.text,
+    );
+    ui.add_space(8.0);
+    // The sweep-all button first, then one per cache type (the round-6
+    // verdict): the disk cover art and the resolve database. In-memory
+    // state deliberately survives the session.
+    ui.horizontal(|row| {
+        row.spacing_mut().item_spacing.x = 8.0;
+        if theme::pill_button(row, palette, "Clear all caches", true).clicked() {
+            app.clear_artwork_cache();
+            app.clear_resolve_cache();
+        }
+        if theme::pill_button(row, palette, "Clear artwork cache", false).clicked() {
+            app.clear_artwork_cache();
+        }
+        if theme::pill_button(row, palette, "Clear resolve cache", false).clicked() {
+            app.clear_resolve_cache();
+        }
+    });
+    ui.add_space(6.0);
+    theme::subtle(
+        ui,
+        palette,
+        "Frees the disk copies (cover art, resolved streams). Playback state keeps for this session.",
+    );
 
     ui.add_space(24.0);
     theme::text(
