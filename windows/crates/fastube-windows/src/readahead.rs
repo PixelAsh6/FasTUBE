@@ -429,7 +429,7 @@ mod tests {
         let _ = read_exact_n(&mut source, 100);
         source.seek(SeekFrom::Current(50)).expect("relative seek");
         let bytes = read_exact_n(&mut source, 5);
-        assert_eq!(bytes[0], (150 % 251) as u8);
+        assert_eq!(bytes[0], 150u8);
     }
 
     #[test]
