@@ -45,5 +45,8 @@ jobs:
         with:
           tool: cargo-deny
       - run: cargo fmt --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
-      - run: cargo test --workspace
+      # Core-portability gate: the platform-agnostic crates (what the Android
+      # core compiles from later). The Windows shell crate stays Windows-only;
+      # building it on Linux would need the full GTK system stack.
+      - run: cargo clippy -p fastube-core -p fastube-proto -p fastube-group --all-targets -- -D warnings
+      - run: cargo test -p fastube-core -p fastube-proto -p fastube-group
