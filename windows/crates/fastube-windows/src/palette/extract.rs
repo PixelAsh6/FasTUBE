@@ -56,19 +56,21 @@ pub fn has_hue([r, g, b]: [u8; 3]) -> bool {
     max >= 48.0 && (max - min) / max >= 0.2
 }
 
-/// The neutral dim accent for a greyscale palette: the cover's own grey
-/// lifted toward white into a warm silver, then darkened to the dim band.
-/// Desaturated by construction (the warmth stays far below `has_hue`'s
-/// 0.2 bar), so greyscale art keeps the UI neutral instead of purple.
+/// The neutral accent for a greyscale palette: the cover's own grey lifted
+/// toward white into a warm silver with barely a touch of darkening, so
+/// the neutral stays bright like every other accent (the round-4 verdict:
+/// still no hue, but a bit brighter). Desaturated by construction (the
+/// warmth stays far below `has_hue`'s 0.2 bar), so greyscale art keeps
+/// the UI neutral instead of purple.
 pub fn neutral_dim_accent(grey: [u8; 3]) -> Color32 {
     let base = Color32::from_rgb(grey[0], grey[1], grey[2]);
-    let silver = base.lerp_to_gamma(Color32::WHITE, 0.25);
-    let dim = silver.lerp_to_gamma(Color32::BLACK, 0.30);
+    let silver = base.lerp_to_gamma(Color32::WHITE, 0.45);
+    let lit = silver.lerp_to_gamma(Color32::BLACK, 0.12);
     // A touch of warmth so the neutral never reads as cold blue-grey.
     Color32::from_rgb(
-        dim.r().saturating_add(6),
-        dim.g().saturating_add(2),
-        dim.b().saturating_sub(5),
+        lit.r().saturating_add(5),
+        lit.g().saturating_add(1),
+        lit.b().saturating_sub(4),
     )
 }
 

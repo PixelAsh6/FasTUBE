@@ -4,6 +4,10 @@ use egui::Color32;
 
 /// The lightness band a usable dark-UI accent sits in (HSV value).
 const VIBRANT_VALUE: (f32, f32) = (0.42, 0.62);
+/// The band a LIVE interface accent sits in (HSV value): brighter than the
+/// vivid band, so a dark cover still drives readable chrome (the round-4
+/// verdict: the accent keeps the art's hue, a bit brighter).
+const LIVE_ACCENT_VALUE: (f32, f32) = (0.52, 0.72);
 /// Below this saturation a colour reads as grey, not as a hue.
 const HUE_SATURATION: f32 = 0.2;
 
@@ -78,6 +82,22 @@ pub fn muted(rgb: [u8; 3]) -> Option<Color32> {
     Some(from_rgb01(hsv_to_rgb(h, (s * 0.6).max(0.25), 0.50)))
 }
 
+/// The live accent a playing cover's colour yields for the interface: the
+/// hue and saturation kept, the lightness lifted into [`LIVE_ACCENT_VALUE`]
+/// so a dark cover does not dim everything it tints. `None` when the
+/// colour carries no hue (greys keep their neutral path).
+pub fn bright_accent(rgb: [u8; 3]) -> Option<Color32> {
+    let (h, s, v) = rgb_to_hsv(to_rgb01(Color32::from_rgb(rgb[0], rgb[1], rgb[2])));
+    if s < HUE_SATURATION {
+        return None;
+    }
+    Some(from_rgb01(hsv_to_rgb(
+        h,
+        s.max(0.35),
+        v.clamp(LIVE_ACCENT_VALUE.0, LIVE_ACCENT_VALUE.1),
+    )))
+}
+
 /// Whether text over `accent` should be dark (the mockup's `on-accent`
 /// convention: saturated accents take near-black ink) or near-white.
 pub fn on_accent(accent: Color32) -> Color32 {
@@ -125,6 +145,24 @@ mod tests {
         let (_, _, v) = rgb_to_hsv(to_rgb01(dark));
         // u8 quantization loses a hair at the band edge.
         assert!(v >= VIBRANT_VALUE.0 - 0.005, "v = {v}");
+    }
+
+    /// The live accent lifts dark covers into the brighter band, keeps
+    /// their hue, and leaves greys to the neutral path.
+    #[test]
+    fn the_live_accent_lifts_dark_covers_and_keeps_the_hue() {
+        let lifted = bright_accent([40, 10, 60]).expect("a dark purple has a hue");
+        let (_, s, v) = rgb_to_hsv(to_rgb01(lifted));
+        assert!(
+            (LIVE_ACCENT_VALUE.0..=LIVE_ACCENT_VALUE.1).contains(&v),
+            "v = {v}"
+        );
+        assert!(s >= 0.35);
+        assert!(lifted.b() > lifted.g(), "still purple-leaning, not grey");
+        assert!(
+            bright_accent([128, 128, 128]).is_none(),
+            "greys stay neutral"
+        );
     }
 
     #[test]

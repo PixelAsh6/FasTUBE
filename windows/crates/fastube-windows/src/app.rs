@@ -19,7 +19,7 @@ use crate::jobs::{self, Jobs, SharedSession};
 use crate::palette::{FALLBACK_ACCENT, PaletteEngine};
 use crate::session::{self, SigninResult};
 use crate::state::nav::{Nav, Route};
-use crate::state::player::PlayerState;
+use crate::state::player::{PlayOrigin, PlayerState};
 use crate::state::settings::SettingsStore;
 use crate::theme;
 use crate::tray::Tray;
@@ -64,6 +64,9 @@ pub struct FastubeApp {
     pub playback: PlayerState,
     /// The video ids a resolve is in flight for (dedup).
     resolving: std::collections::HashSet<String>,
+    /// The artist/album fetches in flight (the search cards' spinners;
+    /// keyed by browse id, dedup).
+    collection_fetching: std::collections::HashSet<String>,
     /// The signed-in user's playlists (sidebar list).
     pub playlists: Vec<fastube_core::models::PlaylistSummary>,
     playlists_pending: bool,
@@ -159,6 +162,7 @@ impl FastubeApp {
             player,
             playback: PlayerState::default(),
             resolving: std::collections::HashSet::new(),
+            collection_fetching: std::collections::HashSet::new(),
             playlists: Vec::new(),
             playlists_pending: false,
             selected_playlist: None,
@@ -252,8 +256,10 @@ impl FastubeApp {
     /// Plays a track right now: replaces the queue with it. Whatever is
     /// sounding keeps sounding until the new track's stream resolves (the
     /// keep-playing swap); the clicked row shows the inline spinner
-    /// meanwhile.
+    /// meanwhile. The queue's origin tag names the video, so the song
+    /// cards' live buttons follow it.
     pub fn play_track(&mut self, track: fastube_core::models::Track) {
+        self.playback.origin = PlayOrigin::Song(track.video_id.clone());
         let needs_start = self.playback.queue.is_empty();
         if needs_start {
             self.playback.play_all(vec![track], 0);
@@ -283,8 +289,12 @@ impl FastubeApp {
         if let Some(id) = self.current_video_id()
             && let Some(rgb) = self.covers.accent_of(&id)
         {
-            self.engine
-                .set_target(Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+            // The round-4 verdict: the live accent keeps the art's hue but
+            // lifts into a brighter band, so a dark cover does not dim
+            // everything it tints. Hue-less colours keep the neutral path.
+            let lifted = crate::palette::wcag::bright_accent(rgb)
+                .unwrap_or_else(|| Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+            self.engine.set_target(lifted);
         }
     }
 
@@ -354,6 +364,76 @@ impl FastubeApp {
         if self.playback.enqueue(track) {
             self.start_current();
         }
+    }
+
+    /// Toggles pause/resume of the current playback; a drained sink
+    /// restarts the current track from zero. The player bar's toggle
+    /// semantics, shared with the search cards' live play/pause buttons.
+    pub fn toggle_current_playback(&mut self) {
+        let restart = self
+            .player
+            .as_ref()
+            .is_some_and(|p| p.drained() && !p.status().playing);
+        if restart {
+            self.start_current();
+        } else if let Some(player) = &mut self.player {
+            player.toggle();
+        }
+    }
+
+    /// Starts an artist's top songs: one catalog request, the answer
+    /// replaces the queue with the [`PlayOrigin::Artist`] tag and plays
+    /// the first track through the keep-playing swap. The card's button
+    /// spins while the fetch runs.
+    pub fn play_artist_top_songs(&mut self, browse_id: &str) {
+        self.fetch_collection(PlayOrigin::Artist(browse_id.to_owned()));
+    }
+
+    /// Starts an album: its track listing, the same pattern as the
+    /// artist's top songs, with the [`PlayOrigin::Album`] tag.
+    pub fn play_album_tracks(&mut self, browse_id: &str) {
+        self.fetch_collection(PlayOrigin::Album(browse_id.to_owned()));
+    }
+
+    /// Sends the collection fetch for `origin` (dedup by its id).
+    fn fetch_collection(&mut self, origin: PlayOrigin) {
+        let Some(id) = origin.id().map(str::to_owned) else {
+            return;
+        };
+        if self.jobs.is_none() || self.collection_fetching.contains(&id) {
+            return;
+        }
+        let job = match &origin {
+            PlayOrigin::Artist(_) => crate::jobs::Job::FetchArtistSongs {
+                browse_id: id.clone(),
+            },
+            PlayOrigin::Album(_) => crate::jobs::Job::FetchAlbumTracks {
+                browse_id: id.clone(),
+            },
+            PlayOrigin::Song(_) | PlayOrigin::None => return,
+        };
+        if let Some(jobs) = &self.jobs {
+            jobs.send(job);
+        }
+        self.collection_fetching.insert(id);
+    }
+
+    /// Whether an artist/album fetch for `id` is in flight (the card's
+    /// button spins).
+    pub fn is_fetching_collection(&self, id: &str) -> bool {
+        self.collection_fetching.contains(id)
+    }
+
+    /// Replaces the queue with a fetched collection and starts its first
+    /// track (the old sink keeps sounding until the swap). The origin tag
+    /// rides along: the source card's button reads live from it.
+    fn play_collection(&mut self, origin: PlayOrigin, tracks: Vec<fastube_core::models::Track>) {
+        if tracks.is_empty() {
+            return;
+        }
+        self.playback.play_all(tracks, 0);
+        self.playback.origin = origin;
+        self.start_current();
     }
 
     /// The transport's previous path (its button and Ctrl+Left): the
@@ -716,6 +796,29 @@ impl FastubeApp {
                     self.queue_covers(&mut sends, &ids);
                     self.playlists = playlists;
                     self.playlists_pending = false;
+                }
+                Msg::ArtistSongs { browse_id, tracks } => {
+                    self.collection_fetching.remove(&browse_id);
+                    let covers: Vec<(String, Option<String>)> = tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &covers);
+                    self.play_collection(PlayOrigin::Artist(browse_id), tracks);
+                }
+                Msg::AlbumTracks { browse_id, tracks } => {
+                    self.collection_fetching.remove(&browse_id);
+                    let covers: Vec<(String, Option<String>)> = tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &covers);
+                    self.play_collection(PlayOrigin::Album(browse_id), tracks);
+                }
+                Msg::CollectionFailed { browse_id } => {
+                    // The fetch died: stop the card's spinner, start
+                    // nothing (the click can retry).
+                    self.collection_fetching.remove(&browse_id);
                 }
                 Msg::Failed { what, video_id } => {
                     if let Some(id) = video_id {

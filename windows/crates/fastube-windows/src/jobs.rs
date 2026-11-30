@@ -13,10 +13,27 @@ use fastube_core::models::{FilteredResults, SearchFilter};
 /// a sign-in mid-session applies to the next job without restarting
 /// workers.
 pub enum Job {
-    Search { query: String, filter: SearchFilter },
-    Resolve { video_id: String },
-    FetchArt { video_id: String, url: String },
+    Search {
+        query: String,
+        filter: SearchFilter,
+    },
+    Resolve {
+        video_id: String,
+    },
+    FetchArt {
+        video_id: String,
+        url: String,
+    },
     FetchPlaylists,
+    /// An artist's top songs for the search card's play button (one
+    /// catalog request; the artist page carries the listing).
+    FetchArtistSongs {
+        browse_id: String,
+    },
+    /// An album's track listing for the search card's play button.
+    FetchAlbumTracks {
+        browse_id: String,
+    },
 }
 
 pub enum Msg {
@@ -37,6 +54,18 @@ pub enum Msg {
     PlaylistsDone {
         playlists: Vec<fastube_core::models::PlaylistSummary>,
     },
+    ArtistSongs {
+        browse_id: String,
+        tracks: Vec<fastube_core::models::Track>,
+    },
+    AlbumTracks {
+        browse_id: String,
+        tracks: Vec<fastube_core::models::Track>,
+    },
+    /// An artist/album fetch failed: the card's spinner stops, no queue
+    /// starts (its own variant because the generic Failed carries no
+    /// browse id).
+    CollectionFailed { browse_id: String },
     Failed {
         what: String,
         /// The video id the failed job was for, when there was one, so the
@@ -188,6 +217,38 @@ impl Jobs {
                                     what: format!("playlists: {e}"),
                                     video_id: None,
                                 },
+                            }
+                        }
+                        Job::FetchArtistSongs { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client
+                                    .browse_artist(&browse_id)
+                                    .await
+                                    .map(|page| page.top_tracks)
+                            });
+                            match result {
+                                Ok(tracks) => Msg::ArtistSongs { browse_id, tracks },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "artist fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
+                            }
+                        }
+                        Job::FetchAlbumTracks { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client
+                                    .browse_collection(&browse_id)
+                                    .await
+                                    .map(|page| page.tracks)
+                            });
+                            match result {
+                                Ok(tracks) => Msg::AlbumTracks { browse_id, tracks },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "album fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
                             }
                         }
                     };

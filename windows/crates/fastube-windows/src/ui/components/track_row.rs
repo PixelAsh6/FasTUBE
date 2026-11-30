@@ -77,10 +77,12 @@ pub fn track_row(
                 theme::blend(palette.surface, palette.accent, 0.16),
             );
         } else if hovered {
+            // The round-4 verdict: hovers carry the ambient accent, never
+            // grey, and the text stays white over the wash.
             painter.rect_filled(
                 rect,
                 egui::CornerRadius::same(TOKENS.radius.card as u8),
-                palette.surface_hover,
+                palette.ambient_hover(),
             );
         }
         let cy = rect.center().y;
@@ -98,7 +100,9 @@ pub fn track_row(
             Icon::Music,
         );
         // Row hover play (the M4.5 spec): the art dims slightly and a
-        // play disc sits over it. Paint only: the art overlay is not a
+        // play disc sits over it - the accent disc, a step brighter than
+        // the accent, with the player bar's dark ink glyph (the round-4
+        // verdict: no grey discs). Paint only: the art overlay is not a
         // separate hit target, the whole row plays.
         if hovered {
             painter.rect_filled(
@@ -107,12 +111,14 @@ pub fn track_row(
                 Color32::from_black_alpha(70),
             );
             let disc = thumb * 0.66;
-            painter.circle_filled(
-                cover_rect.center(),
-                disc / 2.0,
-                Color32::from_black_alpha(190),
+            painter.circle_filled(cover_rect.center(), disc / 2.0, palette.accent_hover);
+            theme::paint_icon(
+                ui,
+                Icon::PlayFilled,
+                cover_rect,
+                disc * 0.5,
+                palette.on_accent,
             );
-            theme::paint_icon(ui, Icon::PlayFilled, cover_rect, disc * 0.5, Color32::WHITE);
         }
 
         // Title block: two stacked lines starting after the cover column.

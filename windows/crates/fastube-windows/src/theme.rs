@@ -5,7 +5,7 @@
 //! the album-art accent can drive every surface without per-widget
 //! overrides and a light theme later only swaps the instance.
 
-use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Vec2};
+use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Vec2, pos2};
 
 use crate::icons::Icon;
 use crate::tokens::TOKENS;
@@ -190,13 +190,14 @@ impl Palette {
     }
 
     /// A colour derived from album art, softened so it can sit behind text
-    /// (lightness scaled to 0.30 in dark mode).
+    /// (lightness scaled to 0.38 in dark mode - the round-4 verdict lifted
+    /// the ambient tint a bit brighter than the original 0.30).
     pub fn tint_from_art(&self, rgb: [u8; 3]) -> Color32 {
         let [r, g, b] = rgb.map(|c| c as f32 / 255.0);
         let max = r.max(g).max(b);
         let min = r.min(g).min(b);
         let lightness = (max + min) / 2.0;
-        let target = 0.30;
+        let target = 0.38;
         let (r, g, b) = if lightness < 0.01 {
             (target, target, target)
         } else {
@@ -208,6 +209,30 @@ impl Palette {
             )
         };
         Color32::from_rgb((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
+    }
+
+    /// The hover wash over the content colour: the accent one step brighter
+    /// at hover strength (the round-4 verdict: hovers carry the ambient
+    /// accent, never plain grey). White text stays readable over it.
+    pub fn ambient_hover(&self) -> Color32 {
+        blend(self.content, self.accent_hover, 0.30)
+    }
+
+    /// The selected wash under white text: a stronger ambient accent.
+    pub fn ambient_active(&self) -> Color32 {
+        blend(self.content, self.accent, 0.40)
+    }
+
+    /// The selected chip's hover step: the same wash one step brighter.
+    pub fn ambient_active_hover(&self) -> Color32 {
+        blend(self.content, self.accent_hover, 0.45)
+    }
+
+    /// The wash behind the pill's selected glyphs (the inline-completion
+    /// highlight): the ambient accent carries the background, and the
+    /// glyphs themselves stay theme text (the apply step pins their color).
+    pub fn selection_wash(&self) -> Color32 {
+        blend(self.content, self.accent_hover, 0.55)
     }
 }
 
@@ -606,6 +631,69 @@ pub fn paint_vertical_gradient(ui: &egui::Ui, rect: Rect, top: Color32, bottom: 
     ui.painter().add(egui::Shape::mesh(mesh));
 }
 
+/// [`paint_vertical_gradient`] clipped to a rounded rectangle: the mesh's
+/// sampled columns follow the corner arcs, so the gradient interpolates
+/// like the square version and no square corner pokes out (a rect fill
+/// with `radius` cannot carry a gradient; a square mesh would spill past
+/// the rounding). Used for the ambient glass surfaces over the backdrop.
+pub fn paint_rounded_vertical_gradient(
+    ui: &egui::Ui,
+    rect: Rect,
+    radius: f32,
+    top: Color32,
+    bottom: Color32,
+) {
+    let radius = radius.min(rect.width() / 2.0).min(rect.height() / 2.0);
+    let arc_steps = 8;
+    // Sample columns: the two corner arcs (8 segments each keeps the chord
+    // error under a pixel at token radii) plus one midpoint for the
+    // straight span between them.
+    let mut xs = Vec::new();
+    for step in 0..=arc_steps {
+        xs.push(rect.left() + radius * step as f32 / arc_steps as f32);
+    }
+    xs.push(rect.center().x);
+    for step in 0..=arc_steps {
+        xs.push(rect.right() - radius + radius * step as f32 / arc_steps as f32);
+    }
+    let mut mesh = egui::Mesh::default();
+    let mut previous: Option<[u32; 2]> = None;
+    for x in xs {
+        let column = [mesh.vertices.len() as u32, mesh.vertices.len() as u32 + 1];
+        mesh.colored_vertex(pos2(x, rounded_edge_y(x, rect, radius, true)), top);
+        mesh.colored_vertex(pos2(x, rounded_edge_y(x, rect, radius, false)), bottom);
+        if let Some(prev) = previous {
+            mesh.add_triangle(prev[0], prev[1], column[0]);
+            mesh.add_triangle(column[0], prev[1], column[1]);
+        }
+        previous = Some(column);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+/// The y of the rounded rectangle's top (`upper`) or bottom edge at `x`:
+/// the straight edge away from the corners, the corner arc's y inside the
+/// radius bands.
+fn rounded_edge_y(x: f32, rect: Rect, radius: f32, upper: bool) -> f32 {
+    let edge = if upper { rect.top() } else { rect.bottom() };
+    let center_x_left = rect.left() + radius;
+    let center_x_right = rect.right() - radius;
+    let dx = if x < center_x_left {
+        center_x_left - x
+    } else if x > center_x_right {
+        x - center_x_right
+    } else {
+        return edge;
+    };
+    let dx = dx.min(radius);
+    let inner = (radius * radius - dx * dx).sqrt();
+    if upper {
+        edge + radius - inner
+    } else {
+        edge - radius + inner
+    }
+}
+
 /// Applies the palette to egui's own widgets so dialogs, menus, and text
 /// fields agree with the custom views.
 pub fn apply(ctx: &egui::Context, palette: &Palette) {
@@ -624,8 +712,13 @@ fn apply_to_style(style: &mut egui::Style, palette: &Palette) {
     visuals.override_text_color = Some(palette.text);
     visuals.weak_text_color = Some(palette.secondary);
     visuals.hyperlink_color = palette.text;
-    visuals.selection.bg_fill = palette.accent.gamma_multiply(0.35);
-    visuals.selection.stroke = Stroke::new(1.0, palette.accent);
+    // The text-selection highlight (the search pill's inline completion):
+    // the background carries the ambient accent wash, and the stroke is
+    // NOT a border - egui recolors the selected glyphs with its color, so
+    // it pins theme text (white) and the writing never tints with the
+    // highlight (the round-4 verdict).
+    visuals.selection.bg_fill = palette.selection_wash();
+    visuals.selection.stroke = Stroke::new(1.0, palette.text);
     visuals.window_stroke = Stroke::new(1.0, palette.outline);
     visuals.window_corner_radius = CornerRadius::same((TOKENS.radius.card + 2) as u8);
     visuals.menu_corner_radius = CornerRadius::same(TOKENS.radius.card as u8);
@@ -775,5 +868,32 @@ mod tests {
         assert_eq!(clear.a(), 178);
         let [r, g, b, _] = clear.to_srgba_unmultiplied();
         assert!(r + g + b <= 2, "no tint left");
+    }
+
+    /// The rounded gradient's edge math: straight spans ride the rect's
+    /// edges, and the corner arcs touch the rect exactly at the radius
+    /// bands (so the mesh's silhouette is the rounded rect itself).
+    #[test]
+    fn the_rounded_gradient_edge_follows_the_arcs() {
+        let rect = Rect::from_min_size(pos2(0.0, 0.0), Vec2::new(360.0, 214.0));
+        let radius = 12.0;
+        // The straight span: full edge.
+        assert_eq!(rounded_edge_y(180.0, rect, radius, true), rect.top());
+        assert_eq!(rounded_edge_y(180.0, rect, radius, false), rect.bottom());
+        // The corner's outermost point: a full radius down from the top.
+        assert_eq!(rounded_edge_y(0.0, rect, radius, true), rect.top() + radius);
+        assert_eq!(
+            rounded_edge_y(0.0, rect, radius, false),
+            rect.bottom() - radius
+        );
+        // The arc's midpoint at 45 degrees sits halfway down the radius.
+        let mid_x = radius * (1.0 - std::f32::consts::FRAC_1_SQRT_2);
+        let mid = rounded_edge_y(mid_x, rect, radius, true);
+        assert!(
+            (mid - (rect.top() + radius * (1.0 - std::f32::consts::FRAC_1_SQRT_2))).abs() < 0.01,
+            "mid = {mid}"
+        );
+        // The arc meets the straight span exactly at the radius band.
+        assert_eq!(rounded_edge_y(radius, rect, radius, true), rect.top());
     }
 }
