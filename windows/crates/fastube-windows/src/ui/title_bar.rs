@@ -2,9 +2,10 @@
 //! With the native frame gone, this one row is the window's chrome.
 //! Left to right: the sidebar sandwich button, the FasTUBE brand (which
 //! fades out completely with the sidebar's collapse, its slot shrinking
-//! with the shared fade), back/forward/refresh (their positions never
-//! follow the sidebar's width: they sit right of the sandwich regardless
-//! of the rail, in the top panel that spans the window above it), the
+//! with the shared fade), then back/forward/refresh anchored just right
+//! of the sidebar column's boundary - their x is the column's current
+//! animated width (the round-6 placement), so they ride the collapse
+//! glide and sit immediately left of refresh in both widths - then the
 //! left-aligned search pill (clear cross plus the two decorative listen
 //! chips inside), and on the right the compact window cluster: the
 //! account disc (a small dropdown: identity line + Settings) and the
@@ -42,6 +43,9 @@ const SEARCH_MIN: f32 = 120.0;
 /// The brand's slot at full fade (the F mark plus the wordmark); the
 /// collapse fade multiplies it away.
 const BRAND_WIDTH: f32 = 112.0;
+/// The gap between the sidebar column's right boundary and the history
+/// cluster anchored to it (the round-6 placement).
+const NAV_GAP: f32 = 12.0;
 /// The account dropdown's width and fade.
 const MENU_WIDTH: f32 = 224.0;
 const MENU_FADE_MS: f32 = 120.0;
@@ -125,17 +129,14 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
             .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
 
-    // Left cluster: the sidebar sandwich, brand, history, refresh, then
-    // the search pill taking what is left between the clusters.
+    // Left cluster: the sidebar sandwich and the brand, in the flow
+    // starting at the window's left edge (over the sidebar column).
     //
     // The brand fades out completely on collapse (the round-3 verdict:
     // icon and name go with the labels), reading the SAME animated fade
-    // the sidebar's labels use, never the sidebar's width. The arrows'
-    // x positions follow only this shared fade - the cluster's layout is
-    // independent of the sidebar state, and the top panel spans the
-    // window above the rail, so the arrows never land inside it.
-    let brand_fade =
-        crate::ui::sidebar::collapse_fade(ui.ctx(), !app.settings.get().sidebar_collapsed);
+    // the sidebar's labels use, never the sidebar's width.
+    let collapsed = app.settings.get().sidebar_collapsed;
+    let brand_fade = crate::ui::sidebar::collapse_fade(ui.ctx(), !collapsed);
     let mut left = ui.new_child(
         UiBuilder::new()
             .max_rect(bar_rect)
@@ -156,9 +157,26 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
             .set(|s| s.sidebar_collapsed = !s.sidebar_collapsed);
     }
     brand(&mut left, palette, brand_fade);
-    left.add_space(6.0);
+
+    // History + refresh cluster, ANCHORED to the sidebar's right
+    // boundary (the round-6 verdict, third time asked): its x is the
+    // sidebar column's current width - the same animated glide the
+    // panel and the shell gradient read - so the buttons ride the
+    // collapse glide and sit just outside the column in both widths,
+    // immediately left of the refresh button, all on the row's height.
+    let nav_left = crate::ui::sidebar::column_width(ui.ctx(), collapsed) + NAV_GAP;
+    let nav_rect = Rect::from_min_max(
+        pos2(nav_left, bar_rect.top()),
+        pos2(bar_rect.right(), bar_rect.bottom()),
+    );
+    let mut nav = ui.new_child(
+        UiBuilder::new()
+            .max_rect(nav_rect)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    nav.spacing_mut().item_spacing.x = ITEM_SPACING;
     if nav_button(
-        &mut left,
+        &mut nav,
         palette,
         Icon::ChevronLeft,
         app.nav.can_go_back(),
@@ -169,7 +187,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         app.nav.back();
     }
     if nav_button(
-        &mut left,
+        &mut nav,
         palette,
         Icon::ChevronRight,
         app.nav.can_go_forward(),
@@ -179,7 +197,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     {
         app.nav.forward();
     }
-    if nav_button(&mut left, palette, Icon::RotateCw, true, "Refresh").clicked() {
+    if nav_button(&mut nav, palette, Icon::RotateCw, true, "Refresh").clicked() {
         app.refresh_current_page();
     }
 
@@ -207,16 +225,17 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     }
     ui.data_mut(|data| data.insert_temp(menu_id(), open));
 
-    // The search pill fills the room between the left cluster and the
-    // right one, clamped to the generous target. The right cluster's
-    // full width (captions + gap + account disc) is reserved, so a
-    // narrow window shrinks the pill instead of covering the disc.
+    // The search pill fills the room between the history cluster (it
+    // ends at the refresh button) and the right one, clamped to the
+    // generous target. The right cluster's full width (captions + gap +
+    // account disc) is reserved, so a narrow window shrinks the pill
+    // instead of covering the disc.
     let right_cluster = CAPTION_WIDTH * 3.0 + 4.0 + DISC_DIAMETER + 6.0;
-    let room = bar_rect.right() - right_cluster - (left.cursor().left() + 12.0);
+    let room = bar_rect.right() - right_cluster - (nav.cursor().left() + 12.0);
     let search_width = room.clamp(0.0, SEARCH_WIDTH);
     if search_width >= SEARCH_MIN {
         let cy = bar_rect.center().y;
-        let pill_left = left.cursor().left() + 12.0;
+        let pill_left = nav.cursor().left() + 12.0;
         let pill_rect = Rect::from_min_max(
             pos2(pill_left, cy - 17.0),
             pos2(pill_left + search_width, cy + 17.0),
