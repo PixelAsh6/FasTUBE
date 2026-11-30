@@ -295,8 +295,10 @@ fn playlist_row(
     }
     let cy = rect.center().y;
     // The cover rides from the expanded left padding to the rail's
-    // centre line, the same x the nav icons hold.
-    let art_cx = rect.left() + 22.0 + (ITEM_PADDING + art_size / 2.0 - 22.0) * labels;
+    // centre line: the panel margins are 12 left / 8 right, so the
+    // rail-centred x is 20 px in from the content edge, and the nav
+    // icons hold the same line.
+    let art_cx = rect.left() + 20.0 + (ITEM_PADDING + art_size / 2.0 - 20.0) * labels;
     let art = Rect::from_center_size(pos2(art_cx, cy), Vec2::splat(art_size));
     let painter = ui.painter();
     if selected || response.hovered() {
@@ -424,10 +426,10 @@ fn nav_row(
         } else {
             palette.secondary
         };
-        // The icon never moves: 22 px in from the content edge is both
-        // the expanded slot and the rail's centre.
+        // The icon never moves: 20 px in from the content edge is the
+        // rail's true centre (12/8 margins) and the expanded slot.
         let icon_rect =
-            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(20.0));
+            Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(20.0));
         icon.paint_in(ui, icon_rect, 20.0, color);
         if labels > 0.02 {
             ui.painter().text(

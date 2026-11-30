@@ -468,16 +468,22 @@ impl FastubeApp {
     }
 
     /// Keyboard shortcuts, drained on the logic pass so they land even
-    /// when the frame was idle: Ctrl+Up / Ctrl+Down step the volume by
-    /// 5 percent, Ctrl+Left / Ctrl+Right go previous / next track. They
-    /// yield whenever egui owns the keyboard: a focused text field uses
-    /// the arrows for the caret, and the focused sliders step on the
-    /// horizontal arrows without checking modifiers.
+    /// when the frame was idle: Space toggles play/pause, Ctrl+Up /
+    /// Ctrl+Down step the volume by 5 percent, Ctrl+Left / Ctrl+Right go
+    /// previous / next track. They yield whenever egui owns the
+    /// keyboard: a focused text field types spaces and moves the caret,
+    /// and the focused sliders step on the horizontal arrows without
+    /// checking modifiers.
     fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         if ctx.egui_wants_keyboard_input() {
             return;
         }
-        if !ctx.input(|input| input.modifiers.ctrl) {
+        let ctrl = ctx.input(|input| input.modifiers.ctrl);
+        let space = ctx.input(|input| input.key_pressed(egui::Key::Space) && !input.modifiers.ctrl);
+        if space {
+            self.toggle_current_playback();
+        }
+        if !ctrl {
             return;
         }
         let (up, down, left, right) = ctx.input(|input| {

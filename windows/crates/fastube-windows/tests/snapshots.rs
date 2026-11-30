@@ -153,6 +153,15 @@ fn shell_at_680x720() {
     snapshot("shell_680x720", [680.0, 720.0]);
 }
 
+/// The collapsed rail (round-7 verdict): separator, squircle covers,
+/// centred icons - no other snapshot exercises the rail.
+#[test]
+fn shell_with_collapsed_rail() {
+    snapshot_with("shell_collapsed_rail_1280x800", [1280.0, 800.0], |app| {
+        app.settings.set(|s| s.sidebar_collapsed = true);
+    });
+}
+
 #[test]
 fn shell_with_queue_drawer() {
     snapshot_with("shell_queue_drawer_1280x800", [1280.0, 800.0], |app| {
