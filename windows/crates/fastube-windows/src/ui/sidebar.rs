@@ -133,8 +133,8 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
             // and this panel's transparent frame lets it show through.
             Frame::new()
                 .inner_margin(Margin {
-                    left: 10,
-                    right: 10,
+                    left: 12,
+                    right: 12,
                     top: 12,
                     bottom: 8,
                 })
@@ -295,10 +295,10 @@ fn playlist_row(
     }
     let cy = rect.center().y;
     // The cover rides from the expanded left padding to the rail's
-    // centre line: the panel margins are 10 left / 10 right, so the
-    // rail-centred x is 22 px in from the content edge, and the nav
-    // icons hold the same line.
-    let art_cx = rect.left() + 22.0 + (ITEM_PADDING + art_size / 2.0 - 22.0) * labels;
+    // centre line: 12/12 panel margins leave the 40 px cover filling
+    // the 40 px content column exactly, so its centre is 20 px in from
+    // the content edge - the same line the nav icons hold.
+    let art_cx = rect.left() + 20.0 + (ITEM_PADDING + art_size / 2.0 - 20.0) * labels;
     let art = Rect::from_center_size(pos2(art_cx, cy), Vec2::splat(art_size));
     let painter = ui.painter();
     if selected || response.hovered() {
@@ -426,10 +426,11 @@ fn nav_row(
         } else {
             palette.secondary
         };
-        // The icon never moves: 22 px in from the content edge is the
-        // rail's true centre (10/10 margins) and the expanded slot.
+        // The icon never moves: 20 px in from the content edge is the
+        // rail's true centre (12/12 margins, 40 px content) and the
+        // expanded slot.
         let icon_rect =
-            Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), Vec2::splat(20.0));
+            Rect::from_center_size(pos2(rect.left() + 20.0, rect.center().y), Vec2::splat(20.0));
         icon.paint_in(ui, icon_rect, 20.0, color);
         if labels > 0.02 {
             ui.painter().text(
