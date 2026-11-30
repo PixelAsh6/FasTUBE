@@ -198,7 +198,7 @@ mod tests {
         let accent = dominant_accent(&image::DynamicImage::ImageRgba8(grey));
         assert_ne!(accent, FALLBACK_ACCENT, "grey must not jump to purple");
         assert!(!has_hue([accent.r(), accent.g(), accent.b()]));
-        let [r, g, b, _] = accent.to_srgba_unmultiplied();
+        let [r, _, b, _] = accent.to_srgba_unmultiplied();
         assert!(r > b, "the warmth leans red over blue");
         assert!(i16::from(r) - i16::from(b) <= 12, "still neutral");
     }
