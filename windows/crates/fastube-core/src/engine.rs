@@ -185,13 +185,14 @@ impl Engine {
         if let Some(native) = &self.native {
             match native.player_stream(video_id).await {
                 Ok(stream) => {
-                    let pair = (stream.track, stream.into_resolved_audio(video_id));
+                    let track = stream.track.clone();
+                    let audio = stream.into_resolved_audio(video_id);
                     self.cache
                         .lock()
                         .expect("cache mutex poisoned")
-                        .put(&pair.0, &pair.1)?;
+                        .put(&track, &audio)?;
                     resolve_line(video_id, "native", started);
-                    return Ok(pair);
+                    return Ok((track, audio));
                 }
                 Err(miss) => {
                     tracing::info!(
