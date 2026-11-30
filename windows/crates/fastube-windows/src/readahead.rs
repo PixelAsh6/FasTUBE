@@ -91,10 +91,10 @@ impl Shared {
 /// filler has resolved the stream length. `End` seeks need it, and the
 /// decoder's format probe issues one before anything else. Returns the
 /// length and the guard back.
-fn wait_for_len(
+fn wait_for_len<'a>(
     shared: &Shared,
-    mut st: MutexGuard<'_, State>,
-) -> std::io::Result<(u64, MutexGuard<'_, State>)> {
+    mut st: MutexGuard<'a, State>,
+) -> std::io::Result<(u64, MutexGuard<'a, State>)> {
     let deadline = Instant::now() + LEN_WAIT_LIMIT;
     while st.len.is_none() {
         if st.stop {

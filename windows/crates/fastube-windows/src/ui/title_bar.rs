@@ -42,13 +42,14 @@ const MENU_WIDTH: f32 = 224.0;
 const MENU_FADE_MS: f32 = 120.0;
 
 /// Stable interaction ids (a fresh `Id::unique` every pass would break
-/// egui's drag and double-click memories).
+/// egui's drag and double-click memories). `Id::new` is deprecated in
+/// egui 0.37; `NULL.with(salt)` is the stable constructor.
 fn drag_id() -> egui::Id {
-    egui::Id::new("fastube-title-bar-drag")
+    egui::Id::NULL.with("fastube-title-bar-drag")
 }
 
 fn menu_id() -> egui::Id {
-    egui::Id::new("fastube-account-menu")
+    egui::Id::NULL.with("fastube-account-menu")
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
@@ -215,7 +216,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         let response = search_field::search_field(
             &mut pill_ui,
             palette,
-            egui::Id::new("fastube-global-search"),
+            egui::Id::NULL.with("fastube-global-search"),
             &mut query,
             "Search songs, artists, or albums",
             search_width,
@@ -297,8 +298,7 @@ fn account_menu(
     if t <= 0.01 {
         return None;
     }
-    let alpha = (t * 255.0) as u8;
-    let tint = |color: Color32| color.gamma_multiply(alpha);
+    let tint = |color: Color32| color.gamma_multiply(t);
     let pos = pos2(
         disc_rect.center().x - MENU_WIDTH / 2.0,
         disc_rect.bottom() + 6.0,

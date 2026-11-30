@@ -28,17 +28,18 @@ const TRANSPORT_GAP: f32 = 10.0;
 
 /// Stable widget ids: `Id::unique` mints a fresh id every pass, which
 /// breaks egui's memory for drag previews, stored values, and value
-/// animations.
+/// animations. `Id::new` is deprecated in egui 0.37; `NULL.with(salt)`
+/// is the stable constructor.
 fn volume_slider_id() -> egui::Id {
-    egui::Id::new("fastube-volume-slider")
+    egui::Id::NULL.with("fastube-volume-slider")
 }
 
 fn volume_preview_id() -> egui::Id {
-    egui::Id::new("fastube-volume-preview")
+    egui::Id::NULL.with("fastube-volume-preview")
 }
 
 fn volume_restore_id() -> egui::Id {
-    egui::Id::new("fastube-volume-restore")
+    egui::Id::NULL.with("fastube-volume-restore")
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
@@ -110,7 +111,7 @@ fn eased_fill(ctx: &egui::Context, base: Color32, tint: Option<Color32>) -> Colo
     let [r, g, b, _] = target.to_srgba_unmultiplied();
     let channel = |axis: &'static str, value: u8| {
         ctx.animate_value_with_time(
-            egui::Id::new("fastube-player-bar-tint").with(axis),
+            egui::Id::NULL.with("fastube-player-bar-tint").with(axis),
             f32::from(value),
             TINT_FADE_SECONDS,
         )

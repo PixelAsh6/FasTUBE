@@ -28,11 +28,11 @@ const ITEM_PADDING: f32 = 8.0;
 const GLIDE_MS: f32 = 200.0;
 
 fn width_id() -> egui::Id {
-    egui::Id::new("fastube-sidebar-width")
+    egui::Id::NULL.with("fastube-sidebar-width")
 }
 
 fn labels_id() -> egui::Id {
-    egui::Id::new("fastube-sidebar-labels")
+    egui::Id::NULL.with("fastube-sidebar-labels")
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {

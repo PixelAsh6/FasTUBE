@@ -8,7 +8,7 @@
 use egui::{Color32, Margin, Rect, Sense, pos2};
 
 use crate::app::FastubeApp;
-use crate::theme::{Palette, glide as theme_glide};
+use crate::theme::glide as theme_glide;
 
 /// The docked strip's total height (the hit area).
 const STRIP_HEIGHT: f32 = 12.0;
@@ -26,13 +26,14 @@ const GROW_MS: f32 = 120.0;
 
 /// Stable ids: the strip's interaction state (dragging, preview) must
 /// survive across frames, so these are fixed ids rather than
-/// `Id::unique`, which mints a fresh id every pass.
+/// `Id::unique`, which mints a fresh id every pass. `Id::new` is
+/// deprecated in egui 0.37; `NULL.with(salt)` is the stable constructor.
 fn strip_id() -> egui::Id {
-    egui::Id::new("fastube-seek-strip")
+    egui::Id::NULL.with("fastube-seek-strip")
 }
 
 fn preview_id() -> egui::Id {
-    egui::Id::new("fastube-seek-strip-preview")
+    egui::Id::NULL.with("fastube-seek-strip-preview")
 }
 
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
