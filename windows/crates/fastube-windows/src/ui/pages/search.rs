@@ -176,9 +176,10 @@ fn all_layout(
     let songs_left = ui.cursor().left() + card_width + 24.0;
     let songs_width = (width - card_width - 24.0).clamp(200.0, 460.0);
 
-    // The headings row: the small-caps "BEST MATCH" label over the card
-    // (the sidebar section headers' treatment), the "Songs" section
-    // title over the column, both on the band's shared row.
+    // The headings row: the "Best match" SECTION heading over the card
+    // and the "Songs" section title over the column - same font, size
+    // and colour, both on the band's shared row (the round-6 verdict:
+    // Best match is a section heading, not a small-caps label).
     let heading_top = ui.cursor().top();
     let heading_rect = Rect::from_min_size(
         pos2(ui.cursor().left(), heading_top),
@@ -190,7 +191,13 @@ fn all_layout(
             .layout(Layout::left_to_right(Align::Center)),
     );
     if page.best_result.is_some() {
-        small_caps_title(&mut heading, palette, "Best match", card_width);
+        heading.painter().text(
+            pos2(heading_rect.left(), heading_rect.center().y),
+            Align2::LEFT_CENTER,
+            "Best match",
+            theme::semibold(TOKENS.type_.size_section),
+            palette.text,
+        );
     }
     if !page.songs.is_empty() {
         heading.painter().text(
@@ -273,24 +280,6 @@ fn shelf_title(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     ui.add_space(2.0);
     theme::section_title(ui, palette, label);
     ui.add_space(8.0);
-}
-
-/// The small-caps section label (the sidebar's "PLAYLISTS" treatment):
-/// uppercase, small, faint.
-fn small_caps_title(ui: &mut egui::Ui, palette: &Palette, label: &str, max_width: f32) {
-    let (rect, _) = ui.allocate_exact_size(
-        vec2(max_width.min(ui.available_width()), HEADING_HEIGHT),
-        Sense::hover(),
-    );
-    if ui.is_rect_visible(rect) {
-        ui.painter().text(
-            pos2(rect.left() + 2.0, rect.center().y),
-            Align2::LEFT_CENTER,
-            label.to_ascii_uppercase(),
-            theme::medium(11.5),
-            palette.dim,
-        );
-    }
 }
 
 /// A full track row with the video rules: durations hidden when 0.
@@ -681,31 +670,37 @@ fn collection_card(
     response
 }
 
-/// Artists chip: a wrapping grid of circles. Every circle is clickable
-/// and carries the always-visible play disc (the round-4 verdict): a
-/// click plays the artist's top songs, tagged with the artist's channel
-/// id so the card's button reads live.
+/// Artists chip: ONE horizontal circle strip (the round-6 verdict, the
+/// ytm-rs circle row) - every artist on a single line, scrolling
+/// sideways when the strip runs wider than the page. Every circle is
+/// clickable and carries the always-visible play disc (the round-4
+/// verdict): a click plays the artist's top songs, tagged with the
+/// artist's channel id so the card's button reads live. The vertical
+/// wheel keeps paging the page over the strip; the strip itself scrolls
+/// by drag, horizontal wheel or shift+wheel.
 fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artists: &[ArtistCard]) {
     if artists.is_empty() {
         empty_state(ui, palette);
         return;
     }
     let cell = 140.0;
-    let per_row = (ui.available_width() / (cell + 16.0)).floor().max(1.0) as usize;
-    egui::Grid::new("artists-grid")
-        .spacing(vec2(16.0, 16.0))
-        .show(ui, |grid| {
-            for group in artists.chunks(per_row) {
-                for artist in group {
+    let cell_height = cell + 30.0;
+    egui::ScrollArea::horizontal()
+        .id_salt("artists-strip")
+        .max_height(cell_height)
+        .show(ui, |strip| {
+            strip.horizontal(|row| {
+                row.spacing_mut().item_spacing.x = 16.0;
+                for artist in artists {
                     let (rect, response) =
-                        grid.allocate_exact_size(vec2(cell, cell + 30.0), Sense::click());
-                    if grid.is_rect_visible(rect) {
+                        row.allocate_exact_size(vec2(cell, cell_height), Sense::click());
+                    if row.is_rect_visible(rect) {
                         let art = Rect::from_center_size(
                             pos2(rect.center().x, rect.top() + (cell - 20.0) / 2.0),
                             Vec2::splat(cell - 20.0),
                         );
                         crate::cover::paint_cover(
-                            grid,
+                            row,
                             palette,
                             &app.covers,
                             Some(artist.browse_id.as_str()),
@@ -713,7 +708,7 @@ fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artis
                             art.width() / 2.0,
                             Icon::User,
                         );
-                        grid.painter().text(
+                        row.painter().text(
                             pos2(rect.center().x, rect.bottom() - 10.0),
                             Align2::CENTER_CENTER,
                             &artist.name,
@@ -727,7 +722,7 @@ fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artis
                             pos2(art.right() - 18.0, art.bottom() - 18.0),
                             Vec2::splat(CARD_DISC),
                         );
-                        let mut disc = grid.new_child(
+                        let mut disc = row.new_child(
                             UiBuilder::new()
                                 .max_rect(disc_rect)
                                 .layout(Layout::centered_and_justified(Direction::LeftToRight)),
@@ -752,15 +747,14 @@ fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artis
                     response.widget_info(|| {
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
-                            grid.is_enabled(),
+                            row.is_enabled(),
                             format!("Play top songs by {}", artist.name),
                         )
                     });
                     let response = response.on_hover_text("Play top songs");
                     response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
-                grid.end_row();
-            }
+            });
         });
 }
 
