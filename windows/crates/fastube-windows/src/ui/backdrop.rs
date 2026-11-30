@@ -3,12 +3,16 @@
 //! one smoothing pass, tiny texture), uploaded, and upscaled at draw, so
 //! the per-frame cost is one textured quad. A ~70% black overlay keeps
 //! every surface readable. Track changes cross-fade over the tokens'
-//! accent lerp (350 ms); cover-less tracks fall back to the flat base.
+//! accent lerp (350 ms) with the palette engine's own ease: both halves
+//! of a track change start on the same app event and run the same clock,
+//! so surfaces and background move as ONE transition (the round-5
+//! verdict). Cover-less tracks fall back to the flat base.
 
 use std::time::Instant;
 
 use egui::TextureHandle;
 
+use crate::palette::ease_in_out_cubic;
 use crate::theme::Palette;
 use crate::tokens::TOKENS;
 
@@ -16,8 +20,11 @@ use crate::tokens::TOKENS;
 /// linear filtering it reads as a heavy blur; bigger textures only cost
 /// upload bandwidth, not per-frame work.
 const BLUR_SIDE: u32 = 32;
-/// How many pre-blurred textures stay cached (a handful of recent tracks).
-const CACHE_BUDGET: usize = 8;
+/// How many pre-blurred textures stay cached. Round 5 raises it from a
+/// handful to a full page: every artwork arrival pre-blurs now (a click
+/// must fade to art it already holds), and a 32 px square costs a few
+/// KB, so the budget stays trivial.
+const CACHE_BUDGET: usize = 32;
 /// The dark overlay's strength (the spec's ~70% black).
 const OVERLAY_ALPHA: u8 = 178;
 /// The drift: a full pan swing takes this many seconds (the spec's
@@ -64,40 +71,77 @@ pub struct Backdrop {
     /// What is painted now, and what is fading in over it.
     shown: Option<(String, TextureHandle)>,
     incoming: Option<(String, TextureHandle, Instant)>,
+    /// A track that turned current before its blurred texture existed
+    /// (the artwork is still in flight): the next precache of this id
+    /// starts the fade at once, on the same event the accent ease starts.
+    want: Option<String>,
 }
 
 impl Backdrop {
-    /// Feeds a freshly arrived artwork: builds (or reuses) its blurred
-    /// texture and starts the cross-fade when it belongs to another track
-    /// than the one shown.
-    pub fn set(&mut self, ctx: &egui::Context, video_id: &str, rgba224: &[u8]) {
-        let cached = self.cache.get(video_id).cloned();
-        let texture = match cached {
-            Some(texture) => texture,
-            None => {
-                let image = blurred_small(rgba224, 224);
-                // Plain linear sampling: the drift slides its uv window
-                // INSIDE the texture (no edge crossings), so no repeat
-                // wrap mode is needed - mirrored repeat is unsupported by
-                // software adapters and panics the headless CI renderer.
-                let texture = ctx.load_texture(
-                    format!("backdrop-{video_id}"),
-                    image,
-                    egui::TextureOptions::LINEAR,
-                );
-                self.cache.insert(video_id.to_owned(), texture.clone());
-                self.order.push(video_id.to_owned());
-                while self.order.len() > CACHE_BUDGET {
-                    let oldest = self.order.remove(0);
-                    self.cache.remove(&oldest);
-                }
-                texture
-            }
-        };
-        if self.shown.as_ref().is_some_and(|(id, _)| id == video_id) {
+    /// Builds (or reuses) the blurred texture for `video_id` WITHOUT
+    /// starting a fade. Runs for every artwork arrival, so the texture
+    /// sits ready when the track turns current and the click can fade
+    /// to art it already holds.
+    pub fn precache(&mut self, ctx: &egui::Context, video_id: &str, rgba224: &[u8]) {
+        if self.cache.contains_key(video_id) {
             return;
         }
-        self.incoming = Some((video_id.to_owned(), texture, Instant::now()));
+        let image = blurred_small(rgba224, 224);
+        // Plain linear sampling: the drift slides its uv window INSIDE
+        // the texture (no edge crossings), so no repeat wrap mode is
+        // needed - mirrored repeat is unsupported by software adapters
+        // and panics the headless CI renderer.
+        let texture = ctx.load_texture(
+            format!("backdrop-{video_id}"),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        self.cache.insert(video_id.to_owned(), texture);
+        self.order.push(video_id.to_owned());
+        while self.order.len() > CACHE_BUDGET {
+            let oldest = self.order.remove(0);
+            self.cache.remove(&oldest);
+        }
+        // The fade a click asked for before this texture existed starts
+        // here, on the artwork's own arrival.
+        if self.want.as_deref() == Some(video_id) {
+            self.want = None;
+            self.show(video_id);
+        }
+    }
+
+    /// Starts the cross-fade to `video_id`'s cached texture. The app
+    /// calls this wherever it starts the accent ease, so both halves of
+    /// the transition share one start event and one clock. When the
+    /// blurred texture is not cached yet, the wish is remembered until
+    /// the artwork lands ([`Backdrop::precache`]).
+    pub fn show(&mut self, video_id: &str) {
+        if self.shown.as_ref().is_some_and(|(id, _)| id == video_id) {
+            self.want = None;
+            return;
+        }
+        // Already fading toward this id: keep the original start time (a
+        // second show must not rewind the shared clock).
+        if self
+            .incoming
+            .as_ref()
+            .is_some_and(|(id, _, _)| id == video_id)
+        {
+            return;
+        }
+        match self.cache.get(video_id).cloned() {
+            Some(texture) => {
+                self.incoming = Some((video_id.to_owned(), texture, Instant::now()));
+            }
+            None => self.want = Some(video_id.to_owned()),
+        }
+    }
+
+    /// Feeds a freshly arrived artwork for the track that is playing:
+    /// cache the blurred texture, then fade to it.
+    pub fn set(&mut self, ctx: &egui::Context, video_id: &str, rgba224: &[u8]) {
+        self.precache(ctx, video_id, rgba224);
+        self.show(video_id);
     }
 
     /// Paints the backdrop over `rect` (the whole window), behind
@@ -112,8 +156,12 @@ impl Backdrop {
             paint_texture(ui, texture, rect, egui::Color32::WHITE, uv);
         }
         if let Some((id, texture, started)) = self.incoming.take() {
-            let t = (started.elapsed().as_secs_f32() / (TOKENS.motion.accent_lerp_ms / 1000.0))
-                .clamp(0.0, 1.0);
+            // The accent ease's exact curve and duration: the fade and
+            // the lerp complete together (the round-5 verdict).
+            let t = ease_in_out_cubic(
+                (started.elapsed().as_secs_f32() / (TOKENS.motion.accent_lerp_ms / 1000.0))
+                    .clamp(0.0, 1.0),
+            );
             let alpha = (t * 255.0) as u8;
             paint_texture(
                 ui,

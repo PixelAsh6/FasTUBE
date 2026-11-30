@@ -108,8 +108,11 @@ impl PaletteEngine {
     }
 }
 
-/// Ease-in-out cubic, the mockups' default curve.
-fn ease_in_out_cubic(t: f32) -> f32 {
+/// Ease-in-out cubic, the mockups' default curve. Shared with the
+/// backdrop's cross-fade: both halves of a track change run the same
+/// curve over the same tokens duration, so they read as one transition
+/// (the round-5 verdict).
+pub(crate) fn ease_in_out_cubic(t: f32) -> f32 {
     if t < 0.5 {
         4.0 * t * t * t
     } else {

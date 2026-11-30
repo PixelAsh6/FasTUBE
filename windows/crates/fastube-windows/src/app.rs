@@ -298,6 +298,19 @@ impl FastubeApp {
         }
     }
 
+    /// Starts the backdrop cross-fade to the current track's art when its
+    /// blurred texture is already cached (the artwork landed before the
+    /// click). `Backdrop::set` covers the reverse order (art arrives
+    /// while the track plays, feeding the fade then). Both paths run
+    /// wherever `sync_accent` runs, so the accent ease and the fade
+    /// share one start event and one clock: no more accent arriving
+    /// while the background still fades.
+    fn sync_backdrop(&mut self) {
+        if let Some(id) = self.current_video_id() {
+            self.backdrop.show(&id);
+        }
+    }
+
     /// Resolves and plays whatever `playback.current_track` is. A cached
     /// resolve plays instantly; otherwise the yt-dlp round trip runs and
     /// the next track is prefetched so advancing is instant. The old sink
@@ -307,8 +320,11 @@ impl FastubeApp {
             return;
         };
         // The new current track's own cover may already sit in the store
-        // from the search-page prefetch: feed the accent at once.
+        // from the search-page prefetch: feed the accent at once, and
+        // start the backdrop fade on the SAME event. One track change,
+        // one transition (the round-5 verdict).
         self.sync_accent();
+        self.sync_backdrop();
 
         // A cached resolve plays at once; otherwise the worker resolves.
         if let Some(resolved) = self.playback.resolved.get(&track.video_id).cloned()
@@ -745,8 +761,13 @@ impl FastubeApp {
                         },
                     );
                     // The playing track's cover drives the dynamic accent:
-                    // make sure its artwork is on its way.
-                    if self.covers.mark_pending(&video_id)
+                    // make sure its artwork is on its way. A track whose
+                    // art the store already holds is skipped: the old path
+                    // re-downloaded it, and the duplicate's late arrival
+                    // started the backdrop fade long after the accent's
+                    // (the desync the round-5 verdict names).
+                    if !self.covers.has(&video_id)
+                        && self.covers.mark_pending(&video_id)
                         && let Some(url) = thumb_url
                     {
                         sends.push(jobs::Job::FetchArt {

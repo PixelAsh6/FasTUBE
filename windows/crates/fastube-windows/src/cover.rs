@@ -50,6 +50,13 @@ impl CoverStore {
         self.map.get(video_id)
     }
 
+    /// Whether the artwork for `video_id` is already stored: callers
+    /// check this before queueing a fetch, so a resolve never
+    /// re-downloads art the store holds.
+    pub fn has(&self, video_id: &str) -> bool {
+        self.map.contains_key(video_id)
+    }
+
     /// The dominant colour extracted for this artwork, when its cover
     /// landed.
     pub fn accent_of(&self, video_id: &str) -> Option<[u8; 3]> {
