@@ -435,12 +435,14 @@ fn extract_ytcfg_string(page: &str, key: &str) -> Option<String> {
 // ---------------------------------------------------------------------------
 
 /// The All layout / filtered search response: the top-result card plus
-/// every row routed to its section. Two layouts exist and both parse:
-/// titled shelves (`musicShelfRenderer`, the filtered responses and
-/// older layouts) route by their header title, and the flat All layout
-/// (one row per item section, no headers) routes by each row's own
-/// navigation and wording. Rows the app doesn't show (profiles, podcast
-/// shows) and unknown shapes degrade to fewer results, never to errors.
+/// every row routed to its section. Three containers hold rows and all
+/// parse: titled shelves (`musicShelfRenderer`, the filtered responses
+/// and older layouts) route by their header title, the best-result card
+/// shelf (`musicCardShelfRenderer`) carries the top songs beside the
+/// card in its own contents, and the flat All layout (one row per item
+/// section, no headers) routes by each row's own navigation and
+/// wording. Rows the app doesn't show (profiles, podcast shows) and
+/// unknown shapes degrade to fewer results, never to errors.
 fn parse_search_page(query: &str, node: &Value) -> SearchPage {
     let mut page = SearchPage {
         query: query.to_owned(),
@@ -448,6 +450,22 @@ fn parse_search_page(query: &str, node: &Value) -> SearchPage {
     };
     page.best_result = first(node, "musicCardShelfRenderer").and_then(parse_best_result);
     let mut seen = SectionSets::default();
+    // The best-result card's attached rows come FIRST (the card's own top
+    // songs, before the flat sections repeat them; the per-section dedup
+    // keeps the card's copy).
+    for card in find_all(node, "musicCardShelfRenderer") {
+        let Some(contents) = card.get("contents").and_then(Value::as_array) else {
+            continue;
+        };
+        for item in contents {
+            if item.get("musicResponsiveListItemRenderer").is_none() {
+                continue;
+            }
+            if let Some(row) = infer_row(item) {
+                push_row(&mut page, &mut seen, row);
+            }
+        }
+    }
     for shelf in find_all(node, "musicShelfRenderer") {
         let section = section_of(&runs_text(shelf.get("title")));
         let Some(contents) = shelf.get("contents").and_then(Value::as_array) else {
@@ -1795,9 +1813,10 @@ mod tests {
         );
     }
 
-    /// The recorded real All-layout response for "daft punk" (flat item
-    /// sections, no shelf headers): pins the row classification, the
-    /// best-result card and the metadata lines.
+    /// The recorded real All-layout response for "daft punk" (a
+    /// best-result card shelf carrying the top songs, then flat item
+    /// sections): pins the row classification, the best-result card and
+    /// the metadata lines.
     #[test]
     fn search_all_fixture_parses_flat_sections() {
         let raw = include_bytes!("../tests/fixtures/innertube_search_all.json");
@@ -1815,15 +1834,18 @@ mod tests {
             assert_ne!(song.author, "Song", "kind word leaked: {}", song.title);
             assert_eq!(song.video_id.len(), 11);
         }
-        // The top song rows word their subtitle "Song • 3:48" with no
+        // The best-result card's own top songs ride the card shelf's
+        // contents (not the flat sections) and lead the songs list; the
+        // flat sections' rows follow.
+        assert_eq!(
+            page.songs[0].title, "Derezzed (Remixed by The Glitch Mob)",
+            "card-shelf rows route into songs"
+        );
+        // The card's song rows word their subtitle "Song • 3:48" with no
         // artist run at all: the artist comes from the row's play button
         // accessibility label. Every song row in this fixture names an
         // artist now.
-        let derezzed = page
-            .songs
-            .iter()
-            .find(|song| song.title.starts_with("Derezzed"))
-            .expect("the overlay-labelled song row");
+        let derezzed = &page.songs[0];
         assert_eq!(derezzed.author, "Daft Punk", "overlay artist recovered");
         assert_eq!(derezzed.duration_secs, 263, "the run duration");
         // The later song rows carry no duration text anywhere; they parse
