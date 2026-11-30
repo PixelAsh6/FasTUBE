@@ -41,3 +41,7 @@ Thumbs.db
 desktop.ini
 .idea/
 .vscode/
+
+# kittest snapshot debug images
+windows/crates/fastube-windows/tests/snapshots/*.diff.png
+windows/crates/fastube-windows/tests/snapshots/*.old.png

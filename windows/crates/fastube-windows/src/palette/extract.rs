@@ -74,6 +74,11 @@ pub fn neutral_dim_accent(grey: [u8; 3]) -> Color32 {
 
 /// The palette of an already decoded cover, accent first.
 pub fn palette_of(decoded: &image::DynamicImage) -> Vec<[u8; 3]> {
+    // A zero-sized image is no art at all: the resize would degenerate to
+    // a one-pixel black sample, which must not ride the neutral path.
+    if decoded.width() == 0 || decoded.height() == 0 {
+        return Vec::new();
+    }
     let Some(buckets) = buckets_of(decoded.thumbnail(48, 48).to_rgb8()) else {
         return Vec::new();
     };
