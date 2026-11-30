@@ -351,10 +351,15 @@ impl FastubeApp {
         }
     }
 
-    /// Starts resolves for the next two tracks in the queue, so skipping
-    /// or auto-advance plays instantly instead of a wait.
+    /// Starts resolves for the next five tracks in the queue, so skipping
+    /// or auto-advance plays instantly instead of a wait. Depth five per
+    /// the native-resolver spec: the native path is one cheap request per
+    /// track and the resolve cache is shared, so deeper prefetch costs
+    /// little and keeps every next press instant. Already-resolved and
+    /// in-flight entries are skipped (the guards in request_resolve and
+    /// the resolved map dedupe).
     fn prefetch_next(&mut self) {
-        for offset in 1..=2usize {
+        for offset in 1..=5usize {
             let Some(next) = self.playback.current.map(|c| c + offset) else {
                 break;
             };
