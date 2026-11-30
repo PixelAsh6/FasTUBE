@@ -112,7 +112,13 @@ impl Backdrop {
             let t = (started.elapsed().as_secs_f32() / (TOKENS.motion.accent_lerp_ms / 1000.0))
                 .clamp(0.0, 1.0);
             let alpha = (t * 255.0) as u8;
-            paint_texture(ui, &texture, rect, egui::Color32::from_white_alpha(alpha), uv);
+            paint_texture(
+                ui,
+                &texture,
+                rect,
+                egui::Color32::from_white_alpha(alpha),
+                uv,
+            );
             if t >= 1.0 {
                 self.shown = Some((id, texture));
             } else {
@@ -158,7 +164,10 @@ fn drift_rect(ui: &egui::Ui) -> egui::Rect {
     let zoom = 1.0 + SCALE_AMPLITUDE * breath;
     let half = 0.5 / zoom;
     let center = egui::pos2(0.5 + pan_x, 0.5 + pan_y);
-    egui::Rect::from_min_max(center - egui::vec2(half, half), center + egui::vec2(half, half))
+    egui::Rect::from_min_max(
+        center - egui::vec2(half, half),
+        center + egui::vec2(half, half),
+    )
 }
 
 #[cfg(test)]

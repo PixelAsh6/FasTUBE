@@ -124,6 +124,9 @@ mod tests {
     #[test]
     fn the_section_size_is_the_tokens_section() {
         assert_eq!(super::SECTION_SIZE, 17.0);
-        assert_eq!(super::SECTION_SIZE, crate::tokens::TOKENS.type_.size_section);
+        assert_eq!(
+            super::SECTION_SIZE,
+            crate::tokens::TOKENS.type_.size_section
+        );
     }
 }

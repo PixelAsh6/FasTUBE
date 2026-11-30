@@ -54,28 +54,18 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
         .resizable(false)
         .exact_size(width)
         .show_separator_line(false)
-        .frame(
-            Frame::new()
-                .fill(palette.sidebar)
-                .inner_margin(Margin {
-                    left: 12,
-                    right: 8,
-                    top: 12,
-                    bottom: 8,
-                }),
-        )
+        .frame(Frame::new().fill(palette.sidebar).inner_margin(Margin {
+            left: 12,
+            right: 8,
+            top: 12,
+            bottom: 8,
+        }))
         .show(ui, |ui| {
             contents(app, ui, &palette, rail, labels);
         });
 }
 
-fn contents(
-    app: &mut FastubeApp,
-    ui: &mut egui::Ui,
-    palette: &Palette,
-    rail: bool,
-    labels: f32,
-) {
+fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, rail: bool, labels: f32) {
     if nav_row(
         ui,
         palette,
@@ -183,16 +173,17 @@ fn rail_playlists(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     }
     for playlist in &app.playlists {
         let selected = app.selected_playlist.as_deref() == Some(playlist.id.as_str());
-        let (rect, response) = ui.allocate_exact_size(
-            vec2(ui.available_width(), RAIL_ROW_HEIGHT),
-            Sense::click(),
-        );
+        let (rect, response) =
+            ui.allocate_exact_size(vec2(ui.available_width(), RAIL_ROW_HEIGHT), Sense::click());
         if ui.is_rect_visible(rect) {
             let art_size = RAIL_ROW_HEIGHT - 8.0;
             let art = Rect::from_center_size(rect.center(), Vec2::splat(art_size));
             if selected || response.hovered() {
-                ui.painter()
-                    .circle_filled(rect.center(), art_size / 2.0 + 3.0, palette.surface_hover);
+                ui.painter().circle_filled(
+                    rect.center(),
+                    art_size / 2.0 + 3.0,
+                    palette.surface_hover,
+                );
             }
             crate::cover::paint_cover(
                 ui,
@@ -247,7 +238,10 @@ fn playlist_row(
         return response;
     }
     let cy = rect.center().y;
-    let art = Rect::from_min_size(pos2(rect.left() + ITEM_PADDING, cy - 22.0), Vec2::splat(44.0));
+    let art = Rect::from_min_size(
+        pos2(rect.left() + ITEM_PADDING, cy - 22.0),
+        Vec2::splat(44.0),
+    );
     let painter = ui.painter();
     if selected || response.hovered() {
         painter.rect_filled(
@@ -341,7 +335,8 @@ fn nav_row(
             None
         };
         if let Some(fill) = hover_fill {
-            ui.painter().rect_filled(rect.shrink2(vec2(2.0, 0.0)), radius, fill);
+            ui.painter()
+                .rect_filled(rect.shrink2(vec2(2.0, 0.0)), radius, fill);
         }
         let color = if active || response.hovered() {
             palette.text

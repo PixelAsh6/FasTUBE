@@ -719,3 +719,4 @@ mod tests {
         assert_eq!(palette.window, light.base);
         assert_eq!(palette.sidebar, light.sidebar);
     }
+}

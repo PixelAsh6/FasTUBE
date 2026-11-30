@@ -12,8 +12,7 @@
 //! settings page lives there).
 
 use egui::{
-    Align, Align2, Color32, Layout, Margin, Order, Rect, Sense, Stroke, UiBuilder, Vec2, pos2,
-    vec2,
+    Align, Align2, Color32, Layout, Margin, Order, Rect, Sense, Stroke, UiBuilder, Vec2, pos2, vec2,
 };
 
 use crate::app::FastubeApp;
@@ -116,7 +115,8 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         toggle_maximize(ui);
     }
     if minimize.clicked() {
-        ui.ctx().send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        ui.ctx()
+            .send_viewport_cmd(egui::ViewportCommand::Minimized(true));
     }
 
     // Left cluster: the sidebar sandwich, brand, history, refresh, then
@@ -137,7 +137,8 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     )
     .clicked()
     {
-        app.settings.set(|s| s.sidebar_collapsed = !s.sidebar_collapsed);
+        app.settings
+            .set(|s| s.sidebar_collapsed = !s.sidebar_collapsed);
     }
     brand(&mut left, palette);
     left.add_space(6.0);
@@ -171,11 +172,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     // an entry) to close. It floats on its own layer above the panels.
     let mut open = ui.data(|data| data.get_temp::<bool>(menu_id()).unwrap_or(false));
     if ui
-        .interact(
-            disc_rect,
-            menu_id().with("disc"),
-            Sense::click(),
-        )
+        .interact(disc_rect, menu_id().with("disc"), Sense::click())
         .clicked()
     {
         open = !open;
@@ -384,10 +381,8 @@ fn menu_row(
     icon: Icon,
     label: &str,
 ) -> egui::Response {
-    let (rect, response) =
-        ui.allocate_exact_size(vec2(MENU_WIDTH - 12.0, 30.0), Sense::click());
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    let (rect, response) = ui.allocate_exact_size(vec2(MENU_WIDTH - 12.0, 30.0), Sense::click());
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     if ui.is_rect_visible(rect) {
         if response.hovered() || response.has_focus() {
             ui.painter().rect_filled(

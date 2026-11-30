@@ -542,9 +542,7 @@ fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
             player.set_volume(restore);
             app.settings.set(|settings| settings.volume = restore);
         } else {
-            ui.data_mut(|data| {
-                data.insert_temp(volume_restore_id(), app.settings.get().volume)
-            });
+            ui.data_mut(|data| data.insert_temp(volume_restore_id(), app.settings.get().volume));
             player.set_volume(0.0);
             app.settings.set(|settings| settings.volume = 0.0);
         }

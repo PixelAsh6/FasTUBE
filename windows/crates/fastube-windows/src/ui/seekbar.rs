@@ -129,7 +129,8 @@ fn strip(app: &mut FastubeApp, ui: &mut egui::Ui) {
         line.min,
         pos2(line.left() + line.width() * shown, line.max.y),
     );
-    ui.painter().rect_filled(filled, height / 2.0, palette.accent);
+    ui.painter()
+        .rect_filled(filled, height / 2.0, palette.accent);
     if grow_t > 0.05 {
         ui.painter().circle_filled(
             pos2(line.left() + line.width() * shown, line.center().y),
