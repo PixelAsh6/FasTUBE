@@ -185,7 +185,7 @@ fn all_layout(
         pos2(ui.cursor().left(), heading_top),
         vec2(width, HEADING_HEIGHT),
     );
-    let mut heading = ui.new_child(
+    let heading = ui.new_child(
         UiBuilder::new()
             .max_rect(heading_rect)
             .layout(Layout::left_to_right(Align::Center)),
