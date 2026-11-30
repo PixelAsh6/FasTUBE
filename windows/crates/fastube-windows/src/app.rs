@@ -70,9 +70,6 @@ pub struct FastubeApp {
     /// The signed-in user's playlists (sidebar list).
     pub playlists: Vec<fastube_core::models::PlaylistSummary>,
     playlists_pending: bool,
-    /// The playlist the sidebar highlights (M4: selection only; pages in
-    /// M5).
-    pub selected_playlist: Option<String>,
     /// The session cookie the workers resolve and browse with.
     pub session: SharedSession,
     /// Whether the vault held a usable session at startup / after sign-in.
@@ -165,7 +162,6 @@ impl FastubeApp {
             collection_fetching: std::collections::HashSet::new(),
             playlists: Vec::new(),
             playlists_pending: false,
-            selected_playlist: None,
             session: session_cell,
             signed_in,
             signin: None,
@@ -695,7 +691,6 @@ impl FastubeApp {
         self.signed_in = false;
         self.playlists.clear();
         self.playlists_pending = false;
-        self.selected_playlist = None;
         *self.session.lock().expect("session lock") = None;
     }
 

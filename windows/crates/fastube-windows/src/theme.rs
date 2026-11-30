@@ -502,8 +502,8 @@ pub fn repaint_after(ctx: &egui::Context, interval: std::time::Duration) {
 }
 
 /// Eases a number toward `target` over `duration_ms` with egui's own
-/// easing (the shared glide every layout transition uses: the sidebar
-/// collapse, the label fades, the seek strip's growth).
+/// easing (the seek strip's growth). The sidebar's collapse glide has
+/// its own ease-in-out cubic factor in `ui::sidebar`.
 pub fn glide(ctx: &egui::Context, id: egui::Id, target: f32, duration_ms: f32) -> f32 {
     ctx.animate_value_with_time(id, target, duration_ms / 1000.0)
 }
