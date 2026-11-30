@@ -25,10 +25,8 @@ const OVERLAY_ALPHA: u8 = 178;
 const PAN_PERIOD_SECS: f64 = 50.0;
 /// The scale oscillation breathes on its own period.
 const SCALE_PERIOD_SECS: f64 = 40.0;
-/// The pan amplitude in texture-uv units (0.06 of the texture; over a
-/// 1600 px window that is roughly a 100 px round trip).
-const DRIFT_UV: f32 = 0.06;
-/// The zoom amplitude (the texture swells up to 8% and back).
+/// The zoom amplitude: the sampled square shrinks up to 8% from the
+/// full texture, and the freed margin is the pan's travel room.
 const SCALE_AMPLITUDE: f32 = 0.08;
 
 /// Blurs a cover into the small backdrop texture: RGB 8-bit -> 32 px
@@ -75,12 +73,14 @@ impl Backdrop {
             Some(texture) => texture,
             None => {
                 let image = blurred_small(rgba224, 224);
-                // Mirrored repeat: the drift's uv window may cross the
-                // texture's edges, and the mirror keeps it seamless.
+                // Plain linear sampling: the drift slides its uv window
+                // INSIDE the texture (no edge crossings), so no repeat
+                // wrap mode is needed - mirrored repeat is unsupported by
+                // software adapters and panics the headless CI renderer.
                 let texture = ctx.load_texture(
                     format!("backdrop-{video_id}"),
                     image,
-                    egui::TextureOptions::LINEAR_MIRRORED_REPEAT,
+                    egui::TextureOptions::LINEAR,
                 );
                 self.cache.insert(video_id.to_owned(), texture.clone());
                 self.order.push(video_id.to_owned());
@@ -151,23 +151,24 @@ fn paint_texture(
         .paint_at(ui, rect);
 }
 
-/// The drifting uv window the backdrop samples through: a slow
-/// elliptical pan plus a gentle scale breath, both driven by the elapsed
-/// time, looping seamlessly (the sine phases return to their start, and
-/// the mirrored-repeat sampler keeps edges invisible anyway).
+/// The drifting uv window the backdrop samples through: the sampled
+/// square breathes between the full texture and a slightly smaller one,
+/// and the freed margin is exactly what the slow pan slides through -
+/// so the window never crosses the texture's edges (no repeat wrap
+/// needed; every adapter renders it). Both motions are sine-driven and
+/// loop seamlessly.
 fn drift_rect(ui: &egui::Ui) -> egui::Rect {
     let t = ui.input(|input| input.time);
     let tau = std::f64::consts::TAU;
-    let pan_x = DRIFT_UV * (t * tau / PAN_PERIOD_SECS).sin() as f32;
-    let pan_y = DRIFT_UV * (t * tau / (PAN_PERIOD_SECS * 1.4)).sin() as f32;
+    // The breath frees the margin the pan travels through: scale goes
+    // 1.00 -> 0.92 -> 1.00 on its own period.
     let breath = 0.5 * (1.0 - (t * tau / SCALE_PERIOD_SECS).cos()) as f32;
-    let zoom = 1.0 + SCALE_AMPLITUDE * breath;
-    let half = 0.5 / zoom;
-    let center = egui::pos2(0.5 + pan_x, 0.5 + pan_y);
-    egui::Rect::from_min_max(
-        center - egui::vec2(half, half),
-        center + egui::vec2(half, half),
-    )
+    let scale = 1.0 - SCALE_AMPLITUDE * breath;
+    let margin = 1.0 - scale;
+    let phase_x = 0.5 * (1.0 + (t * tau / PAN_PERIOD_SECS).sin() as f32);
+    let phase_y = 0.5 * (1.0 + (t * tau / (PAN_PERIOD_SECS * 1.4)).sin() as f32);
+    let min = egui::pos2(margin * phase_x, margin * phase_y);
+    egui::Rect::from_min_max(min, min + egui::vec2(scale, scale))
 }
 
 #[cfg(test)]
