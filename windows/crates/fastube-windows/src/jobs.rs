@@ -7,13 +7,13 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use fastube_core::engine::Engine;
-use fastube_core::models::SearchResults;
+use fastube_core::models::{FilteredResults, SearchFilter};
 
 /// The job queue. The session cookie is read live from the shared cell, so
 /// a sign-in mid-session applies to the next job without restarting
 /// workers.
 pub enum Job {
-    Search { query: String },
+    Search { query: String, filter: SearchFilter },
     Resolve { video_id: String },
     FetchArt { video_id: String, url: String },
     FetchPlaylists,
@@ -21,7 +21,9 @@ pub enum Job {
 
 pub enum Msg {
     SearchDone {
-        results: SearchResults,
+        query: String,
+        filter: SearchFilter,
+        results: FilteredResults,
     },
     Resolved {
         video_id: String,
@@ -122,13 +124,17 @@ impl Jobs {
                     let Ok(job) = job else { break };
                     let cookie = session.lock().expect("session lock").clone();
                     let msg = match job {
-                        Job::Search { query } => {
+                        Job::Search { query, filter } => {
                             let result = rt.block_on(async {
                                 let client = innertube.lock().await;
-                                client.search(&query, 25).await
+                                client.search_filtered(&query, filter).await
                             });
                             match result {
-                                Ok(r) => Msg::SearchDone { results: r },
+                                Ok(r) => Msg::SearchDone {
+                                    query,
+                                    filter,
+                                    results: r,
+                                },
                                 Err(e) => Msg::Failed {
                                     what: format!("search: {e}"),
                                     video_id: None,

@@ -1,11 +1,12 @@
 //! The now-playing bar along the bottom of the window. Ported from
 //! TubeFast's player bar (itself a Spotifast port), re-anchored on the
-//! tokens and the M4 spec: an accent-filled play disc, the seek slider
-//! below the transport, the volume percent always visible, an exclusive
-//! queue/lyrics drawer pair, and the 2px accent progress line along the
-//! bar's top edge.
+//! tokens and the M4.5 spec: a darker surface with the art tint bleeding
+//! through, the transport centred (the center seek slider and its labels
+//! are gone; the one seek bar lives on the window's top edge), the
+//! combined `1:14 / 2:27` time label in the right cluster, the volume
+//! percent always visible, and the exclusive queue/lyrics drawer pair.
 
-use egui::{Align, Align2, Color32, Frame, Layout, Margin, Rect, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align, Color32, Frame, Layout, Margin, Rect, UiBuilder, Vec2, pos2, vec2};
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
@@ -29,7 +30,10 @@ const TRANSPORT_GAP: f32 = 10.0;
 pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
     let palette = app.palette();
     let tint = playing_art_tint(app);
-    let fill = eased_fill(ui.ctx(), palette.window, tint);
+    // The M4.5 surface: darker than the window, with the art tint
+    // bleeding through at low strength.
+    let base = palette.window.lerp_to_gamma(Color32::BLACK, 0.35);
+    let fill = eased_fill(ui.ctx(), base, tint);
     egui::Panel::bottom("player-bar")
         .exact_size(TOKENS.layout.player_bar_height)
         .resizable(false)
@@ -55,8 +59,14 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
             // across nested layouts of mixed heights.
             now_playing_block(app, ui, left);
             transport(app, ui, center);
-            let right_band =
-                Rect::from_min_size(pos2(rect.right() - side, cy - 15.0), vec2(side, 30.0));
+            // The right cluster keeps the room its fixed children need
+            // (five buttons, the percent, the combined time label), even
+            // at the window's minimum width.
+            let right_side = side.max(304.0);
+            let right_band = Rect::from_min_size(
+                pos2(rect.right() - right_side, cy - 15.0),
+                vec2(right_side, 30.0),
+            );
             let mut right_ui = ui.new_child(
                 UiBuilder::new()
                     .max_rect(right_band)
@@ -64,36 +74,6 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
             );
             let transport_right = center.center().x + transport_width() / 2.0;
             extras(app, &mut right_ui, transport_right);
-
-            // The seek progress, as a 2px accent line along the bar's top
-            // edge.
-            let status = app.player.as_ref().map(|p| p.status());
-            let position_ms = status
-                .as_ref()
-                .map(|s| s.position.as_millis() as u32)
-                .unwrap_or(0);
-            let duration_ms = status
-                .as_ref()
-                .and_then(|s| s.duration)
-                .map(|d| d.as_millis() as u32)
-                .unwrap_or(
-                    app.playback
-                        .current_track()
-                        .map_or(0, |t| (t.duration_secs * 1000) as u32),
-                );
-            let fraction = if duration_ms > 0 {
-                (position_ms as f32 / duration_ms as f32).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            ui.painter().rect_filled(
-                Rect::from_min_max(
-                    rect.min,
-                    pos2(rect.min.x + rect.width() * fraction, rect.min.y + 2.0),
-                ),
-                0.0,
-                palette.accent,
-            );
         });
 }
 
@@ -239,35 +219,22 @@ fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
 }
 
 /// The transport's buttons from Shuffle to Repeat, centred in the bar.
+/// The seek slider and its time labels are gone (the M4.5 spec): the one
+/// seek bar lives on the window's top edge, so the transport sits on the
+/// bar's midline.
 fn transport_width() -> f32 {
     TRANSPORT_WIDTHS.iter().sum::<f32>() + TRANSPORT_GAP * 4.0
 }
 
 fn transport(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
     let palette = app.palette();
-    // The buttons row (36) and the progress row (~15, after a 6px gap) form
-    // one cluster, centred as a group in the 80px bar: the buttons sit 8px
-    // above the bar's midline and the progress row 23px below it.
-    let cy = region.center().y - 8.0;
+    let cy = region.center().y;
     let current = app.playback.current_track().cloned();
     let current_id = current.as_ref().map(|t| t.video_id.clone());
     let status = app.player.as_ref().map(|p| p.status());
     let enabled = current.is_some();
     let loading = current_id.as_deref().is_some_and(|id| app.is_resolving(id));
     let playing = status.as_ref().is_some_and(|s| s.playing && !loading);
-    let position_ms = status
-        .as_ref()
-        .map(|s| s.position.as_millis() as u32)
-        .unwrap_or(0);
-    let duration_ms = status
-        .as_ref()
-        .and_then(|s| s.duration)
-        .map(|d| d.as_millis() as u32)
-        .unwrap_or(
-            current
-                .as_ref()
-                .map_or(0, |t| (t.duration_secs * 1000) as u32),
-        );
     let shuffle = app.playback.shuffle;
     let repeat = app.playback.repeat;
     let dim = if enabled {
@@ -412,72 +379,6 @@ fn transport(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
             Repeat::One => Repeat::Off,
         };
     }
-
-    // Progress row, just below the buttons: elapsed left of the rail, the
-    // total right of it.
-    let row_cy = cy + 31.0;
-    let slider_width = (region.width() - 120.0).clamp(80.0, 620.0);
-    let preview_key = egui::Id::unique("seek-preview");
-    let shown_position = match ui.data(|data| data.get_temp::<f32>(preview_key)) {
-        Some(fraction) => (fraction * duration_ms as f32) as u32,
-        None => position_ms,
-    };
-    let time_color = if enabled {
-        palette.secondary
-    } else {
-        palette.dim
-    };
-    let slider_left = region.center().x - slider_width / 2.0;
-    ui.painter().text(
-        pos2(slider_left - 8.0, row_cy),
-        Align2::RIGHT_CENTER,
-        format_duration_ms(shown_position),
-        theme::regular(11.5),
-        time_color,
-    );
-    let slider_rect =
-        Rect::from_center_size(pos2(region.center().x, row_cy), vec2(slider_width, 16.0));
-    let mut slider_ui = ui.new_child(
-        UiBuilder::new()
-            .max_rect(slider_rect)
-            .layout(Layout::left_to_right(Align::Center)),
-    );
-    let fraction = if duration_ms > 0 {
-        position_ms as f32 / duration_ms as f32
-    } else {
-        0.0
-    };
-    match thin_slider(
-        &mut slider_ui,
-        &palette,
-        egui::Id::unique("seek-slider"),
-        "Playback position (%)",
-        fraction,
-        slider_width,
-        None,
-    ) {
-        SliderEvent::Dragging(value) => {
-            ui.data_mut(|data| data.insert_temp(preview_key, value));
-        }
-        SliderEvent::Committed(value) => {
-            ui.data_mut(|data| data.remove::<f32>(preview_key));
-            if duration_ms > 0
-                && let Some(player) = &mut app.player
-            {
-                player.seek(std::time::Duration::from_millis(
-                    (value * duration_ms as f32) as u64,
-                ));
-            }
-        }
-        SliderEvent::None => {}
-    }
-    ui.painter().text(
-        pos2(slider_left + slider_width + 8.0, row_cy),
-        Align2::LEFT_CENTER,
-        format_duration_ms(duration_ms),
-        theme::regular(11.5),
-        time_color,
-    );
 }
 
 /// Whether the drawer toggles have room beside the rest, keeping clear of
@@ -495,10 +396,16 @@ fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
     let room = ui.max_rect().right() - transport_right;
     let btn = 18.0 + theme::ICON_BUTTON_PAD + 4.0;
     let label = 34.0;
-    // Five icon buttons plus the percent label and the item gaps between
-    // the cluster's six children.
-    let fixed = btn * 5.0 + label + 5.0 * 4.0;
-    let volume_width = (room - fixed).clamp(24.0, 84.0);
+    // The combined time label joins the cluster when there is room for
+    // it; at the window's narrowest the five buttons, the percent, and
+    // the slider win, and the label yields (it must never overlap the
+    // transport).
+    let time_label = 72.0;
+    let fixed = btn * 5.0 + label + time_label + 5.0 * 4.0;
+    let show_time = room >= fixed;
+    let fixed_without_time = btn * 5.0 + label + 5.0 * 4.0;
+    let volume_width =
+        (room - fixed_without_time - if show_time { time_label } else { 0.0 }).clamp(24.0, 84.0);
     let muted = shown == 0;
     // Lyrics + queue: the exclusive drawer pair.
     let drawer = app.settings.get().drawer;
@@ -635,5 +542,39 @@ fn extras(app: &mut FastubeApp, ui: &mut egui::Ui, transport_right: f32) {
             player.set_volume(0.0);
             app.settings.set(|settings| settings.volume = 0.0);
         }
+    }
+    // The combined time label, left of the volume slider (the ytm-rs
+    // position): `1:14 / 2:27`, elapsed over total. Inter's figures sit
+    // on a fixed tabular grid, so the numbers do not wobble.
+    let status = app.player.as_ref().map(|p| p.status());
+    let position_ms = status
+        .as_ref()
+        .map(|s| s.position.as_millis() as u32)
+        .unwrap_or(0);
+    let duration_ms = status
+        .as_ref()
+        .and_then(|s| s.duration)
+        .map(|d| d.as_millis() as u32)
+        .unwrap_or(
+            app.playback
+                .current_track()
+                .map_or(0, |t| (t.duration_secs * 1000) as u32),
+        );
+    let time_color = if app.playback.current_track().is_some() {
+        palette.secondary
+    } else {
+        palette.dim
+    };
+    if show_time {
+        theme::text(
+            ui,
+            format!(
+                "{} / {}",
+                format_duration_ms(position_ms),
+                format_duration_ms(duration_ms)
+            ),
+            theme::regular(12.0),
+            time_color,
+        );
     }
 }

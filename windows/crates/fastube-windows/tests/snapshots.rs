@@ -1,8 +1,12 @@
 //! Shell snapshot tests: the whole app at three window sizes, with a
 //! fixture search result list and a fixture playlist (no network, no
-//! workers, no audio). Snapshots land in `tests/snapshots/`.
+//! workers, no audio). Snapshots land in `tests/snapshots/`. The M4.5
+//! round adds the All-layout search page fixture.
 
-use fastube_core::models::Track;
+use fastube_core::models::{
+    AlbumCard, ArtistCard, BestResult, BestResultKind, FilteredResults, PlaylistCard, SearchPage,
+    Track,
+};
 use fastube_windows::app::FastubeApp;
 use fastube_windows::state::settings::Drawer;
 
@@ -18,21 +22,83 @@ fn track(id: &str, title: &str, author: &str, secs: u64) -> Track {
     }
 }
 
+fn artist(name: &str, browse_id: &str, subscribers: &str) -> ArtistCard {
+    ArtistCard {
+        name: name.to_owned(),
+        browse_id: browse_id.to_owned(),
+        subscriber_count: Some(subscribers.to_owned()),
+        thumbnail_url: None,
+    }
+}
+
+fn album(title: &str, browse_id: &str, artist: &str, year: &str) -> AlbumCard {
+    AlbumCard {
+        title: title.to_owned(),
+        browse_id: browse_id.to_owned(),
+        playlist_id: None,
+        artist: artist.to_owned(),
+        year: Some(year.to_owned()),
+        thumbnail_url: None,
+    }
+}
+
+fn playlist(title: &str, id: &str, author: &str, count: u32) -> PlaylistCard {
+    PlaylistCard {
+        title: title.to_owned(),
+        id: id.to_owned(),
+        author: author.to_owned(),
+        count,
+        thumbnail_url: None,
+    }
+}
+
+/// The sectioned All layout of the fixture query (a best result, the
+/// Songs column, and every shelf the layout carries).
+fn fixture_search_page(query: &str) -> SearchPage {
+    SearchPage {
+        query: query.to_owned(),
+        best_result: Some(BestResult {
+            kind: BestResultKind::Song,
+            title: "One More Time".to_owned(),
+            subtitle: "Song • Daft Punk • 2001".to_owned(),
+            id: "two".to_owned(),
+            thumbnail_url: None,
+        }),
+        songs: vec![
+            track("one", "Around the World", "Daft Punk", 428),
+            track("two", "One More Time", "Daft Punk", 320),
+            track(
+                "three",
+                "Harder, Better, Faster, Stronger",
+                "Daft Punk",
+                224,
+            ),
+            track("four", "Instant Crush", "Daft Punk", 337),
+            track("five", "Get Lucky", "Daft Punk & Pharrell Williams", 369),
+        ],
+        artists: vec![
+            artist("Daft Punk", "UCdaftpunk", "5.4M subscribers"),
+            artist("Pharrell Williams", "UCpharrell", "12.1M subscribers"),
+        ],
+        albums: vec![
+            album("Discovery", "MPREbdiscovery", "Daft Punk", "2001"),
+            album("Random Access Memories", "MPREbram", "Daft Punk", "2013"),
+        ],
+        playlists: vec![
+            playlist("This Is Daft Punk", "PLthisis", "YouTube Music", 32),
+            playlist("Electronic focus", "PLelectronic", "FasTUBE user", 61),
+        ],
+        videos: vec![
+            track("vidone", "Around the World (Video)", "Daft Punk", 0),
+            track("vidtwo", "Get Lucky (Official Video)", "Daft Punk", 248),
+        ],
+    }
+}
+
 /// The app every snapshot drives: shell state only, fixtures injected.
 fn fixture_app() -> FastubeApp {
     let mut app = FastubeApp::for_tests();
-    app.search_results.songs = vec![
-        track("one", "Around the World", "Daft Punk", 428),
-        track("two", "One More Time", "Daft Punk", 320),
-        track(
-            "three",
-            "Harder, Better, Faster, Stronger",
-            "Daft Punk",
-            224,
-        ),
-        track("four", "Instant Crush", "Daft Punk", 337),
-        track("five", "Get Lucky", "Daft Punk & Pharrell Williams", 369),
-    ];
+    app.search_results = FilteredResults::Sections(Box::new(fixture_search_page("daft punk")));
     app.nav.search_text = "daft punk".into();
     app.prime_search("daft punk");
     app.playlists = vec![
@@ -40,11 +106,13 @@ fn fixture_app() -> FastubeApp {
             id: "PL1".into(),
             title: "Evening drive".into(),
             count: 24,
+            thumbnail_url: None,
         },
         fastube_core::models::PlaylistSummary {
             id: "PL2".into(),
             title: "Focus".into(),
             count: 61,
+            thumbnail_url: None,
         },
     ];
     app.signed_in = true;
@@ -105,4 +173,29 @@ fn shell_with_lyrics_drawer() {
     snapshot_with("shell_lyrics_drawer_1280x800", [1280.0, 800.0], |app| {
         app.settings.set(|s| s.drawer = Drawer::Lyrics);
     });
+}
+
+/// The All-layout search page with fixture data (no network): chips row,
+/// the Best result card, the compact Songs column, and the shelves.
+#[test]
+fn shell_search_all_layout_1280x800() {
+    snapshot_with("shell_search_all_layout_1280x800", [1280.0, 800.0], |app| {
+        app.nav.route = fastube_windows::state::nav::Route::Search;
+    });
+}
+
+/// The Songs chip's filtered list: the fixture page's songs as typed rows.
+#[test]
+fn shell_search_songs_filter_1280x800() {
+    snapshot_with(
+        "shell_search_songs_filter_1280x800",
+        [1280.0, 800.0],
+        |app| {
+            let page = fixture_search_page("daft punk");
+            app.search_filter = fastube_core::models::SearchFilter::Songs;
+            app.search_results = FilteredResults::Tracks(page.songs);
+            app.prime_search("daft punk");
+            app.nav.route = fastube_windows::state::nav::Route::Search;
+        },
+    );
 }

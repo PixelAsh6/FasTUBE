@@ -43,8 +43,6 @@ pub struct Nav {
     forward: Vec<Route>,
     /// What the user typed in the top search field; survives navigation.
     pub search_text: String,
-    /// Set when the search field should take focus this frame.
-    pub focus_search: bool,
 }
 
 impl Nav {
@@ -54,7 +52,6 @@ impl Nav {
             back: Vec::new(),
             forward: Vec::new(),
             search_text: String::new(),
-            focus_search: false,
         }
     }
 

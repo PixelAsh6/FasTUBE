@@ -18,7 +18,7 @@ use fastube_core::session::SecretStore;
 use crate::jobs::{self, Jobs, SharedSession};
 use crate::palette::{FALLBACK_ACCENT, PaletteEngine};
 use crate::session::{self, SigninResult};
-use crate::state::nav::Nav;
+use crate::state::nav::{Nav, Route};
 use crate::state::player::PlayerState;
 use crate::state::settings::SettingsStore;
 use crate::theme;
@@ -43,12 +43,17 @@ pub struct FastubeApp {
     pub jobs: Option<Jobs>,
     /// Cover textures by video id, fed by Artwork messages.
     pub covers: cover::CoverStore,
-    /// Results of the latest search (the search page renders these).
-    pub search_results: fastube_core::models::SearchResults,
-    /// The query the pending/latest search was sent for.
-    search_sent: String,
-    /// The query whose results are in `search_results`.
-    search_completed: String,
+    /// The whole-window blurred backdrop of the playing track.
+    pub backdrop: crate::ui::backdrop::Backdrop,
+    /// The latest search's answer, typed per the active chip (the All
+    /// layout rides the `Sections` variant).
+    pub search_results: fastube_core::models::FilteredResults,
+    /// The active search chip.
+    pub search_filter: fastube_core::models::SearchFilter,
+    /// The (query, chip) the pending/latest search was sent for.
+    search_sent: (String, fastube_core::models::SearchFilter),
+    /// The (query, chip) whose results are in `search_results`.
+    search_completed: (String, fastube_core::models::SearchFilter),
     /// When the search text last changed (the debounce clock).
     search_edited: Option<Instant>,
     /// The text the debounce compares against.
@@ -80,6 +85,9 @@ pub struct FastubeApp {
     pub tray: Option<Tray>,
     /// Set when the tray's Exit fired: the next logic pass tears down.
     exiting: bool,
+    /// Set by the custom title bar's close button: the next ui pass hides
+    /// the window to the tray (playback keeps going).
+    pub hide_to_tray: bool,
 }
 
 impl Default for FastubeApp {
@@ -141,9 +149,11 @@ impl FastubeApp {
             resolve_engine,
             jobs,
             covers: cover::CoverStore::default(),
-            search_results: fastube_core::models::SearchResults::default(),
-            search_sent: String::new(),
-            search_completed: String::new(),
+            backdrop: crate::ui::backdrop::Backdrop::default(),
+            search_results: fastube_core::models::FilteredResults::Sections(Box::default()),
+            search_filter: fastube_core::models::SearchFilter::default(),
+            search_sent: (String::new(), Default::default()),
+            search_completed: (String::new(), Default::default()),
             search_edited: None,
             prev_search: String::new(),
             player,
@@ -161,10 +171,11 @@ impl FastubeApp {
             applied_accent: None,
             tray,
             exiting: false,
+            hide_to_tray: false,
         }
     }
 
-    /// Whether a search is in flight for the current query.
+    /// Whether a search is in flight for the current query and chip.
     pub fn search_pending(&self) -> bool {
         !self.nav.search_text.is_empty() && self.search_sent != self.search_completed
     }
@@ -174,16 +185,74 @@ impl FastubeApp {
     #[doc(hidden)]
     pub fn prime_search(&mut self, query: &str) {
         self.nav.search_text = query.to_owned();
-        self.search_sent = query.to_owned();
-        self.search_completed = query.to_owned();
+        self.search_sent = (query.to_owned(), self.search_filter);
+        self.search_completed = (query.to_owned(), self.search_filter);
     }
 
-    /// Songs of the latest search.
+    /// The All-layout page of the latest search, when the `All` chip is
+    /// showing one.
+    pub fn search_page(&self) -> Option<&fastube_core::models::SearchPage> {
+        match &self.search_results {
+            fastube_core::models::FilteredResults::Sections(page) => Some(page),
+            _ => None,
+        }
+    }
+
+    /// The playable rows of the latest answer (the play fallback uses the
+    /// first).
     pub fn visible_songs(&self) -> Vec<fastube_core::models::Track> {
-        self.search_results.songs.clone()
+        match &self.search_results {
+            fastube_core::models::FilteredResults::Sections(page) => page.songs.clone(),
+            fastube_core::models::FilteredResults::Tracks(tracks) => tracks.clone(),
+            _ => Vec::new(),
+        }
     }
 
-    /// Plays a track right now: replaces the queue with it.
+    /// Switches the active chip and refetches under it (no debounce: a
+    /// chip click is a deliberate navigation).
+    pub fn set_search_filter(&mut self, filter: fastube_core::models::SearchFilter) {
+        if self.search_filter == filter {
+            return;
+        }
+        self.search_filter = filter;
+        self.resend_search();
+    }
+
+    /// Sends the search again for the current query and chip (the refresh
+    /// button, and the chip switches).
+    pub fn resend_search(&mut self) {
+        let query = self.nav.search_text.clone();
+        if query.trim().len() < 2 || self.jobs.is_none() {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::Search {
+                query: query.clone(),
+                filter: self.search_filter,
+            });
+            self.search_sent = (query, self.search_filter);
+        }
+    }
+
+    /// The refresh button: the search page refetches; the rest of the
+    /// shell's only fetch is the signed-in playlist list.
+    pub fn refresh_current_page(&mut self) {
+        match self.nav.route {
+            Route::Search => self.resend_search(),
+            _ => {
+                if self.signed_in && self.jobs.is_some() {
+                    self.playlists.clear();
+                    self.playlists_pending = false;
+                    self.ensure_playlists();
+                }
+            }
+        }
+    }
+
+    /// Plays a track right now: replaces the queue with it. Whatever is
+    /// sounding keeps sounding until the new track's stream resolves (the
+    /// keep-playing swap); the clicked row shows the inline spinner
+    /// meanwhile.
     pub fn play_track(&mut self, track: fastube_core::models::Track) {
         let needs_start = self.playback.queue.is_empty();
         if needs_start {
@@ -203,13 +272,33 @@ impl FastubeApp {
         self.start_current();
     }
 
+    /// Feeds the palette engine from the stored extraction of the current
+    /// track's cover, whenever it landed (search artwork usually arrives
+    /// before the click, so this - not just the artwork message - is what
+    /// keeps the accent off the fallback purple).
+    fn sync_accent(&mut self) {
+        if !self.settings.get().dynamic_accent {
+            return;
+        }
+        if let Some(id) = self.current_video_id()
+            && let Some(rgb) = self.covers.accent_of(&id)
+        {
+            self.engine
+                .set_target(Color32::from_rgb(rgb[0], rgb[1], rgb[2]));
+        }
+    }
+
     /// Resolves and plays whatever `playback.current_track` is. A cached
     /// resolve plays instantly; otherwise the yt-dlp round trip runs and
-    /// the next track is prefetched so advancing is instant.
+    /// the next track is prefetched so advancing is instant. The old sink
+    /// is never torn down here: only a resolved stream replaces it.
     pub fn start_current(&mut self) {
         let Some(track) = self.playback.current_track().cloned() else {
             return;
         };
+        // The new current track's own cover may already sit in the store
+        // from the search-page prefetch: feed the accent at once.
+        self.sync_accent();
 
         // A cached resolve plays at once; otherwise the worker resolves.
         if let Some(resolved) = self.playback.resolved.get(&track.video_id).cloned()
@@ -267,6 +356,18 @@ impl FastubeApp {
         }
     }
 
+    /// The custom title bar's close: hide to the tray while the tray
+    /// exists (the native X used to do this; playback keeps going).
+    pub fn hide_to_tray(&mut self, ctx: &egui::Context) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+    }
+
+    /// The tray Exit path (and the close button without a tray): tear
+    /// down on the next logic pass.
+    pub fn request_exit(&mut self) {
+        self.exiting = true;
+    }
+
     /// The id of the track the player should be sounding (resolve pending
     /// or not).
     pub fn current_video_id(&self) -> Option<String> {
@@ -316,7 +417,7 @@ impl FastubeApp {
         let Some(edited) = self.search_edited else {
             return;
         };
-        if text == self.search_sent
+        if (text.clone(), self.search_filter) == self.search_sent
             || text.len() < 2
             || self.jobs.is_none()
             || edited.elapsed() < SEARCH_DEBOUNCE
@@ -326,8 +427,9 @@ impl FastubeApp {
         if let Some(jobs) = &self.jobs {
             jobs.send(jobs::Job::Search {
                 query: text.clone(),
+                filter: self.search_filter,
             });
-            self.search_sent = text;
+            self.search_sent = (text, self.search_filter);
         }
     }
 
@@ -441,7 +543,8 @@ impl FastubeApp {
     }
 
     /// Drains background results: search results land in state, artwork
-    /// becomes a cover texture, and the playing cover drives the accent.
+    /// becomes a cover texture plus the blurred backdrop, and the playing
+    /// cover drives the accent.
     fn drain_jobs(&mut self, ctx: &egui::Context) {
         use jobs::Msg;
         // Sends are collected and flushed after the loop: the queue lives
@@ -450,15 +553,23 @@ impl FastubeApp {
         let mut sends: Vec<jobs::Job> = Vec::new();
         while let Some(msg) = self.jobs.as_ref().and_then(|jobs| jobs.try_recv()) {
             match msg {
-                Msg::SearchDone { results } => {
-                    let ids: Vec<(String, Option<String>)> = results
-                        .songs
-                        .iter()
-                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
-                        .collect();
-                    self.queue_covers(&mut sends, &ids);
-                    self.search_results = results;
-                    self.search_completed = self.search_sent.clone();
+                Msg::SearchDone {
+                    query,
+                    filter,
+                    results,
+                } => {
+                    // A late answer for a superseded query is dropped: the
+                    // spinner keeps spinning for the one the user asked
+                    // for last.
+                    if (query.clone(), filter) == self.search_sent {
+                        let ids: Vec<(String, Option<String>)> = results_tracks(&results)
+                            .into_iter()
+                            .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                            .collect();
+                        self.queue_covers(&mut sends, &ids);
+                        self.search_results = results;
+                        self.search_completed = (query, filter);
+                    }
                 }
                 Msg::Resolved {
                     video_id,
@@ -497,6 +608,8 @@ impl FastubeApp {
                         });
                     }
                     // Play it when it is still what the user asked for.
+                    // Only here does the old sink get replaced: until the
+                    // new stream exists, the current track keeps sounding.
                     if self.current_video_id().as_deref() == Some(video_id.as_str())
                         && let Some(player) = &mut self.player
                     {
@@ -514,14 +627,26 @@ impl FastubeApp {
                     accent,
                 } => {
                     let image = egui::ColorImage::from_rgba_unmultiplied([224, 224], &rgba);
-                    self.covers.insert(ctx, video_id.clone(), image);
-                    // The playing track's art drives the dynamic accent.
+                    // The store keeps the extraction; the accent feeds from
+                    // it whenever this track turns current, whichever came
+                    // first (art or click).
+                    self.covers.insert(
+                        ctx,
+                        video_id.clone(),
+                        image,
+                        [accent[0], accent[1], accent[2]],
+                    );
                     if self.current_video_id().as_deref() == Some(video_id.as_str()) {
-                        self.engine
-                            .set_target(Color32::from_rgb(accent[0], accent[1], accent[2]));
+                        self.backdrop.set(ctx, &video_id, &rgba);
+                        self.sync_accent();
                     }
                 }
                 Msg::PlaylistsDone { playlists } => {
+                    let ids: Vec<(String, Option<String>)> = playlists
+                        .iter()
+                        .map(|p| (p.id.clone(), p.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &ids);
                     self.playlists = playlists;
                     self.playlists_pending = false;
                 }
@@ -558,6 +683,20 @@ impl FastubeApp {
                 });
             }
         }
+    }
+}
+
+/// Every playable track a search answer carries, for cover prefetching:
+/// the All layout's songs and videos, or the Tracks chip lists.
+fn results_tracks(
+    results: &fastube_core::models::FilteredResults,
+) -> Vec<&fastube_core::models::Track> {
+    match results {
+        fastube_core::models::FilteredResults::Sections(page) => {
+            page.songs.iter().chain(page.videos.iter()).collect()
+        }
+        fastube_core::models::FilteredResults::Tracks(tracks) => tracks.iter().collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -613,12 +752,19 @@ impl eframe::App for FastubeApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // The window's X hides to the tray while the tray exists: playback
-        // keeps going (the M4 exit item). The tray's Show brings it back.
+        // The window's close hides to the tray while the tray exists:
+        // playback keeps going (the M4 exit item). The tray's Show brings
+        // it back. With the custom title bar, both Alt+F4 (a real
+        // close request) and the drawn close button land here.
         let close_requested = ui.ctx().input(|input| input.viewport().close_requested());
-        if close_requested && self.tray.is_some() && !self.exiting {
-            ui.ctx()
-                .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+        let wants_hide = (close_requested && self.tray.is_some() && !self.exiting)
+            || (self.hide_to_tray && self.tray.is_some());
+        self.hide_to_tray = false;
+        if wants_hide {
+            if close_requested {
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Visible(false));
         }

@@ -159,7 +159,8 @@ origin = "ported:TubeFast@d491557"
 license = "MIT"
 notice = false
 
-# Cover store and painter, ported nearly verbatim.
+# Cover store and painter, ported nearly verbatim; M4.5 adds the
+# extracted-accent store the dynamic accent feeds from.
 [[file]]
 path = "windows/crates/fastube-windows/src/cover.rs"
 origin = "ported:TubeFast@d491557"
@@ -174,7 +175,8 @@ license = "MIT"
 notice = false
 
 # App shell state and frame orchestration (logic/ui split, drain/maintain
-# cycles), adapted to the fastube engine; sign-in and tray added fresh.
+# cycles), adapted to the fastube engine; sign-in, tray, the M4.5 search
+# chips/backdrop wiring, and the accent sync added fresh.
 [[file]]
 path = "windows/crates/fastube-windows/src/app.rs"
 origin = "ported:TubeFast@d491557"
@@ -183,8 +185,10 @@ notice = false
 
 # The four widgets and the three bars are Spotifast-derived component
 # ports through TubeFast (notice = true each), adapted to the tokens and
-# the M4 layout facts; stock egui 0.37 already carries the fork's unified
-# Panel and logic/ui App split, so the port stays close to the source.
+# the M4 layout facts, then to the M4.5 restyle (title-bar merge, seek
+# strip, hover-play rows, decor slot in the search field, backdrop
+# panels); stock egui 0.37 already carries the fork's unified Panel and
+# logic/ui App split, so the port stays close to the source.
 [[file]]
 path = "windows/crates/fastube-windows/src/ui/components/slider.rs"
 origin = "ported:Spotifast"
@@ -221,8 +225,11 @@ origin = "ported:Spotifast"
 license = "MIT"
 notice = true
 
+# M4.5: the top bar became the merged custom title bar (same widget
+# mechanics, fresh window-chrome parts: drag, caption buttons, account
+# disc).
 [[file]]
-path = "windows/crates/fastube-windows/src/ui/topbar.rs"
+path = "windows/crates/fastube-windows/src/ui/title_bar.rs"
 origin = "ported:Spotifast"
 license = "MIT"
 notice = true

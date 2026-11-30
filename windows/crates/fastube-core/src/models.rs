@@ -378,6 +378,10 @@ pub struct PlaylistSummary {
     pub title: String,
     /// Track count when the API exposes it, else 0.
     pub count: u32,
+    /// The card's cover URL when the two-row item carries one (sidebar
+    /// thumbnails).
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
 }
 
 /// An artist page: header, top tracks, discography shelves.

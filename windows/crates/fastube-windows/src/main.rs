@@ -19,6 +19,10 @@ fn main() {
             .with_title("FasTUBE")
             .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([760.0, 480.0])
+            // The M4.5 borderless shell: the title bar is drawn (merged
+            // with the top bar); the seek strip rides the window's top
+            // edge.
+            .with_decorations(false)
             .with_icon(icon_data()),
         ..Default::default()
     };

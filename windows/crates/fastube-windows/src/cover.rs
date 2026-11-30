@@ -14,6 +14,10 @@ const BUDGET: usize = 512;
 #[derive(Default)]
 pub struct CoverStore {
     map: HashMap<String, TextureHandle>,
+    /// The dominant colour the artwork job extracted, by id (the dynamic
+    /// accent feeds from here when the track turns current, whenever the
+    /// art landed - before or after the click).
+    accents: HashMap<String, [u8; 3]>,
     /// Oldest first, for eviction.
     order: Vec<String>,
     /// Requests already in flight, so a page does not re-fetch every frame.
@@ -21,21 +25,35 @@ pub struct CoverStore {
 }
 
 impl CoverStore {
-    pub fn insert(&mut self, ctx: &egui::Context, video_id: String, image: egui::ColorImage) {
+    pub fn insert(
+        &mut self,
+        ctx: &egui::Context,
+        video_id: String,
+        image: egui::ColorImage,
+        accent: [u8; 3],
+    ) {
         let texture = ctx.load_texture(video_id.clone(), image, egui::TextureOptions::LINEAR);
         if !self.map.contains_key(&video_id) {
             self.order.push(video_id.clone());
         }
         self.map.insert(video_id.clone(), texture);
+        self.accents.insert(video_id.clone(), accent);
         self.pending.remove(&video_id);
         while self.order.len() > BUDGET {
             let oldest = self.order.remove(0);
             self.map.remove(&oldest);
+            self.accents.remove(&oldest);
         }
     }
 
     pub fn get(&self, video_id: &str) -> Option<&TextureHandle> {
         self.map.get(video_id)
+    }
+
+    /// The dominant colour extracted for this artwork, when its cover
+    /// landed.
+    pub fn accent_of(&self, video_id: &str) -> Option<[u8; 3]> {
+        self.accents.get(video_id).copied()
     }
 
     pub fn is_pending(&self, video_id: &str) -> bool {

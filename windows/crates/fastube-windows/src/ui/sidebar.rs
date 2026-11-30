@@ -1,10 +1,10 @@
-//! The left sidebar: the FasTUBE brand row with its F monogram, the nav
-//! rows (Home / Explore / Search), the "Your playlists" section with the
-//! sign-in pill or the signed-in playlist list, and Settings pinned to the
-//! bottom. Row mechanics ported from TubeFast's sidebar; the geometry and
-//! the brand are the M4 spec.
+//! The left sidebar: the nav rows (Home, Explore; the Search item moved
+//! into the title bar's pill in M4.5), the "PLAYLISTS" section with the
+//! sign-in pill or the signed-in playlist list (cover art, title, faint
+//! track count), and Settings pinned to the bottom. Row mechanics ported
+//! from TubeFast's sidebar; the geometry and the brand are the M4 spec.
 
-use egui::{Align, Layout, Margin, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
+use egui::{Margin, Rect, Sense, Vec2, pos2, vec2};
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
@@ -26,7 +26,7 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
         .show_separator_line(false)
         .frame(
             egui::Frame::new()
-                .fill(palette.window)
+                .fill(egui::Color32::TRANSPARENT)
                 .inner_margin(Margin {
                     left: 12,
                     right: 8,
@@ -40,10 +40,6 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
 }
 
 fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
-    ui.add_space(2.0);
-    brand_row(ui, palette);
-    ui.add_space(14.0);
-
     if nav_row(
         ui,
         palette,
@@ -66,18 +62,6 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     {
         app.nav.go(Route::Explore);
     }
-    if nav_row(
-        ui,
-        palette,
-        Icon::Search,
-        "Search",
-        app.nav.route == Route::Search,
-    )
-    .clicked()
-    {
-        app.nav.focus_search = true;
-        app.nav.go(Route::Search);
-    }
 
     ui.add_space(10.0);
     ui.painter().hline(
@@ -95,7 +79,7 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         .id_salt("sidebar-scroll")
         .show(ui, |ui| {
             ui.set_min_height(available);
-            section_header(ui, palette, "Your playlists");
+            section_header(ui, palette, "PLAYLISTS");
             ui.add_space(6.0);
             if app.signin_running() {
                 ui.add_space(ITEM_PADDING);
@@ -109,18 +93,18 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
                 }
                 for playlist in &app.playlists {
                     let selected = app.selected_playlist.as_deref() == Some(playlist.id.as_str());
-                    let response = playlist_row(ui, palette, &playlist.title, selected);
+                    let response = playlist_row(ui, palette, &app.covers, playlist, selected);
                     if response.clicked() {
                         app.selected_playlist = Some(playlist.id.clone());
                     }
                 }
             } else {
                 ui.add_space(4.0);
-                let mut sign_in_ui =
-                    ui.new_child(UiBuilder::new().layout(Layout::left_to_right(Align::Center)));
-                if theme::pill_button(&mut sign_in_ui, palette, "Sign in", true).clicked() {
-                    app.begin_signin();
-                }
+                ui.horizontal(|sign_in_ui| {
+                    if theme::pill_button(sign_in_ui, palette, "Sign in", true).clicked() {
+                        app.begin_signin();
+                    }
+                });
                 ui.add_space(4.0);
                 theme::subtle(ui, palette, "Bring your YouTube Music library.");
             }
@@ -140,54 +124,6 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     }
 }
 
-/// The FasTUBE brand: the F monogram (a painter-drawn rounded square with
-/// an F, the tokens' purple) and the wordmark.
-fn brand_row(ui: &mut egui::Ui, palette: &Palette) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::hover());
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
-    let cy = rect.center().y;
-    let mark = Rect::from_center_size(pos2(rect.left() + 18.0, cy), Vec2::splat(28.0));
-    let painter = ui.painter();
-    painter.rect_filled(mark, 8.0, TOKENS.color.accent_fallback);
-    // The F: stem plus two arms, in the near-black ink an accent takes.
-    let ink = TOKENS
-        .color
-        .accent_fallback
-        .lerp_to_gamma(egui::Color32::BLACK, 0.92);
-    let stem_left = mark.left() + 10.0;
-    let stem_width = 2.5;
-    let top = mark.top() + 6.0;
-    let bottom = mark.bottom() - 6.0;
-    let arm_len = 8.0;
-    painter.rect_filled(
-        Rect::from_min_size(pos2(stem_left, top), vec2(stem_width, bottom - top)),
-        1.0,
-        ink,
-    );
-    painter.rect_filled(
-        Rect::from_min_size(pos2(stem_left, top), vec2(arm_len, stem_width)),
-        1.0,
-        ink,
-    );
-    painter.rect_filled(
-        Rect::from_min_size(
-            pos2(stem_left, top + (bottom - top) * 0.42),
-            vec2(arm_len - 1.5, stem_width),
-        ),
-        1.0,
-        ink,
-    );
-    painter.text(
-        pos2(mark.right() + 10.0, cy),
-        egui::Align2::LEFT_CENTER,
-        "FasTUBE",
-        theme::bold(17.0),
-        palette.text,
-    );
-}
-
 fn section_header(ui: &mut egui::Ui, palette: &Palette, label: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 24.0), Sense::hover());
     if ui.is_rect_visible(rect) {
@@ -195,19 +131,20 @@ fn section_header(ui: &mut egui::Ui, palette: &Palette, label: &str) {
             pos2(rect.left() + 6.0, rect.center().y),
             egui::Align2::LEFT_CENTER,
             label,
-            theme::medium(12.5),
+            theme::medium(11.5),
             palette.dim,
         );
     }
 }
 
-/// One saved-playlist row: a 44px placeholder cover, the title, hover
-/// fill, and the selected tint. (Pages arrive in M5; selecting is all a
-/// click does in M4.)
+/// One saved-playlist row: the cover (placeholder until the artwork job
+/// lands it), the title, and the faint "N tracks" line. (Pages arrive in
+/// M5; selecting is all a click does for now.)
 fn playlist_row(
     ui: &mut egui::Ui,
     palette: &Palette,
-    title: &str,
+    covers: &crate::cover::CoverStore,
+    playlist: &fastube_core::models::PlaylistSummary,
     selected: bool,
 ) -> egui::Response {
     let (rect, response) =
@@ -228,12 +165,19 @@ fn playlist_row(
             palette.surface_hover.gamma_multiply(0.7),
         );
     }
-    painter.rect_filled(art, 4.0, palette.surface);
-    crate::theme::paint_icon(ui, Icon::ListMusic, art, 20.0, palette.secondary);
+    crate::cover::paint_cover(
+        ui,
+        palette,
+        covers,
+        Some(playlist.id.as_str()),
+        art,
+        4.0,
+        Icon::ListMusic,
+    );
     let text_left = art.right() + 12.0;
     let text_right = rect.right() - 8.0;
     // Ellipsize at the panel edge instead of clipping mid-word.
-    let mut title_cut = title.to_string();
+    let mut title_cut = playlist.title.clone();
     while !title_cut.is_empty()
         && ui
             .painter()
@@ -244,11 +188,19 @@ fn playlist_row(
     {
         title_cut.pop();
     }
-    if title_cut.chars().count() < title.chars().count() && !title_cut.is_empty() {
+    if title_cut.chars().count() < playlist.title.chars().count() && !title_cut.is_empty() {
         title_cut.push('…');
     }
+    let count_line = if playlist.count > 0 {
+        format!("{} tracks", playlist.count)
+    } else {
+        String::new()
+    };
+    // Title centred when it stands alone; over the faint count line it
+    // sits a touch above center.
+    let title_cy = if count_line.is_empty() { cy } else { cy - 8.0 };
     painter.text(
-        pos2(text_left, cy),
+        pos2(text_left, title_cy),
         egui::Align2::LEFT_CENTER,
         title_cut,
         theme::medium(14.0),
@@ -258,6 +210,15 @@ fn playlist_row(
             palette.text
         },
     );
+    if !count_line.is_empty() {
+        painter.text(
+            pos2(text_left, cy + 9.0),
+            egui::Align2::LEFT_CENTER,
+            count_line,
+            theme::regular(11.5),
+            palette.dim,
+        );
+    }
     theme::focus_ring(ui, &response);
     response
 }

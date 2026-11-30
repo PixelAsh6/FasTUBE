@@ -974,6 +974,9 @@ fn parse_library_playlists(node: &Value) -> Vec<PlaylistSummary> {
             id,
             title,
             count: library_playlist_count(renderer),
+            thumbnail_url: renderer
+                .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
+                .and_then(pick_thumbnail),
         });
     }
     out
@@ -1511,7 +1514,15 @@ mod tests {
                         "musicTwoRowItemRenderer": {
                             "title": { "runs": [{ "text": "Road trips" }] },
                             "subtitle": { "runs": [{ "text": "Playlist \u{2022} 23 songs" }] },
-                            "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLabc123" } }
+                            "navigationEndpoint": { "browseEndpoint": { "browseId": "VLPLabc123" } },
+                            "thumbnailRenderer": {
+                                "musicThumbnailRenderer": {
+                                    "thumbnail": { "thumbnails": [
+                                        { "url": "https://i.ytimg.com/vi/abc/xs60.jpg", "width": 60, "height": 60 },
+                                        { "url": "https://i.ytimg.com/vi/abc/xl544.jpg", "width": 544, "height": 544 }
+                                    ] }
+                                }
+                            }
                         }
                     },
                     {
@@ -1560,8 +1571,14 @@ mod tests {
         assert_eq!(out[0].id, "PLabc123", "VL prefix stripped");
         assert_eq!(out[0].title, "Road trips");
         assert_eq!(out[0].count, 23);
+        assert_eq!(
+            out[0].thumbnail_url.as_deref(),
+            Some("https://i.ytimg.com/vi/abc/xl544.jpg"),
+            "the card cover rides along"
+        );
         assert_eq!(out[1].id, "PLbig456");
         assert_eq!(out[1].count, 1024, "thousands separators tolerated");
+        assert_eq!(out[1].thumbnail_url, None, "cover-less cards stay None");
     }
 
     #[test]

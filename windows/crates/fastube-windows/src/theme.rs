@@ -31,6 +31,7 @@ pub struct Palette {
     /// The central content area.
     pub content: Color32,
     pub surface: Color32,
+    pub surface_raised: Color32,
     pub surface_hover: Color32,
     pub surface_active: Color32,
     pub outline: Color32,
@@ -58,6 +59,7 @@ impl Palette {
             panel: c.base,
             content: c.content,
             surface: c.surface,
+            surface_raised: c.surface_raised,
             surface_hover: c.hover,
             surface_active: c.active,
             outline: c.outline,

@@ -51,6 +51,8 @@ icons! {
     /// Every icon the interface draws.
     pub enum Icon {
         Search => "search",
+        Headphones => "headphones",
+        RotateCw => "rotate-cw",
         House => "house",
         Compass => "compass",
         Library => "library",
