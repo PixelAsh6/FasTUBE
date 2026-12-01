@@ -838,6 +838,24 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 if let Target::Album(id) | Target::Playlist(id) = &c.target {
                     widgets::download_veil(ui, img, theme::thumb_radius(), id);
                 }
+                // The song rows' hover: the cover dims and grows a play arrow, and
+                // clicking the cover plays the playlist (the row itself still opens it).
+                if h > 0.0 {
+                    ui.painter().rect_filled(
+                        img,
+                        theme::thumb_radius(),
+                        theme::shade(crate::preset::active().app.row_look.image_dim * h),
+                    );
+                    widgets::play_triangle(ui, img.center(), 7.0, theme::with_alpha(Color32::WHITE, h));
+                }
+                let cover = named(
+                    ui.interact(img, resp.id.with("cover"), Sense::click()),
+                    crate::tr!("ui-play"),
+                )
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                if cover.clicked() {
+                    app.actions.push(Action::PlayCollection(c.target.clone(), false));
+                }
                 // Pinned: a badge on the cover's corner, on the rail too.
                 if pinned {
                     let at = img.right_bottom() - vec2(1.0, 1.0);
@@ -2159,9 +2177,10 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             ui.painter()
                 .rect_filled(rect, 1.5, theme::with_alpha(c, 0.32));
             if let Some(p) = peak {
-                let cap = theme::lerp_color(c, Color32::WHITE, 0.55);
+                // The cap reads as the column's bright tip, in the bar's own colour.
+                let cap = theme::lerp_color(c, Color32::WHITE, 0.35);
                 ui.painter()
-                    .rect_filled(p, 1.0, theme::with_alpha(cap, 0.6));
+                    .rect_filled(p, 1.0, theme::with_alpha(cap, 0.8));
             }
         }
         // The bands move about every 21 ms: 30 fps keeps them alive without drawing
@@ -3724,8 +3743,9 @@ pub fn toast(app: &mut App, ctx: &egui::Context, now: f64) {
 /// How many thin bars the bar's visualizer shows (the spectrum's 24 bands,
 /// interpolated between).
 const BAR_VIZ_BARS: usize = 64;
-/// How fast a bar falls, in full heights per second: Winamp's rate, as Spotifast's.
-const VIZ_FALL: f32 = 12.0;
+/// How fast a bar falls, in full heights per second: Winamp's twelve sixteenths of a
+/// row each sixtieth of a second over fifteen rows, as Spotifast's analyser has it.
+const VIZ_FALL: f32 = 3.0;
 /// How long a peak cap hangs above its band before it drops, and how fast it then
 /// falls, in heights per second squared (Spotifast's constants).
 const VIZ_PEAK_HOLD: f32 = 0.35;

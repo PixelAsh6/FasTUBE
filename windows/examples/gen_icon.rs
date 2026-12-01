@@ -4,27 +4,25 @@
 //! Run: `cargo run --example gen_icon` (resvg is a dev dependency for this).
 
 use anyhow::Context as _;
-use image::{Rgba, RgbaImage, imageops::FilterType};
+use image::{Rgba, RgbaImage};
 
-/// One big render, Lanczos down per size (the magick recipe: -density 384 + resize).
-const MASTER: u32 = 1024;
-/// The sizes the .ico carries.
-const ICO_SIZES: [u32; 8] = [256, 64, 48, 40, 32, 24, 20, 16];
+/// The sizes the .ico carries, the set upstream ships: each rendered straight from the
+/// vector at its own size (rendering once big and shrinking makes thin lines ragged).
+const SIZES: [u32; 6] = [256, 128, 64, 48, 32, 16];
 /// The radial gradient's darkest stop: what the badge's corners fill with, so a badge
 /// cut to a circle has no see-through notches.
 const BADGE_FILL: [u8; 3] = [0x2E, 0x10, 0x65];
 
 fn main() -> anyhow::Result<()> {
     let svg = std::fs::read("assets/icon/icon.svg")?;
-    let master = render(&svg, MASTER)?;
-    let img = image::imageops::resize(&master, 256, 256, FilterType::Lanczos3);
+    let img = render(&svg, 256)?;
     img.save("assets/icon/icon.png")?;
 
     // The .ico: one PNG blob per size, in an ICO container (Vista+ reads PNG entries).
-    let sizes = ICO_SIZES.to_vec();
+    let sizes = SIZES.to_vec();
     let mut blobs = Vec::new();
     for s in &sizes {
-        let scaled = image::imageops::resize(&master, *s, *s, FilterType::Lanczos3);
+        let scaled = render(&svg, *s)?;
         let mut png = std::io::Cursor::new(Vec::new());
         scaled.write_to(&mut png, image::ImageFormat::Png)?;
         blobs.push(png.into_inner());
@@ -53,7 +51,7 @@ fn main() -> anyhow::Result<()> {
 
     // The badge: the same square, corners filled from the gradient's dark stop. The
     // YT Music variant (upstream's) gets its badge from its own SVG, same way.
-    let mut badge = image::imageops::resize(&master, 128, 128, FilterType::Lanczos3);
+    let mut badge = render(&svg, 128)?;
     flatten_transparent(&mut badge);
     badge.save("assets/badge/classic.png")?;
     let official = std::fs::read("assets/icon/variants/official.svg")?;
