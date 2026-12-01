@@ -45,3 +45,4 @@ desktop.ini
 # kittest snapshot debug images
 windows/crates/fastube-windows/tests/snapshots/*.diff.png
 windows/crates/fastube-windows/tests/snapshots/*.old.png
+windows/crates/fastube-windows/tests/snapshots/*.new.png
