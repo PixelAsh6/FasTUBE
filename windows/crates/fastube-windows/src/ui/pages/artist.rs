@@ -68,9 +68,9 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
                 ui,
                 palette,
                 &app.covers,
-                row_model(app, track, None, show_add),
+                row_model(app, &track, None, show_add),
             );
-            handle_clicks(app, palette, clicks, track);
+            handle_clicks(app, palette, clicks, &track);
             ui.add_space(2.0);
         }
         ui.add_space(12.0);

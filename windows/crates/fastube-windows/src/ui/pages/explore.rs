@@ -30,7 +30,15 @@ pub fn content(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     ui.add_space(16.0);
     let albums = app.new_releases.clone();
     match albums {
-        Some(albums) => shelf_strip(app, ui, palette, "New releases", &albums),
+        Some(albums) => {
+            // The strip lays the shared card model out: the release cards
+            // project onto it (artist/year subtitle, ready to open).
+            let cards: Vec<fastube_core::models::MediaCard> = albums
+                .iter()
+                .map(fastube_core::models::MediaCard::from)
+                .collect();
+            shelf_strip(app, ui, palette, "New releases", &cards);
+        }
         None if app.new_releases_pending => loading_line(ui, palette, "Loading new releases..."),
         None => {}
     }
