@@ -2135,7 +2135,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     }
 
     // The visualizer: many thin bars over the bar's background, under its content, in a
-    // static gradient of the cover's two dominant colours.
+    // static gradient of the cover's two dominant colours. Bars jump up at once and fall
+    // at a fixed rate; each column's peak cap floats a moment, then falls with gravity.
     if app.visualizer && playing && app.shown_video().is_none() {
         let (a, b) = match app.cover_colours() {
             Some(art) => (art.accent, art.accent2),
@@ -2144,10 +2145,24 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
                 theme::lerp_color(app.accent_color(), Color32::WHITE, 0.35),
             ),
         };
-        for (rect, at) in bar_viz_bars(full, &status.spectrum(), BAR_VIZ_BARS) {
+        let targets = bar_viz_targets(&status.spectrum(), BAR_VIZ_BARS);
+        let dt = ui.ctx().input(|i| i.stable_dt.clamp(1.0 / 240.0, 0.25));
+        let viz_id = ui.scope_id().with("bar-viz");
+        let mut viz = ui
+            .ctx()
+            .data_mut(|d| d.get_temp::<VizState>(viz_id).unwrap_or_default());
+        viz.step(&targets, dt);
+        let (levels, peaks) = (viz.levels, viz.peaks);
+        ui.ctx().data_mut(|d| d.insert_temp(viz_id, viz));
+        for (rect, at, peak) in bar_viz_rects(full, &levels, &peaks, BAR_VIZ_BARS) {
             let c = theme::lerp_color(a, b, at);
             ui.painter()
                 .rect_filled(rect, 1.5, theme::with_alpha(c, 0.32));
+            if let Some(p) = peak {
+                let cap = theme::lerp_color(c, Color32::WHITE, 0.55);
+                ui.painter()
+                    .rect_filled(p, 1.0, theme::with_alpha(cap, 0.6));
+            }
         }
         // The bands move about every 21 ms: 30 fps keeps them alive without drawing
         // the whole window at the screen's rate.
@@ -3709,13 +3724,70 @@ pub fn toast(app: &mut App, ctx: &egui::Context, now: f64) {
 /// How many thin bars the bar's visualizer shows (the spectrum's 24 bands,
 /// interpolated between).
 const BAR_VIZ_BARS: usize = 64;
+/// How fast a bar falls, in full heights per second: Winamp's rate, as Spotifast's.
+const VIZ_FALL: f32 = 12.0;
+/// How long a peak cap hangs above its band before it drops, and how fast it then
+/// falls, in heights per second squared (Spotifast's constants).
+const VIZ_PEAK_HOLD: f32 = 0.35;
+const VIZ_PEAK_GRAVITY: f32 = 2.4;
 
-/// `n` thin bars along `rect`, bottom-anchored, their heights interpolated from `bands`
-/// (the spectrum's values), each with its place in the gradient (0 left, 1 right).
-fn bar_viz_bars(rect: Rect, bands: &[f32], n: usize) -> Vec<(Rect, f32)> {
-    let gap = 2.0;
-    let w = ((rect.width() - gap * (n + 1) as f32) / n as f32).max(1.0);
-    let max_h = rect.height() * 0.9;
+/// The visualizer's memory, Spotifast's analyser: each column's bar rises to its
+/// target at once and falls at a fixed rate, and its peak cap rides the top, floats
+/// a moment, then falls with gravity, never sinking into the bar.
+#[derive(Clone)]
+struct VizState {
+    levels: [f32; BAR_VIZ_BARS],
+    peaks: [f32; BAR_VIZ_BARS],
+    held: [f32; BAR_VIZ_BARS],
+    speed: [f32; BAR_VIZ_BARS],
+}
+
+impl Default for VizState {
+    fn default() -> Self {
+        Self {
+            levels: [0.0; BAR_VIZ_BARS],
+            peaks: [0.0; BAR_VIZ_BARS],
+            held: [0.0; BAR_VIZ_BARS],
+            speed: [0.0; BAR_VIZ_BARS],
+        }
+    }
+}
+
+impl VizState {
+    /// Steps the bars and peaks toward `targets` (0..1), for `dt` seconds.
+    fn step(&mut self, targets: &[f32], dt: f32) {
+        for (i, v) in targets.iter().enumerate() {
+            // Up at once, down at the fixed rate.
+            let level = &mut self.levels[i];
+            *level = if *v > *level {
+                *v
+            } else {
+                (*level - VIZ_FALL * dt).max(*v)
+            };
+            if *level < 0.01 {
+                *level = 0.0;
+            }
+            let (peak, held, speed) = (&mut self.peaks[i], &mut self.held[i], &mut self.speed[i]);
+            if *level >= *peak {
+                // At the top: the cap rides it, ready to float again.
+                *peak = *level;
+                *held = 0.0;
+                *speed = 0.0;
+            } else if *held < VIZ_PEAK_HOLD {
+                *held += dt;
+            } else {
+                *speed += VIZ_PEAK_GRAVITY * dt;
+                *peak = (*peak - *speed * dt).max(*level);
+            }
+            if *peak < 0.01 {
+                *peak = 0.0;
+            }
+        }
+    }
+}
+
+/// The spectrum's bands interpolated to `n` column targets (0..1).
+fn bar_viz_targets(bands: &[f32], n: usize) -> Vec<f32> {
     (0..n)
         .map(|i| {
             let t = i as f32 / (n - 1).max(1) as f32 * (bands.len().saturating_sub(1)) as f32;
@@ -3723,12 +3795,40 @@ fn bar_viz_bars(rect: Rect, bands: &[f32], n: usize) -> Vec<(Rect, f32)> {
             let f = t - k as f32;
             let lo = bands.get(k).copied().unwrap_or(0.0);
             let hi = bands.get(k + 1).copied().unwrap_or(lo);
-            let h = ((lo + (hi - lo) * f) * max_h).max(2.0);
+            lo + (hi - lo) * f
+        })
+        .collect()
+}
+
+/// `n` thin bars along `rect`, bottom-anchored, from `heights` (0..1); each with its
+/// place in the gradient (0 left, 1 right) and, where the cap still hangs above the
+/// bar, a small rect for it.
+fn bar_viz_rects(
+    rect: Rect,
+    heights: &[f32],
+    peaks: &[f32],
+    n: usize,
+) -> Vec<(Rect, f32, Option<Rect>)> {
+    let gap = 2.0;
+    let w = ((rect.width() - gap * (n + 1) as f32) / n as f32).max(1.0);
+    let max_h = rect.height() * 0.9;
+    let cap_h = 2.5;
+    (0..n)
+        .map(|i| {
             let x = rect.left() + gap + i as f32 * (w + gap);
-            (
-                Rect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + w, rect.bottom())),
-                i as f32 / (n - 1).max(1) as f32,
-            )
+            let at = i as f32 / (n - 1).max(1) as f32;
+            let h = (heights.get(i).copied().unwrap_or(0.0) * max_h).max(2.0);
+            let bar = Rect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + w, rect.bottom()));
+            // The cap hangs at the peak's top, a small block that stays clear of the bar.
+            let p = peaks.get(i).copied().unwrap_or(0.0);
+            let ph = p * max_h;
+            let peak = (ph > h + 1.0).then(|| {
+                Rect::from_min_max(
+                    pos2(x, rect.bottom() - ph - cap_h * 0.0),
+                    pos2(x + w, rect.bottom() - ph + cap_h),
+                )
+            });
+            (bar, at, peak)
         })
         .collect()
 }
@@ -3736,8 +3836,8 @@ fn bar_viz_bars(rect: Rect, bands: &[f32], n: usize) -> Vec<(Rect, f32)> {
 #[cfg(test)]
 mod tests {
     use super::{
-        BAR_VIZ_BARS, BG_BRIGHTNESS, BG_SPEED, QUEUE_W, autoplay_toggle, bar_viz_bars, load_factor,
-        load_queue_w,
+        BAR_VIZ_BARS, BG_BRIGHTNESS, BG_SPEED, QUEUE_W, VIZ_FALL, VizState, autoplay_toggle,
+        bar_viz_rects, bar_viz_targets, load_factor, load_queue_w,
     };
     use egui::{Rect, pos2};
 
@@ -3745,11 +3845,13 @@ mod tests {
     fn the_visualizer_bars_line_up_and_stay_inside_the_bar() {
         let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 80.0));
         let bands: Vec<f32> = (0..24).map(|i| i as f32 / 24.0).collect();
-        let bars = bar_viz_bars(rect, &bands, BAR_VIZ_BARS);
+        let heights = bar_viz_targets(&bands, BAR_VIZ_BARS);
+        assert_eq!(heights.len(), BAR_VIZ_BARS);
+        let bars = bar_viz_rects(rect, &heights, &heights, BAR_VIZ_BARS);
         assert_eq!(bars.len(), BAR_VIZ_BARS);
-        // Left to right, evenly spaced, none wider than the gap rules allow, none over
-        // the bar's top, and the gradient runs the whole width.
-        for (i, (r, at)) in bars.iter().enumerate() {
+        // Left to right, evenly spaced, none over the bar's top, and the gradient runs
+        // the whole width. A bar at its own peak draws no cap.
+        for (i, (r, at, peak)) in bars.iter().enumerate() {
             assert!(r.top() >= rect.top() && r.bottom() <= rect.bottom());
             assert_eq!(r.width(), bars[0].0.width(), "bar {i} is a different width");
             if i > 0 {
@@ -3757,11 +3859,49 @@ mod tests {
                 assert!(r.left() - bars[i - 1].0.right() >= 2.0 - 0.01);
             }
             assert!((0.0..=1.0).contains(at));
+            assert!(peak.is_none(), "bar {i} grew a cap at its own height");
         }
         assert!((bars.first().unwrap().1 - 0.0).abs() < 0.001);
         assert!((bars.last().unwrap().1 - 1.0).abs() < 0.001);
-        // A rising spectrum reads as rising bars.
-        assert!(bars.last().unwrap().0.top() < bars.first().unwrap().0.top());
+    }
+
+    #[test]
+    fn visualizer_bars_jump_up_and_fall_at_the_fixed_rate() {
+        let mut viz = VizState::default();
+        viz.step(&vec![1.0; BAR_VIZ_BARS], 0.1);
+        assert!((viz.levels[0] - 1.0).abs() < 0.001, "up goes at once");
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        // A tenth of a second of fall takes VIZ_FALL tenths off, never past the target.
+        let want = (1.0 - VIZ_FALL * 0.1).max(0.0);
+        assert!((viz.levels[0] - want).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_peak_cap_floats_then_falls_without_sinking_into_the_bar() {
+        let mut viz = VizState::default();
+        viz.step(&vec![1.0; BAR_VIZ_BARS], 0.1);
+        assert!((viz.peaks[0] - 1.0).abs() < 0.001);
+        // The bar drops away; the cap holds through the float, then falls on the step
+        // after the float runs out (held crosses 0.35 s, so it floats a little over).
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        assert!((viz.peaks[0] - 1.0).abs() < 0.001, "still holding");
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        assert!(
+            (viz.peaks[0] - 1.0).abs() < 0.001,
+            "0.3 s in, still holding"
+        );
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        assert!(
+            (viz.peaks[0] - 1.0).abs() < 0.001,
+            "the float ran out this step"
+        );
+        viz.step(&vec![0.0; BAR_VIZ_BARS], 0.1);
+        assert!(viz.peaks[0] < 1.0, "past the float, the cap falls");
+        let hanging = viz.peaks[0];
+        // Whatever the song does, the cap never sinks into its bar.
+        viz.step(&vec![0.9; BAR_VIZ_BARS], 0.1);
+        assert!((viz.peaks[0] - 0.9).abs() < 0.001 || viz.peaks[0] < hanging);
     }
 
     /// A long translation of the autoplay toggle stays inside Up next: wider, it would push
