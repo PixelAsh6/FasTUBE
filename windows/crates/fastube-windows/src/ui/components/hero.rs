@@ -205,7 +205,7 @@ pub fn hero(
             .max_rect(disc_rect)
             .layout(Layout::centered_and_justified(Direction::LeftToRight)),
     );
-    let is_target = &app.playback.origin == &spec.origin;
+    let is_target = app.playback.origin == spec.origin;
     let playing = app
         .player
         .as_ref()

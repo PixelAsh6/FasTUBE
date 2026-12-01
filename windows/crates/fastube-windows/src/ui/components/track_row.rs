@@ -374,8 +374,7 @@ pub fn track_row(
 fn overlay_click(ui: &mut egui::Ui, rect: Rect, label: &str) -> egui::Response {
     let response = ui.allocate_rect(rect, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    response
+    response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
 /// The M5 click wiring every row surface shares (search, the queue

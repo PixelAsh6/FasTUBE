@@ -215,7 +215,7 @@ async fn catalog_client<'a>(
         *cache = Some((cookie.to_owned(), fresh));
     }
     CatalogClient::Cached(
-        &cache
+        cache
             .as_ref()
             .map(|(_, client)| client)
             .expect("the cache entry is present"),
