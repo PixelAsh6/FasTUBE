@@ -370,8 +370,8 @@ pub fn track_row(
 /// A click target laid over an already-painted label: registered after
 /// the row's hit target, so it wins its pixels without disturbing the
 /// layout (`allocate_rect` reserves nothing, the rect is already in the
-/// row).
-fn overlay_click(ui: &mut egui::Ui, rect: Rect, label: &str) -> egui::Response {
+/// row). Shared with the playlist table's rows.
+pub(crate) fn overlay_click(ui: &mut egui::Ui, rect: Rect, label: &str) -> egui::Response {
     let response = ui.allocate_rect(rect, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
     response.on_hover_cursor(egui::CursorIcon::PointingHand)

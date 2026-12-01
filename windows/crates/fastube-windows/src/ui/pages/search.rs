@@ -5,9 +5,9 @@
 //! then the Artists / Albums / Playlists / Videos shelves below), and the
 //! per-chip filtered lists. The playback cards are live: song targets
 //! compare the current video id, artist/album targets compare the
-//! queue's origin tag, and their buttons toggle or fetch-and-play. The
-//! pages themselves (artist discographies, album pages) are the pages
-//! milestone; playlist cards stay inert until then.
+//! queue's origin tag, and their buttons toggle or fetch-and-play. Every
+//! card navigates: album and playlist cards open their pages, and the
+//! best-match card's artist line opens the artist.
 
 use egui::{Align, Align2, Color32, Direction, Layout, Rect, Sense, UiBuilder, Vec2, pos2, vec2};
 
@@ -397,12 +397,30 @@ fn best_card(
         }
     }
     card.add_space(2.0);
-    theme::text(
-        &mut card,
-        &best.subtitle,
-        theme::regular(12.5),
-        palette.secondary,
-    );
+    // The artist line is a link when the card's subtitle run names the
+    // artist page (the click rule on every surface: the best-match
+    // card's artist line opens the artist).
+    match best.artist_browse_id.as_deref() {
+        Some(browse_id) => {
+            let line = theme::link(
+                &mut card,
+                &best.subtitle,
+                theme::regular(12.5),
+                palette.secondary,
+            );
+            if line.clicked() {
+                app.nav.go(Route::Artist(browse_id.to_owned()));
+            }
+        }
+        None => {
+            theme::text(
+                &mut card,
+                &best.subtitle,
+                theme::regular(12.5),
+                palette.secondary,
+            );
+        }
+    }
 
     // The live play/pause disc bottom-right. Playlist cards open the
     // playlist page from the same spot.
@@ -590,6 +608,7 @@ fn best_result_track(best: &BestResult) -> Track {
         is_episode: false,
         album_id: None,
         artist_id: None,
+        album: None,
     }
 }
 
@@ -602,7 +621,9 @@ fn card_subtitle(primary: &str, year: Option<&str>) -> String {
 
 /// One square card: art on top, title, subtitle. `playable` cards (the
 /// album cards, the round-4 verdict) carry the always-visible play disc
-/// and clicking the card plays it; the rest stay inert (hover says so).
+/// and clicking the card plays it; every card opens its page on click
+/// (the card nav is wired by the caller) - the old hover-only sense left
+/// the playlist cards dead, so the sense is click for all of them now.
 /// The hover fill carries the ambient accent (never grey) and the text
 /// stays white over it.
 #[allow(clippy::too_many_arguments)]
@@ -616,14 +637,7 @@ fn collection_card(
     size: f32,
     playable: bool,
 ) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(
-        vec2(size, size + 44.0),
-        if playable {
-            Sense::click()
-        } else {
-            Sense::hover()
-        },
-    );
+    let (rect, response) = ui.allocate_exact_size(vec2(size, size + 44.0), Sense::click());
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if response.hovered() {

@@ -246,7 +246,12 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, rail: bo
                 }
                 return;
             }
-            if app.playlists.is_empty() && !app.playlists_loading() {
+            // The empty message is only honest after a landed fetch that
+            // returned zero: never while a fetch is pending (the old
+            // fallback rendered it mid-flight and flickered against the
+            // list), and never after a bare failure. While loading or
+            // unloaded the section simply stays quiet.
+            if app.playlists.is_empty() && app.playlists_ready() && !app.playlists_loading() {
                 if !rail {
                     ui.add_space(ITEM_PADDING);
                     theme::subtle(ui, palette, "No playlists on this account yet.");

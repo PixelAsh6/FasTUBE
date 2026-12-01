@@ -24,6 +24,22 @@ fn track_linked(
     album_id: Option<&str>,
     artist_id: Option<&str>,
 ) -> Track {
+    track_of(id, title, author, secs, album_id, artist_id, None)
+}
+
+/// A track whose row words everything the table and the click split
+/// read: the album navigation, the artist navigation and the album
+/// display name (the playlist table's ALBUM column).
+#[allow(clippy::too_many_arguments)]
+fn track_of(
+    id: &str,
+    title: &str,
+    author: &str,
+    secs: u64,
+    album_id: Option<&str>,
+    artist_id: Option<&str>,
+    album: Option<&str>,
+) -> Track {
     Track {
         video_id: id.to_owned(),
         title: title.to_owned(),
@@ -34,6 +50,7 @@ fn track_linked(
         is_episode: false,
         album_id: album_id.map(str::to_owned),
         artist_id: artist_id.map(str::to_owned),
+        album: album.map(str::to_owned),
     }
 }
 
@@ -87,6 +104,7 @@ fn fixture_search_page(query: &str) -> SearchPage {
             title: "One More Time".to_owned(),
             subtitle: "Song • Daft Punk • 2001".to_owned(),
             id: "two".to_owned(),
+            artist_browse_id: Some("UCdaftpunk".to_owned()),
             thumbnail_url: None,
         }),
         songs: vec![
@@ -289,6 +307,9 @@ fn fixture_album_page() -> fastube_core::models::AlbumPage {
         subtitle: "Album".into(),
         second_subtitle: "5 songs, 25 minutes".into(),
         thumbnail_url: None,
+        description: Some(
+            "Discovery is the second studio album by Daft Punk, released in 2001.".to_owned(),
+        ),
         tracks: vec![
             track_linked(
                 "one",
@@ -382,30 +403,38 @@ fn fixture_playlist_page() -> fastube_core::models::PlaylistPage {
         subtitle: "Playlist".into(),
         second_subtitle: "3 songs, 14 minutes".into(),
         thumbnail_url: None,
+        description: Some(
+            "Late-night synth and city lights, sequenced for the drive home.".to_owned(),
+        ),
         tracks: vec![
-            track_linked(
+            track_of(
                 "one",
                 "Digital Love",
                 "Daft Punk",
                 298,
                 Some("MPREbdiscovery"),
                 Some("UCdaftpunk"),
+                Some("Discovery"),
             ),
-            track_linked(
+            track_of(
                 "eight",
                 "Nightcall",
                 "Kavinsky",
                 258,
                 Some("MPREboutrun"),
                 Some("UCkavinsky"),
+                Some("OutRun"),
             ),
-            track_linked(
+            // The table's blank-cell rule: a row worded no album keeps
+            // its spacing with an empty cell.
+            track_of(
                 "nine",
                 "Midnight City",
                 "M83",
                 244,
-                Some("MPREbm83"),
+                None,
                 Some("UCm83"),
+                None,
             ),
         ],
     }

@@ -173,18 +173,42 @@ fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
             .layout(Layout::top_down(Align::Min)),
     );
     text_ui.spacing_mut().item_spacing.y = 2.0;
+    // The one click rule in the bar: the TITLE opens the track's album
+    // page, the ARTIST line the artist page (each only where the parsed
+    // row carries the navigation).
     let title = theme::link(
         &mut text_ui,
         &track.title,
         theme::medium(14.0),
         palette.text,
     );
-    let author = theme::text(
-        &mut text_ui,
-        &track.author,
-        theme::regular(12.0),
-        palette.secondary,
-    );
+    if title.clicked()
+        && let Some(album_id) = &track.album_id
+    {
+        app.nav
+            .go(crate::state::nav::Route::Album(album_id.clone()));
+    }
+    let artist_id = track.artist_id.clone();
+    let author = if artist_id.is_some() {
+        theme::link(
+            &mut text_ui,
+            &track.author,
+            theme::regular(12.0),
+            palette.secondary,
+        )
+    } else {
+        theme::text(
+            &mut text_ui,
+            &track.author,
+            theme::regular(12.0),
+            palette.secondary,
+        )
+    };
+    if author.clicked()
+        && let Some(artist_id) = artist_id
+    {
+        app.nav.go(crate::state::nav::Route::Artist(artist_id));
+    }
     // The +/... pair hugs the text: one fixed gap past whatever the
     // title and artist lines actually used (the labels elide inside the
     // reserved window, so a long title parks the pair at the window's

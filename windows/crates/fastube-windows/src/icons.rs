@@ -88,6 +88,7 @@ icons! {
         Loader => "loader-circle",
         User => "user",
         Menu => "menu",
+        Clock => "clock",
     }
 }
 

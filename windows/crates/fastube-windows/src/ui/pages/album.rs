@@ -28,14 +28,23 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         label: &page.artist,
         browse_id: page.artist_browse_id.as_deref(),
     }];
-    // The meta line prefers the count/length wording; the year stands
-    // alone when the header words no counts.
-    let meta = if page.second_subtitle.is_empty() {
-        page.year.clone().unwrap_or_default()
-    } else {
-        page.second_subtitle.clone()
-    };
-    let HeroClicks { play, links } = hero(
+    // The meta line: the year first, then the count/length wording the
+    // header words (either part may be absent).
+    let mut meta_parts: Vec<String> = Vec::new();
+    if let Some(year) = &page.year
+        && !year.is_empty()
+    {
+        meta_parts.push(year.clone());
+    }
+    if !page.second_subtitle.is_empty() {
+        meta_parts.push(page.second_subtitle.clone());
+    }
+    let meta = meta_parts.join(" • ");
+    let HeroClicks {
+        play,
+        shuffle,
+        links,
+    } = hero(
         app,
         ui,
         palette,
@@ -44,6 +53,7 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
             title: &page.title,
             links,
             meta: Some(&meta),
+            description: page.description.as_deref(),
             cover_key: &page.id,
             round: false,
             origin: origin.clone(),
@@ -53,8 +63,11 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         if play_is_toggle(app, &origin) {
             app.toggle_current_playback();
         } else {
-            app.play_collection(origin, page.tracks.clone());
+            app.play_collection(origin.clone(), page.tracks.clone());
         }
+    }
+    if shuffle.clicked() {
+        app.play_collection_shuffled(origin, page.tracks.clone());
     }
     for (browse_id, response) in links {
         if response.clicked() {

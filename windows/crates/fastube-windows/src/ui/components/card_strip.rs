@@ -146,38 +146,54 @@ pub fn media_card(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, ca
 
         // The play disc on the art's bottom-right corner (registered
         // after the cell, so it wins the hit test on its own pixels).
-        // Playlists carry no disc: their page is the destination (YTM
-        // queues playlists from inside the page).
+        // Albums, artists, tracks and videos keep the always-visible
+        // disc; PLAYLIST cards reveal theirs on hover (the mood-card
+        // verdict) and queue the playlist (browse path, origin-tagged -
+        // the page fetches and the listing queues on arrival).
         let playable = match card.kind {
             CardKind::Album => Some(PlayOrigin::Album(card.id.clone())),
             CardKind::Artist => Some(PlayOrigin::Artist(card.id.clone())),
             CardKind::Track | CardKind::Video => Some(PlayOrigin::Song(card.id.clone())),
-            CardKind::Playlist => None,
+            CardKind::Playlist => Some(PlayOrigin::Playlist(card.id.clone())),
         };
         if let Some(target) = playable {
-            let disc_rect = Rect::from_center_size(
-                pos2(art_rect.right() - 18.0, art_rect.bottom() - 18.0),
-                Vec2::splat(DISC),
-            );
-            let mut disc = ui.new_child(
-                UiBuilder::new()
-                    .max_rect(disc_rect)
-                    .layout(Layout::centered_and_justified(Direction::LeftToRight)),
-            );
-            let (disc_response, is_target) = crate::ui::pages::search::card_play_button(
-                app, &mut disc, palette, DISC, &target, &card.id,
-            );
-            if disc_response.clicked() && !is_target {
-                match target {
-                    PlayOrigin::Album(_) => app.play_album_tracks(&card.id),
-                    PlayOrigin::Artist(_) => app.play_artist_top_songs(&card.id),
-                    PlayOrigin::Song(_) | PlayOrigin::Playlist(_) => {
-                        app.play_track(card_to_track(card))
+            let hover_reveal = card.kind == CardKind::Playlist;
+            let reveal = if hover_reveal {
+                theme::fade(
+                    ui.ctx(),
+                    egui::Id::NULL.with("card-disc").with(&card.id),
+                    response.hovered(),
+                    TOKENS.motion.hover_fade_ms,
+                )
+            } else {
+                1.0
+            };
+            if reveal > 0.02 {
+                let disc_rect = Rect::from_center_size(
+                    pos2(art_rect.right() - 18.0, art_rect.bottom() - 18.0),
+                    Vec2::splat(DISC),
+                );
+                if hover_reveal {
+                    playlist_card_play_button(
+                        app, ui, palette, card, disc_rect, &target, &card.id, reveal,
+                    );
+                } else {
+                    let mut disc = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(disc_rect)
+                            .layout(Layout::centered_and_justified(Direction::LeftToRight)),
+                    );
+                    let (disc_response, is_target) = crate::ui::pages::search::card_play_button(
+                        app, &mut disc, palette, DISC, &target, &card.id,
+                    );
+                    if disc_response.clicked() {
+                        if is_target {
+                            app.toggle_current_playback();
+                        } else {
+                            play_card_target(app, card, &target);
+                        }
                     }
-                    PlayOrigin::None => {}
                 }
-            } else if disc_response.clicked() {
-                app.toggle_current_playback();
             }
         }
     }
@@ -207,6 +223,106 @@ pub fn media_card(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, ca
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
 }
 
+/// Dispatches a card disc's click to its target's play path (the shared
+/// wiring of the always-visible and the hover-revealed discs).
+fn play_card_target(app: &mut FastubeApp, card: &MediaCard, target: &PlayOrigin) {
+    match target {
+        PlayOrigin::Album(_) => app.play_album_tracks(&card.id),
+        PlayOrigin::Artist(_) => app.play_artist_top_songs(&card.id),
+        PlayOrigin::Playlist(_) => app.play_playlist_from_card(&card.id),
+        PlayOrigin::Song(_) => app.play_track(card_to_track(card)),
+        PlayOrigin::None => {}
+    }
+}
+
+/// The playlist card's hover-revealed disc: the same live target and
+/// spinner states as the search page's [`crate::ui::pages::search::
+/// card_play_button`], painted here so the whole disc fades with the
+/// hover reveal (gamma-multiplied fills, the accent disc's language).
+fn playlist_card_play_button(
+    app: &mut FastubeApp,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    card: &MediaCard,
+    disc_rect: Rect,
+    target: &PlayOrigin,
+    id: &str,
+    reveal: f32,
+) {
+    let mut disc = ui.new_child(
+        UiBuilder::new()
+            .max_rect(disc_rect)
+            .layout(Layout::centered_and_justified(Direction::LeftToRight)),
+    );
+    let is_target = &app.playback.origin == target;
+    let busy = app.is_fetching_collection(id);
+    let playing = app
+        .player
+        .as_ref()
+        .is_some_and(|player| player.status().playing);
+    let (rect, response) = disc.allocate_exact_size(Vec2::splat(DISC), Sense::click());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            disc.is_enabled(),
+            if is_target && playing {
+                "Pause"
+            } else {
+                "Play"
+            },
+        )
+    });
+    if disc.is_rect_visible(rect) {
+        let hovered = response.hovered();
+        if busy {
+            // The page fetch is out: a spinner stands in for the disc.
+            let mut spinner_ui = disc.new_child(
+                UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::centered_and_justified(Direction::LeftToRight)),
+            );
+            theme::spinner(
+                &mut spinner_ui,
+                DISC * 0.55,
+                palette.accent.gamma_multiply(reveal),
+            );
+        } else {
+            let icon = if is_target && playing {
+                Icon::PauseFilled
+            } else {
+                Icon::PlayFilled
+            };
+            let fill = if hovered {
+                palette.accent_hover
+            } else {
+                palette.accent
+            };
+            disc.painter()
+                .circle_filled(rect.center(), DISC / 2.0, fill.gamma_multiply(reveal));
+            theme::paint_icon(
+                &disc,
+                icon,
+                rect,
+                DISC * 0.46,
+                palette.on_accent.gamma_multiply(reveal),
+            );
+        }
+    }
+    let tip = if is_target && playing {
+        "Pause"
+    } else {
+        "Play"
+    };
+    let response = response.on_hover_text(tip);
+    if response.clicked() {
+        if is_target {
+            app.toggle_current_playback();
+        } else {
+            play_card_target(app, card, target);
+        }
+    }
+}
+
 /// The playable stand-in a track/video card queues (the card's own
 /// display strings; durations ride the resolve).
 fn card_to_track(card: &MediaCard) -> fastube_core::models::Track {
@@ -220,5 +336,6 @@ fn card_to_track(card: &MediaCard) -> fastube_core::models::Track {
         is_episode: false,
         album_id: None,
         artist_id: None,
+        album: None,
     }
 }

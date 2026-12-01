@@ -234,6 +234,7 @@ mod tests {
             is_episode: false,
             album_id: None,
             artist_id: None,
+            album: None,
         }
     }
 

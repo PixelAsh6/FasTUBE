@@ -99,6 +99,14 @@ pub struct FastubeApp {
     /// The signed-in user's playlists (sidebar list).
     pub playlists: Vec<fastube_core::models::PlaylistSummary>,
     playlists_pending: bool,
+    /// A playlists fetch landed at least once this sign-in: only then
+    /// may the sidebar word "No playlists" for an empty list (never
+    /// while a fetch is pending or after a failure - the flicker rule).
+    pub playlists_loaded: bool,
+    /// The last playlists fetch failed: the automatic refetch stops (no
+    /// frame-rate hammering), the refresh button and a retry sign-in
+    /// clear it.
+    playlists_failed: bool,
     /// Fetched catalog pages by browse id (album / artist / playlist).
     pub pages: std::collections::HashMap<String, LoadedPage>,
     /// The page fetches in flight (dedup by browse id).
@@ -130,6 +138,13 @@ pub struct FastubeApp {
     /// The playlist whose delete button is armed (two-step delete) and
     /// when it was armed, so the arm expires.
     pub delete_armed: Option<(String, Instant)>,
+    /// The playlist page fetch a card's play disc sent: when its page
+    /// lands, the playlist queues instead of only opening (the mood /
+    /// feed playlist cards' play path).
+    playlist_play_pending: Option<String>,
+    /// The artist pages' banner textures by channel id: the
+    /// high-res, lightly blurred art the artist hero crops to fill.
+    pub banners: std::collections::HashMap<String, egui::TextureHandle>,
     /// The delete in flight, so the answer knows to leave the page.
     pending_delete: Option<String>,
     /// The picker's "New playlist" field text, cleared on success.
@@ -233,6 +248,8 @@ impl FastubeApp {
             collection_fetching: std::collections::HashSet::new(),
             playlists: Vec::new(),
             playlists_pending: false,
+            playlists_loaded: false,
+            playlists_failed: false,
             pages: std::collections::HashMap::new(),
             pages_fetching: std::collections::HashSet::new(),
             home: None,
@@ -249,6 +266,8 @@ impl FastubeApp {
             renaming: None,
             renaming_buffer: None,
             delete_armed: None,
+            playlist_play_pending: None,
+            banners: std::collections::HashMap::new(),
             pending_delete: None,
             new_playlist_title: String::new(),
             session: session_cell,
@@ -353,6 +372,8 @@ impl FastubeApp {
         if self.signed_in && self.jobs.is_some() {
             self.playlists.clear();
             self.playlists_pending = false;
+            self.playlists_loaded = false;
+            self.playlists_failed = false;
             self.ensure_playlists();
         }
     }
@@ -707,6 +728,39 @@ impl FastubeApp {
     /// disc), tagged with the playlist origin so the disc reads live.
     pub fn play_playlist(&mut self, playlist_id: &str, tracks: Vec<fastube_core::models::Track>) {
         self.play_collection(PlayOrigin::Playlist(playlist_id.to_owned()), tracks);
+    }
+
+    /// Queues a playlist straight from a card's play disc (the mood and
+    /// feed playlist cards): a page already in the cache queues at once,
+    /// otherwise the page fetches and the listing queues on arrival
+    /// under the playlist origin tag (the disc reads busy from the
+    /// shared collection-fetch state meanwhile).
+    pub fn play_playlist_from_card(&mut self, playlist_id: &str) {
+        if let Some(LoadedPage::Playlist(page)) = self.pages.get(playlist_id) {
+            let tracks = page.tracks.clone();
+            self.play_playlist(playlist_id, tracks);
+            return;
+        }
+        if self.playlist_play_pending.is_some() {
+            return;
+        }
+        self.playlist_play_pending = Some(playlist_id.to_owned());
+        self.fetch_collection(PlayOrigin::Playlist(playlist_id.to_owned()));
+    }
+
+    /// Plays a collection shuffled: shuffle flips on for the queue and
+    /// the play order shuffles around the first track (the hero pills'
+    /// Shuffle). The origin tag rides along like the straight play.
+    pub fn play_collection_shuffled(
+        &mut self,
+        origin: PlayOrigin,
+        tracks: Vec<fastube_core::models::Track>,
+    ) {
+        if tracks.is_empty() {
+            return;
+        }
+        self.playback.shuffle = true;
+        self.play_collection(origin, tracks);
     }
 
     /// Creates an account playlist, optionally seeding it with the track
@@ -1126,6 +1180,12 @@ impl FastubeApp {
         self.playlists_pending
     }
 
+    /// Whether a playlists fetch has landed this sign-in (the sidebar's
+    /// empty message is only honest after one did).
+    pub fn playlists_ready(&self) -> bool {
+        self.playlists_loaded
+    }
+
     /// Applies a sign-in outcome: session stored, cancelled, or failed.
     fn poll_signin(&mut self) {
         let Some(rx) = &self.signin else {
@@ -1142,20 +1202,30 @@ impl FastubeApp {
                     *self.session.lock().expect("session lock") = Some(header);
                 }
                 // The anonymous home (if it was fetched) gives way to the
-                // personalized one; the playlist list arrives.
+                // personalized one; the playlist list arrives. A previous
+                // sign-in's answer (or failure) must not leak into this
+                // account's list state.
                 self.home = None;
                 self.home_pending = false;
+                self.playlists.clear();
+                self.playlists_pending = false;
+                self.playlists_loaded = false;
+                self.playlists_failed = false;
                 self.ensure_playlists();
             }
             SigninResult::Cancelled | SigninResult::Failed(_) => {}
         }
     }
 
-    /// Asks the worker for the signed-in playlist list once.
+    /// Asks the worker for the signed-in playlist list once: sent only
+    /// while no answer has landed and no fetch is out, so a failure or
+    /// an empty answer never re-triggers at frame rate (the old guard
+    /// refetched on every empty pass - half the sidebar's flicker).
     pub fn ensure_playlists(&mut self) {
         if self.signed_in
             && !self.playlists_pending
-            && self.playlists.is_empty()
+            && !self.playlists_loaded
+            && !self.playlists_failed
             && let Some(jobs) = &self.jobs
         {
             jobs.send(jobs::Job::FetchPlaylists);
@@ -1168,6 +1238,8 @@ impl FastubeApp {
         if self.signed_in && self.jobs.is_some() {
             self.playlists.clear();
             self.playlists_pending = false;
+            self.playlists_loaded = false;
+            self.playlists_failed = false;
             self.ensure_playlists();
         }
     }
@@ -1178,6 +1250,8 @@ impl FastubeApp {
         self.signed_in = false;
         self.playlists.clear();
         self.playlists_pending = false;
+        self.playlists_loaded = false;
+        self.playlists_failed = false;
         *self.session.lock().expect("session lock") = None;
         // Personalized feeds and private pages do not survive the
         // session; drop them so the pages re-render public content.
@@ -1188,6 +1262,7 @@ impl FastubeApp {
         self.playlist_mutating = false;
         self.playlist_adding = None;
         self.last_added = None;
+        self.playlist_play_pending = None;
         self.pending_delete = None;
         self.new_playlist_title.clear();
         self.cancel_playlist_edits();
@@ -1336,6 +1411,9 @@ impl FastubeApp {
                     self.queue_covers(&mut sends, &ids);
                     self.playlists = playlists;
                     self.playlists_pending = false;
+                    // One landed fetch is what makes an empty list honest
+                    // (the sidebar's message waits for this flag).
+                    self.playlists_loaded = true;
                 }
                 Msg::ArtistSongs { browse_id, tracks } => {
                     self.collection_fetching.remove(&browse_id);
@@ -1429,8 +1507,31 @@ impl FastubeApp {
                     }
                     self.queue_covers(&mut sends, &covers);
                     let id = page.channel_id.clone();
+                    // The banner art rides a separate high-res fetch (the
+                    // thumb URL rewritten large); the page renders from the
+                    // 224 cover until it lands.
+                    if let Some(url) = &page.thumbnail_url
+                        && !self.banners.contains_key(&id)
+                    {
+                        sends.push(jobs::Job::FetchBannerArt {
+                            browse_id: id.clone(),
+                            url: url.clone(),
+                        });
+                    }
                     self.pages.insert(id.clone(), LoadedPage::Artist(page));
                     self.pages_fetching.remove(&id);
+                }
+                Msg::BannerArt { browse_id, rgba } => {
+                    let image = egui::ColorImage::from_rgba_unmultiplied(
+                        [jobs::BANNER_SIDE as usize, jobs::BANNER_SIDE as usize],
+                        &rgba,
+                    );
+                    let texture = ctx.load_texture(
+                        format!("banner-{browse_id}"),
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    self.banners.insert(browse_id, texture);
                 }
                 Msg::PlaylistPageDone { page } => {
                     let mut covers: Vec<(String, Option<String>)> = page
@@ -1443,8 +1544,20 @@ impl FastubeApp {
                     }
                     self.queue_covers(&mut sends, &covers);
                     let id = page.id.clone();
+                    // A card's play disc asked for this page: queue it now
+                    // instead of only opening (the mood cards' play path).
+                    let play_requested = self.playlist_play_pending.as_deref() == Some(id.as_str());
+                    if play_requested {
+                        self.playlist_play_pending = None;
+                    }
+                    // The listing clones out before the page moves into the
+                    // cache: the play-on-arrival needs its own copy.
+                    let tracks = page.tracks.clone();
                     self.pages.insert(id.clone(), LoadedPage::Playlist(page));
                     self.pages_fetching.remove(&id);
+                    if play_requested {
+                        self.play_playlist(&id, tracks);
+                    }
                 }
                 Msg::PlaylistCreated { id, seeded } => {
                     self.playlist_mutating = false;
@@ -1481,6 +1594,11 @@ impl FastubeApp {
                     // the visit can retry.
                     self.pages_fetching.remove(&browse_id);
                     self.mood_fetching.remove(&browse_id);
+                    // A play-on-arrival wish dies with its fetch: the
+                    // disc's click can resend it.
+                    if self.playlist_play_pending.as_deref() == Some(browse_id.as_str()) {
+                        self.playlist_play_pending = None;
+                    }
                 }
                 Msg::Failed { what, video_id } => {
                     if let Some(id) = video_id {
@@ -1491,13 +1609,19 @@ impl FastubeApp {
                         // later prefetch pass skip the slot.
                         if what.starts_with("resolve:") {
                             self.resolving.remove(&id);
-                        } else {
+                        } else if !what.starts_with("banner:") {
+                            // A banner miss releases nothing: the artist
+                            // page falls back to its 224 cover, and the
+                            // channel id's cover marker is unrelated.
                             self.covers.clear_pending(&id);
                         }
                     }
                     if what.starts_with("playlists:") {
-                        // Signed-out browse fails by design; do not spin.
+                        // Signed-out browse fails by design; do not spin,
+                        // and stop the automatic retry: the list's message
+                        // waits for a landed fetch (or a refresh press).
                         self.playlists_pending = false;
+                        self.playlists_failed = true;
                     }
                     if what.starts_with("home:") {
                         self.home_pending = false;

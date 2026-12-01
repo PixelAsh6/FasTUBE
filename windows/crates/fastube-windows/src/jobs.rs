@@ -77,6 +77,13 @@ pub enum Job {
     DeletePlaylist {
         playlist_id: String,
     },
+    /// An artist page's banner art: the thumb URL rewritten to a large
+    /// size, decoded and lightly blurred once (the artist hero's
+    /// center-cropped backdrop).
+    FetchBannerArt {
+        browse_id: String,
+        url: String,
+    },
 }
 
 pub enum Msg {
@@ -141,6 +148,9 @@ pub enum Msg {
     /// starts (its own variant because the generic Failed carries no
     /// browse id).
     CollectionFailed { browse_id: String },
+    /// The banner art for an artist page: decoded, center-cropped and
+    /// lightly blurred on the worker, ready for the texture upload.
+    BannerArt { browse_id: String, rgba: Vec<u8> },
     Failed {
         what: String,
         /// The video id the failed job was for, when there was one, so the
@@ -211,7 +221,15 @@ async fn catalog_client<'a>(
         .as_ref()
         .is_some_and(|(built_for, _)| built_for == cookie);
     if stale {
-        let fresh = fastube_core::innertube::Innertube::new(http.clone()).await;
+        // The session MUST ride the cached client: `Innertube::new` is
+        // anonymous, and without `with_session` every library browse
+        // (playlists, home, private pages) and every mutation went out
+        // unsigned - Google answered an empty or anonymous library, the
+        // app refetched forever, and the sidebar flickered between the
+        // empty message and whatever rows an anonymous answer carries.
+        let fresh = fastube_core::innertube::Innertube::new(http.clone())
+            .await
+            .with_session(cookie);
         *cache = Some((cookie.to_owned(), fresh));
     }
     CatalogClient::Cached(
@@ -639,6 +657,15 @@ impl Jobs {
                                 },
                             }
                         }
+                        Job::FetchBannerArt { browse_id, url } => {
+                            match fetch_banner(&client, &url) {
+                                Ok(rgba) => Msg::BannerArt { browse_id, rgba },
+                                Err(e) => Msg::Failed {
+                                    what: format!("banner: {e}"),
+                                    video_id: Some(browse_id),
+                                },
+                            }
+                        }
                     };
                     let _ = msg_tx.send(msg);
                 }
@@ -667,12 +694,21 @@ struct Artwork {
 
 /// The cover candidates for one fetch: the parsed variant first, then
 /// the image CDN's derived fallbacks (the square crop, the guaranteed
-/// hqdefault) for /vi/ URLs. A variant that answers nothing no longer
-/// starves the row - the next rung lands (the round-5 artwork fix).
+/// hqdefault). The rungs used to derive only when the parsed URL was
+/// already a /vi/ link, so rows parsed with other URL shapes (the
+/// googleusercontent thumbs some playlist and feed rows word) died on
+/// their one expired-or-missing URL and stayed placeholders; a real
+/// video id always derives the rungs now, whatever the parsed shape.
 fn art_url_candidates(video_id: &str, parsed: &str) -> Vec<String> {
     let mut out = vec![parsed.to_owned()];
-    let vi = format!("https://i.ytimg.com/vi/{video_id}/");
-    if parsed.starts_with(vi.as_str()) {
+    // Playlist and browse ids are not video ids; the /vi/ CDN has no
+    // rungs for them, so only an 11-character video id derives.
+    let is_video_id = video_id.len() == 11
+        && video_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+    if is_video_id {
+        let vi = format!("https://i.ytimg.com/vi/{video_id}/");
         for derived in [
             format!("{vi}w226-h226-l90-rj.jpg"),
             format!("{vi}hqdefault.jpg"),
@@ -744,4 +780,129 @@ fn fetch_art(
     }
     tracing::warn!(video_id, "artwork fetch failed: {last_error}");
     Err(last_error)
+}
+
+/// The banner texture's side in pixels: big enough that a full-width
+/// hero crop stays smooth, small enough that the upload and the blur
+/// pass stay cheap.
+pub const BANNER_SIDE: u32 = 512;
+/// The banner's gaussian sigma (the spec's ~5% blur): enough to smooth
+/// the center-crop upscale, never a wash over the art.
+const BANNER_BLUR_SIGMA: f32 = 2.0;
+
+/// The candidate URLs a banner fetch tries, largest first: a
+/// googleusercontent thumb carries a `=wNNN-hNNN...` size tail the CDN
+/// accepts at any requested size, so it rewrites to a large one; a /vi/
+/// thumb swaps to the maxres rung (the parsed URL rides as the second
+/// candidate both ways, in case the big size answers nothing).
+fn banner_urls(parsed: &str) -> Vec<String> {
+    if let Some((base, spec)) = parsed.rsplit_once('=')
+        && base.starts_with("https://")
+        && !spec.contains('/')
+        && !base.contains("i.ytimg.com")
+    {
+        return vec![format!("{base}=w1600-h1600"), parsed.to_owned()];
+    }
+    if let Some(id) = parsed
+        .strip_prefix("https://i.ytimg.com/vi/")
+        .and_then(|rest| rest.split('/').next())
+    {
+        return vec![
+            format!("https://i.ytimg.com/vi/{id}/maxresdefault.jpg"),
+            parsed.to_owned(),
+        ];
+    }
+    vec![parsed.to_owned()]
+}
+
+/// Downloads and prepares the artist banner: the first candidate that
+/// decodes, center-cropped square (never stretched - the painter crops
+/// further to the banner's aspect), resized to [`BANNER_SIDE`] and
+/// lightly blurred. Returns row-major RGBA.
+fn fetch_banner(client: &reqwest::blocking::Client, url: &str) -> Result<Vec<u8>, String> {
+    let mut last_error = String::from("no banner size answered");
+    for candidate in banner_urls(url) {
+        let bytes = match client
+            .get(&candidate)
+            .send()
+            .and_then(|r| r.error_for_status())
+            .and_then(|r| r.bytes())
+        {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                last_error = format!("download failed for {candidate}: {e}");
+                continue;
+            }
+        };
+        let Ok(img) = image::load_from_memory(&bytes) else {
+            last_error = format!("decode failed for {candidate}");
+            continue;
+        };
+        let (width, height) = (img.width().max(1), img.height().max(1));
+        let side = width.min(height);
+        let cropped =
+            image::imageops::crop_imm(&img, (width - side) / 2, (height - side) / 2, side, side)
+                .to_image();
+        let resized = image::imageops::resize(
+            &cropped,
+            BANNER_SIDE,
+            BANNER_SIDE,
+            image::imageops::FilterType::Triangle,
+        );
+        let blurred = image::imageops::blur(&resized, BANNER_BLUR_SIGMA);
+        return Ok(blurred.into_raw());
+    }
+    tracing::warn!("banner fetch failed: {last_error}");
+    Err(last_error)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A googleusercontent thumb rewrites to the same base at a large
+    /// size, with the parsed URL kept as the fallback rung.
+    #[test]
+    fn banner_urls_rewrite_googleusercontent_sizes() {
+        let urls = banner_urls("https://lh3.googleusercontent.com/abc123=w544-h544-p-l90-rj");
+        assert_eq!(
+            urls,
+            vec![
+                "https://lh3.googleusercontent.com/abc123=w1600-h1600".to_owned(),
+                "https://lh3.googleusercontent.com/abc123=w544-h544-p-l90-rj".to_owned(),
+            ]
+        );
+    }
+
+    /// A /vi/ thumb swaps to the maxres rung first, parsed URL second;
+    /// an unknown shape rides alone.
+    #[test]
+    fn banner_urls_cover_the_video_and_unknown_shapes() {
+        let urls = banner_urls("https://i.ytimg.com/vi/abc123def45/hqdefault.jpg");
+        assert_eq!(
+            urls[0],
+            "https://i.ytimg.com/vi/abc123def45/maxresdefault.jpg"
+        );
+        assert_eq!(urls[1], "https://i.ytimg.com/vi/abc123def45/hqdefault.jpg");
+        let urls = banner_urls("https://example.invalid/art.png");
+        assert_eq!(urls, vec!["https://example.invalid/art.png".to_owned()]);
+    }
+
+    /// The derived cover ladder heals non-/vi/ parsed URLs for real
+    /// video ids (the playlist-rows artwork trace) and skips the /vi/
+    /// rungs for browse ids, which the CDN has no art for.
+    #[test]
+    fn art_ladder_derives_video_rungs_for_video_ids_only() {
+        let urls = art_url_candidates(
+            "abc123def45",
+            "https://lh3.googleusercontent.com/xyz=w60-h60",
+        );
+        assert_eq!(urls.len(), 3, "parsed + two derived rungs");
+        assert!(urls[1].contains("i.ytimg.com/vi/abc123def45/"));
+        let urls = art_url_candidates(
+            "PLlongplaylistid",
+            "https://lh3.googleusercontent.com/x=w60",
+        );
+        assert_eq!(urls.len(), 1, "browse ids derive nothing");
+    }
 }
