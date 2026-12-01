@@ -239,6 +239,7 @@ fn play_card_target(app: &mut FastubeApp, card: &MediaCard, target: &PlayOrigin)
 /// spinner states as the search page's [`crate::ui::pages::search::
 /// card_play_button`], painted here so the whole disc fades with the
 /// hover reveal (gamma-multiplied fills, the accent disc's language).
+#[allow(clippy::too_many_arguments)]
 fn playlist_card_play_button(
     app: &mut FastubeApp,
     ui: &mut egui::Ui,

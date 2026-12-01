@@ -2418,7 +2418,7 @@ mod tests {
                 "navigationEndpoint": { "watchEndpoint": { "videoId": "abc123def45" } }
             }
         });
-        let best = parse_best_result(&card.get("musicCardShelfRenderer").unwrap())
+        let best = parse_best_result(card.get("musicCardShelfRenderer").unwrap())
             .expect("song card parses");
         assert_eq!(best.artist_browse_id.as_deref(), Some("UCdaftpunk"));
         let bare = serde_json::json!({
