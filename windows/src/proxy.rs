@@ -1,6 +1,6 @@
 //! Settings › Network › Proxy. Everything FasTUBE fetches goes through one setting:
 //! the API and song streams, lyrics, translation, updates, the Spotify transfer,
-//! yt-dlp, the sign-in windows and Group Listening.
+//! yt-dlp, the sign-in windows and Group Control.
 //!
 //! - System: whatever Windows is set to (Settings › Network › Proxy), else the
 //!   `HTTPS_PROXY`/`ALL_PROXY`/`HTTP_PROXY` environment variables, else direct. On

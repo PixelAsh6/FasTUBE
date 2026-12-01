@@ -800,7 +800,7 @@ mod tests {
             },
             &prefs,
         );
-        assert_eq!(c.buttons, vec![("Group Listening", link.to_owned())]);
+        assert_eq!(c.buttons, vec![("Group Control", link.to_owned())]);
     }
 
     #[test]

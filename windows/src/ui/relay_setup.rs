@@ -1,6 +1,7 @@
-//! The Cloudflare relay's setup, drawn inside its General settings card: the
+//! The Cloudflare relay's setup, drawn inside its Account settings card: the
 //! instructions, a pasted API token, and the deploy running itself. Ends collapsed,
-//! with the relay's workers.dev address as the row's description.
+//! with the relay's workers.dev address as the row's description. The Remove pill
+//! opens the same card in its removing mode, which deletes the worker instead.
 
 use egui::{Align2, Color32, RichText, Ui, pos2};
 
@@ -19,6 +20,8 @@ pub enum Step {
     Picking,
     /// A deploy running.
     Deploying,
+    /// The worker being deleted from the account.
+    Removing,
     /// A deploy finished: the relay's address (the card collapses on the next frame).
     Done,
     /// Something failed; the words the API answered with.
@@ -32,6 +35,10 @@ pub struct Setup {
     pub accounts: Vec<relay::Account>,
     /// The account the deploy targets, when there are several to pick from.
     pub picked: usize,
+    /// Delete the worker instead of deploying it (the Remove pill's card).
+    pub removing: bool,
+    /// The Cloudflare account the relay was deployed into, when known.
+    pub account: Option<String>,
     /// Answers from the backend task, pumped by the app's update loop.
     pub inbox: Option<std::sync::mpsc::Receiver<Result<Answer, String>>>,
 }
@@ -43,6 +50,8 @@ impl Default for Setup {
             step: Step::Idle,
             accounts: Vec::new(),
             picked: 0,
+            removing: false,
+            account: None,
             inbox: None,
         }
     }
@@ -51,11 +60,13 @@ impl Default for Setup {
 /// The one question the token answers: whose account(s) to deploy into.
 pub(crate) enum Answer {
     Accounts(Vec<relay::Account>),
-    Live(String),
+    Live { url: String, account: String },
+    Gone,
 }
 
 impl Setup {
-    /// Ask for the accounts the token sees; the first step of every deploy.
+    /// Ask for the accounts the token sees; the first step of every deploy. The
+    /// Remove card goes straight at the account the relay lives in instead.
     pub fn start(&mut self, backend: &crate::backend::Backend) {
         let token = self.token.trim().to_owned();
         if token.is_empty() {
@@ -64,9 +75,24 @@ impl Setup {
             self.step = Step::Failed(crate::tr!("relay-token-hint").to_owned());
             return;
         }
-        log::info!("relay: start begins");
         let (tx, rx) = std::sync::mpsc::channel::<Result<Answer, String>>();
         self.inbox = Some(rx);
+        if self.removing {
+            let Some(account) = self.account.clone() else {
+                self.step = Step::Failed(crate::tr!("relay-remove-no-account").to_owned());
+                return;
+            };
+            log::info!("relay: remove begins");
+            self.step = Step::Removing;
+            backend.spawn(async move {
+                let _ = tx.send(
+                    catch(async { relay::remove(&token, &account).await.map(|_| Answer::Gone) })
+                        .await,
+                );
+            });
+            return;
+        }
+        log::info!("relay: start begins");
         self.step = Step::Listing;
         backend.spawn(async move {
             let _ = tx.send(
@@ -98,9 +124,18 @@ impl Setup {
         self.step = Step::Deploying;
         let token = self.token.trim().to_owned();
         let account = account.id.clone();
+        let account_id = account.clone();
         backend.spawn(async move {
             let _ = tx.send(
-                catch(async { relay::deploy(&token, &account).await.map(Answer::Live) }).await,
+                catch(async {
+                    relay::deploy(&token, &account)
+                        .await
+                        .map(|url| Answer::Live {
+                            url,
+                            account: account_id,
+                        })
+                })
+                .await,
             );
         });
     }
@@ -172,11 +207,20 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
                 setup.step = Step::Picking;
             }
         }
-        Some(Answer::Live(url)) => {
+        Some(Answer::Live { url, account }) => {
             log::info!("relay: deploy answered live: {url}");
             app.relay_url = Some(url.clone());
+            app.relay_account = Some(account);
             crate::jam::set_relay(Some(url.clone()));
             app.toast(crate::tr!("relay-live-toast", url = url.as_str()));
+            setup.step = Step::Done;
+        }
+        Some(Answer::Gone) => {
+            log::info!("relay: the worker is deleted from the account");
+            app.relay_url = None;
+            app.relay_account = None;
+            crate::jam::set_relay(None);
+            app.toast(crate::tr!("relay-gone-toast"));
             setup.step = Step::Done;
         }
         None => {}
@@ -191,15 +235,24 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
     let mut deploy = false;
     let mut cancel = false;
 
+    let title = if setup.removing {
+        crate::tr!("relay-remove-card-title")
+    } else {
+        crate::tr!("relay-deploy-title")
+    };
     ui.label(
-        RichText::new(crate::tr!("relay-deploy-title"))
+        RichText::new(title)
             .font(theme::semibold(14.5))
             .color(theme::text()),
     );
     ui.add_space(16.0);
-    dim(ui, crate::tr!("relay-instructions-1"));
-    dim(ui, crate::tr!("relay-instructions-2"));
-    dim(ui, crate::tr!("relay-instructions-3"));
+    if setup.removing {
+        dim(ui, crate::tr!("relay-remove-instructions"));
+    } else {
+        dim(ui, crate::tr!("relay-instructions-1"));
+        dim(ui, crate::tr!("relay-instructions-2"));
+        dim(ui, crate::tr!("relay-instructions-3"));
+    }
     ui.add_space(10.0);
 
     let resp = super::text_field(
@@ -230,11 +283,13 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
             );
             ui.add_space(8.0);
         }
-        Step::Listing | Step::Deploying => {
+        Step::Listing | Step::Deploying | Step::Removing => {
             loader(ui);
             ui.add_space(6.0);
             let phrase = if matches!(setup.step, Step::Listing) {
                 crate::tr!("relay-working-listing")
+            } else if matches!(setup.step, Step::Removing) {
+                crate::tr!("relay-working-removing")
             } else {
                 crate::tr!("relay-working-deploying")
             };
@@ -275,13 +330,12 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
         // Idle and Failed have no accounts yet: Deploy means list them first.
         // Only Picking holds accounts, so only there does Deploy mean upload.
         if matches!(setup.step, Step::Idle | Step::Failed(_)) {
-            start |= pill(
-                ui,
-                crate::tr!("relay-deploy"),
-                Some(theme::icon::UPLOAD),
-                true,
-            )
-            .clicked();
+            let (label, icon) = if setup.removing {
+                (crate::tr!("relay-remove"), theme::icon::TRASH_2)
+            } else {
+                (crate::tr!("relay-deploy"), theme::icon::UPLOAD)
+            };
+            start |= pill(ui, label, Some(icon), true).clicked();
         } else if matches!(setup.step, Step::Picking) {
             deploy |= pill(
                 ui,
@@ -304,7 +358,11 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
     }
 
     if start {
-        log::info!("relay: start() listing accounts");
+        if setup.removing {
+            log::info!("relay: start() removing the worker");
+        } else {
+            log::info!("relay: start() listing accounts");
+        }
         setup.start(&app.backend);
     }
     if deploy {

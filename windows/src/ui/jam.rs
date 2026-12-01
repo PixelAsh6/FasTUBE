@@ -11,7 +11,7 @@ use fast_qr::ECL;
 use fast_qr::qr::QRBuilder;
 
 use super::pages::{divider, page_title, section_label, setting_row, settings_card, toggle};
-use super::widgets::{icon_at, named, pill};
+use super::widgets::{icon_at, named, paint_remote, pill};
 use super::{Action, App, Page};
 use crate::audio::AudioCmd;
 use crate::jam::{Cmd, Event, Jam, Member, RoomState, Tick};
@@ -132,6 +132,15 @@ fn my_name(app: &App) -> String {
         .unwrap_or_else(|| crate::tr!("jam-guest").to_owned())
 }
 
+/// Our picture for the room: the account's, only if it's a YouTube image link
+/// (the relay takes those alone).
+fn my_avatar(app: &App) -> Option<String> {
+    app.account_avatar
+        .as_deref()
+        .filter(|u| u.len() <= 200 && crate::jam::youtube_image(u))
+        .map(|u| u.to_owned())
+}
+
 /// A new session, keeping what the page holds (the typed code, the name).
 fn fresh(app: &mut App, created: bool) {
     let code_input = std::mem::take(&mut app.jam.code_input);
@@ -153,7 +162,14 @@ pub fn start(app: &mut App) {
 fn start_with(app: &mut App, code: String) {
     leave(app);
     fresh(app, true);
-    app.jam.conn = Some(Jam::start(&app.backend, code, true, my_name(app), false));
+    app.jam.conn = Some(Jam::start(
+        &app.backend,
+        code,
+        true,
+        my_name(app),
+        false,
+        my_avatar(app),
+    ));
     // Guests get the host's exact upload: a song version standing in for a music video
     // goes back to the video, from the same point.
     app.play_listed_upload();
@@ -169,7 +185,14 @@ pub fn join(app: &mut App, code: &str) {
     }
     leave(app);
     fresh(app, false);
-    app.jam.conn = Some(Jam::start(&app.backend, code, false, my_name(app), false));
+    app.jam.conn = Some(Jam::start(
+        &app.backend,
+        code,
+        false,
+        my_name(app),
+        false,
+        my_avatar(app),
+    ));
     app.play_listed_upload();
 }
 
@@ -1248,6 +1271,8 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                     },
                 );
                 let initial = m.name.chars().next().unwrap_or('?').to_string();
+                // The initial sits under their picture: while (or if) it never comes,
+                // the initial shows through.
                 ui.painter().text(
                     r.center(),
                     Align2::CENTER_CENTER,
@@ -1259,6 +1284,16 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                         theme::text()
                     },
                 );
+                if let Some(avatar) = &m.avatar {
+                    paint_remote(
+                        ui,
+                        avatar,
+                        r,
+                        11.0,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
                 let mut at = r.right() + 8.0;
                 if is_host {
                     icon_at(ui, pos2(at, r.center().y), icon::CROWN, 12.0, app.accent);

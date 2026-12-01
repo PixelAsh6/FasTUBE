@@ -2149,6 +2149,8 @@ pub struct RowOpts {
     pub liked: bool,
     /// In the queue: who or what added the song, as shown ("Added by Sam").
     pub added: Option<String>,
+    /// The adder's picture, when the room carried one (it rides before the name).
+    pub added_avatar: Option<String>,
     /// Choosing a match for the Spotify transfer: a click picks the song and its cover plays it.
     pub pick: bool,
     /// Selecting songs: a checkbox leads the row; `Some(true)` when this one is picked.
@@ -2432,14 +2434,32 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         title_w,
     );
     if let Some(sub) = &sub {
+        // The adder's picture rides before the line (in a room where it was carried);
+        // the text makes room for it.
+        let pfp = if let (Some(avatar), true) = (&o.added_avatar, o.added.is_some()) {
+            let r = Rect::from_center_size(pos2(x + 7.0, cy + 2.0), Vec2::splat(14.0));
+            ui.painter()
+                .circle_filled(r.center(), 7.0, theme::glass(0.12));
+            paint_remote(
+                ui,
+                avatar,
+                r,
+                7.0,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            18.0
+        } else {
+            0.0
+        };
         linked_text(
             ui,
-            pos2(x, cy + 2.0),
+            pos2(x + pfp, cy + 2.0),
             sub,
             &t.artists,
             theme::regular(13.0),
             dim,
-            title_w,
+            title_w - pfp,
             acts,
         );
     }

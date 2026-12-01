@@ -96,6 +96,9 @@ pub struct Member {
     /// Steers the room without playing audio (another device of ours).
     #[serde(default)]
     pub remote: bool,
+    /// The member's picture, when their server relays it (old servers: none).
+    #[serde(default)]
+    pub avatar: Option<String>,
 }
 
 /// The host's queue and playback, as sent to guests.
@@ -246,6 +249,7 @@ impl Jam {
         create: bool,
         name: String,
         remote: bool,
+        avatar: Option<String>,
     ) -> Jam {
         let (out_tx, out_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = unbounded();
@@ -255,6 +259,7 @@ impl Jam {
             create,
             name,
             remote,
+            avatar,
             events: ev_tx,
             wake: Arc::new(move || wake.wake()),
             offset: Arc::new(AtomicI64::new(0)),
@@ -466,7 +471,7 @@ pub fn is_video_id(id: &str) -> bool {
 }
 
 /// An https link to one of the hosts YouTube's pictures come from.
-fn youtube_image(url: &str) -> bool {
+pub fn youtube_image(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
@@ -509,6 +514,8 @@ struct Conn {
     name: String,
     /// A role=remote member: steers the room, plays no audio.
     remote: bool,
+    /// Our picture, handed over as the `avatar` join parameter.
+    avatar: Option<String>,
     events: Sender<Event>,
     wake: Arc<dyn Fn() + Send + Sync>,
     /// Server clock minus ours, in ms.
@@ -580,6 +587,9 @@ impl Conn {
         ];
         if self.remote {
             params.push(("role", "remote".to_owned()));
+        }
+        if let Some(avatar) = &self.avatar {
+            params.push(("avatar", avatar.clone()));
         }
         let url = url::Url::parse_with_params(
             &format!("{}/jam/{}", base.trim_end_matches('/'), self.code),
@@ -817,5 +827,24 @@ mod tests {
         ));
         let m: In = serde_json::from_str(r#"{"t":"welcome","you":"a","host":"a","control":false,"members":[{"id":"a","name":"Sam"}],"state":null,"tick":null,"now":1}"#).unwrap();
         assert!(matches!(m, In::Welcome { .. }));
+    }
+
+    /// An old server sends no `avatar` on its members at all; a new one can.
+    #[test]
+    fn members_parse_with_or_without_avatars() {
+        let m: In = serde_json::from_str(
+            r#"{"t":"welcome","you":"a","host":"a","control":false,
+                "members":[{"id":"a","name":"Sam"},{"id":"b","name":"Jo",
+                "avatar":"https://yt3.ggpht.com/abc"}],"state":null,"tick":null,"now":1}"#,
+        )
+        .unwrap();
+        let In::Welcome { members, .. } = m else {
+            panic!("not a welcome");
+        };
+        assert_eq!(members[0].avatar, None);
+        assert_eq!(
+            members[1].avatar.as_deref(),
+            Some("https://yt3.ggpht.com/abc")
+        );
     }
 }

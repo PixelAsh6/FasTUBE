@@ -448,7 +448,7 @@ settings-downloads-and-counting = { $count ->
    *[other] { $shown } downloads and counting
 }
 settings-counting-downloads = Counting downloads…
-relay-title = Cloudflare Relay for Group Listening and Device Control
+relay-title = Cloudflare Relay for Group Control and Devices
 relay-desc = Group listening and device control run through a relay server. FasTUBE ships with one, and you can deploy your own on your Cloudflare account, free of charge.
 relay-row-none = Using the built-in relay
 relay-row-none-desc = Deploy your own if you would rather run it on your own account.
@@ -470,3 +470,8 @@ relay-working-listing = Checking your account…
 relay-working-deploying = Deploying the relay…
 relay-live-toast = Your relay is live and in use.
 relay-removed = The relay is forgotten here. The worker stays in your Cloudflare dashboard; delete it there if you want it gone.
+relay-remove-card-title = Remove your relay
+relay-remove-instructions = Paste the same API token that deployed the relay. The worker and its address are deleted from your Cloudflare account, and FasTUBE goes back to the built-in relay.
+relay-working-removing = Deleting the relay from your Cloudflare account…
+relay-gone-toast = Your relay is deleted. The built-in relay takes over.
+relay-remove-no-account = FasTUBE doesn't know which account this relay lives in. Delete the worker in your Cloudflare dashboard instead.

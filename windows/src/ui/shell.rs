@@ -3570,16 +3570,37 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                 row_drag::grip(ui, drag, list, i, t);
             }
             let queue_remove = (!current && drag.is_none()).then_some(i);
-            // A jam's songs say who added them, and Smart shuffle's say so.
-            let added = match by.get(&t.id) {
-                Some(name) => Some(crate::tr!("player-added-by", name = name)),
-                None => queue_state
-                    .is_mixed(&t.id)
-                    .then(|| crate::tr!("settings-smart-shuffle").to_owned()),
+            // A jam's songs say who added them, and Smart shuffle's say so. The adder's
+            // picture rides with the name when the room carried one.
+            let owner = app
+                .jam
+                .owner
+                .get(&t.id)
+                .and_then(|mid| app.jam.members.iter().find(|m| &m.id == mid));
+            let (added, added_avatar) = match owner {
+                Some(m) => match &m.avatar {
+                    Some(a) => (Some(m.name.clone()), Some(a.clone())),
+                    None => (
+                        Some(crate::tr!("player-added-by", name = &m.name).to_owned()),
+                        None,
+                    ),
+                },
+                None => {
+                    let added = by
+                        .get(&t.id)
+                        .map(|name| crate::tr!("player-added-by", name = name).to_owned())
+                        .or_else(|| {
+                            queue_state
+                                .is_mixed(&t.id)
+                                .then(|| crate::tr!("settings-smart-shuffle").to_owned())
+                        });
+                    (added, None)
+                }
             };
             let o = widgets::RowOpts {
                 current,
                 added,
+                added_avatar,
                 queue_remove,
                 ..rows.opts(liked, t, None, false)
             };

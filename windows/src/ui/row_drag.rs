@@ -508,6 +508,7 @@ mod tests {
                                 time: 0.0,
                                 liked: false,
                                 added: None,
+                                added_avatar: None,
                                 pick: false,
                                 selected: None,
                                 remove: None,

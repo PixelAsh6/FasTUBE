@@ -226,6 +226,30 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
     workers_dev_url(token, account).await
 }
 
+/// Delete the deployed worker from `account`: the script goes, and its workers.dev
+/// address with it. Anything the user still runs against it falls back to their
+/// next relay (or the built-in one).
+pub async fn remove(token: &str, account: &str) -> Result<(), Error> {
+    let client = reqwest::Client::new();
+    let r = client
+        .delete(format!(
+            "{}/accounts/{account}/workers/scripts/{WORKER_NAME}",
+            api()
+        ))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    let body = r.text().await.map_err(|e| e.to_string())?;
+    let ok = serde_json::from_str::<serde_json::Value>(&body)
+        .map(|v| v["success"].as_bool().unwrap_or(false))
+        .unwrap_or(false);
+    if !ok {
+        return Err(err_of(&body));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,5 +324,18 @@ mod debug_tests {
         )
         .await;
         println!("deploy outcome: {out:?}");
+    }
+
+    /// Debug: the remove path against the real API with a dead token, mirroring the
+    /// deploy one above. Not a real test.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn remove_with_dead_token_errs_cleanly() {
+        let out = remove(
+            "cfut_deadtoken_deadtoken_deadtoken_dead",
+            "730b13098fc4500e5c1d39aadab816ff",
+        )
+        .await;
+        println!("remove outcome: {out:?}");
+        assert!(out.is_err(), "a dead token cannot delete anything");
     }
 }

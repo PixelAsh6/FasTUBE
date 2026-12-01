@@ -138,6 +138,7 @@ impl Rows {
             time: self.now,
             liked: liked.contains(&t.id),
             added: None,
+            added_avatar: None,
             pick: false,
             selected: None,
             remove: None,
@@ -2715,7 +2716,10 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             settings_mini(app, ui);
             settings_app_icon(app, ui);
         }
-        SettingsTab::Account => settings_account(app, ui),
+        SettingsTab::Account => {
+            settings_account(app, ui);
+            settings_relay(app, ui);
+        }
         SettingsTab::Connections => {
             settings_connections(app, ui);
             super::presence::settings(app, ui);
@@ -2726,7 +2730,6 @@ fn settings_tab(app: &mut App, ui: &mut Ui, tab: SettingsTab) {
             settings_window(app, ui);
             settings_downloads(app, ui);
             super::transfer::settings_section(app, ui);
-            settings_relay(app, ui);
             settings_section(ui, tr!("settings-network"), None, None, |ui| {
                 network(app, ui)
             });
@@ -4654,10 +4657,10 @@ fn settings_app_icon(app: &mut App, ui: &mut Ui) {
     );
 }
 
-/// Settings › General › the Cloudflare relay: the user's own server for group
+/// Settings › Account › the Cloudflare relay: the user's own server for group
 /// listening and device control, deployed from inside the app. Unset shows the
 /// Set up pill; the setup itself expands this same card; set shows the address with
-/// Redeploy and Remove.
+/// Redeploy and Remove (Remove deletes the worker through the same token card).
 fn settings_relay(app: &mut App, ui: &mut Ui) {
     settings_section(
         ui,
@@ -4681,9 +4684,20 @@ fn settings_relay(app: &mut App, ui: &mut Ui) {
                         }
                         ui.add_space(10.0);
                         if pill(ui, tr!("relay-remove"), Some(icon::TRASH_2), false).clicked() {
-                            app.relay_url = None;
-                            crate::jam::set_relay(None);
-                            app.toast(crate::tr!("relay-removed"));
+                            // The account it lives in known: the token card deletes the
+                            // worker for real. A relay deployed before the app stored
+                            // its account detaches here alone.
+                            if let Some(account) = app.relay_account.clone() {
+                                app.relay_setup = Some(super::relay_setup::Setup {
+                                    removing: true,
+                                    account: Some(account),
+                                    ..Default::default()
+                                });
+                            } else {
+                                app.relay_url = None;
+                                crate::jam::set_relay(None);
+                                app.toast(crate::tr!("relay-removed"));
+                            }
                         }
                     }),
                     None => setting_row(
@@ -5561,7 +5575,7 @@ fn output_device_picker(app: &mut App, ui: &mut Ui) {
 }
 
 /// The output devices to pick from in `popup` (opened by `btn`): the system default, then
-/// the sound cards, and Group Listening under them. For Settings › Output device and the
+/// the sound cards, and Group Control under them. For Settings › Output device and the
 /// player bar's button.
 pub(super) fn output_device_menu(
     app: &mut App,

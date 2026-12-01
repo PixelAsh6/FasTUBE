@@ -69,6 +69,9 @@ struct Member {
     /// A `role=remote` member: it steers the room but plays no audio itself.
     #[serde(default)]
     remote: bool,
+    /// The member's picture (a validated YouTube image URL), if they brought one.
+    #[serde(default)]
+    avatar: Option<String>,
 }
 
 #[durable_object]
@@ -130,6 +133,7 @@ impl DurableObject for Room {
             last: now,
             gone: false,
             remote: param("role").is_some_and(|r| r == "remote"),
+            avatar: clean_avatar(&param("avatar").unwrap_or_default()),
         };
         // First one in (or back into an emptied room) hosts.
         if members.is_empty() {
@@ -419,10 +423,14 @@ fn error(ws: &WebSocket, code: &str, msg: &str) -> Result<()> {
 }
 
 fn member_value(m: &Member) -> Value {
-    // `remote` only shows up when it's set, so the wire stays as it was otherwise.
+    // `remote` and `avatar` only show up when they're set, so the wire stays as it
+    // was otherwise.
     let mut v = json!({ "id": m.id, "name": m.name });
     if m.remote {
         v["remote"] = Value::Bool(true);
+    }
+    if let Some(avatar) = &m.avatar {
+        v["avatar"] = Value::String(avatar.clone());
     }
     v
 }
@@ -445,6 +453,13 @@ fn clean_name(raw: &str) -> String {
         "" => "Guest".into(),
         n => n.into(),
     }
+}
+
+/// The joiner's picture, kept only if it's a YouTube image link of a sane length;
+/// anything else (and nothing at all) means "no picture".
+fn clean_avatar(raw: &str) -> Option<String> {
+    let url = raw.trim();
+    (url.len() <= 200 && youtube_image(url)).then(|| url.to_owned())
 }
 
 fn is_num(v: Option<&Value>) -> bool {

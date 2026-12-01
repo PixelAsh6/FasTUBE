@@ -792,6 +792,8 @@ pub struct App {
     qr_screen: bool,
     /// The relay the app deployed on the user's Cloudflare account, if any.
     relay_url: Option<String>,
+    /// The Cloudflare account the relay was deployed into (for its removal).
+    relay_account: Option<String>,
     /// The relay setup screen, while it's open.
     relay_setup: Option<relay_setup::Setup>,
     /// The page the app was on before full screen; leaving full screen returns to it.
@@ -1305,6 +1307,7 @@ impl App {
             qr_screen: false,
             fs_page: None,
             relay_url: get("relay_url").filter(|v| !v.is_empty()),
+            relay_account: get("relay_account").filter(|v| !v.is_empty()),
             relay_setup: None,
             album_years: HashMap::new(),
             album_year_asked: HashSet::new(),
@@ -2661,6 +2664,10 @@ impl eframe::App for App {
         storage.set_string("smart_shuffle", b(self.smart_shuffle));
         storage.set_string("jam_name", self.jam.name.clone());
         storage.set_string("relay_url", self.relay_url.clone().unwrap_or_default());
+        storage.set_string(
+            "relay_account",
+            self.relay_account.clone().unwrap_or_default(),
+        );
         let cache = self.logged_in.then(|| AccountCache {
             name: self.account_name.clone(),
             avatar: self.account_avatar.clone(),
