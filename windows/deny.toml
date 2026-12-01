@@ -1,0 +1,32 @@
+# The license gate for everything that can end up in the Windows build.
+# Run from windows/: cargo deny check licenses
+[graph]
+targets = [{ triple = "x86_64-pc-windows-msvc" }]
+
+[licenses]
+version = 2
+# The standard permissive set, plus the additions the tree already carries and
+# that were approved on 2026-12-01: MPL-2.0 (symphonia's decoder family and
+# option-ext), Unicode-3.0 (the icu4x family, through url/idna), BSL-1.0
+# (clipboard-win, error-code), CC0-1.0 and MIT-0, and the two font licenses
+# (OFL-1.1, Ubuntu-font-1.0) of egui's bundled default fonts.
+allow = [
+    # The app's own license.
+    "GPL-3.0-only",
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Unlicense",
+    "Zlib",
+    "0BSD",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "BSL-1.0",
+    "CC0-1.0",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+]
+confidence-threshold = 0.93

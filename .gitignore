@@ -11,3 +11,13 @@ server/node_modules/
 .playwright-cli/
 target-bisect/
 result
+
+# Internal agent docs and tools: the repo keeps README(s) only.
+/CLAUDE.md
+/HANDOVER.md
+/TODO.md
+/AGENT-BRIEF.md
+/question.md
+/shots/
+/.agents/
+/skills-lock.json

@@ -6,7 +6,7 @@ on:
   pull_request:
     paths-ignore: [README.md, docs/**, site/**]
   push:
-    branches: [main, fastube]
+    branches: [main, fastube, "feat/**"]
     paths-ignore: [README.md, docs/**, site/**]
   workflow_dispatch:
 
@@ -30,11 +30,18 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          components: clippy
+          components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: windows
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny
+
+      - name: Formatting
+        run: cargo fmt --check
 
       - name: Test
         run: cargo test --locked
@@ -43,3 +50,8 @@ jobs:
       - name: Clippy
         if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
+
+      # Also when a test failed, so one run shows all four.
+      - name: Licenses
+        if: ${{ !cancelled() }}
+        run: cargo deny check licenses
