@@ -92,8 +92,7 @@ fn mood_tile(
 ) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(TILE_MIN_WIDTH, TILE_HEIGHT), Sense::click());
-    let response = response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), title));
     if ui.is_rect_visible(rect) {
         let fill = if response.hovered() {
             palette.ambient_active_hover()
@@ -111,7 +110,7 @@ fn mood_tile(
         );
     }
     theme::focus_ring(ui, &response);
-    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.clicked() {
         app.nav.go(Route::Mood(params.to_owned(), title.to_owned()));
     }
