@@ -16,6 +16,16 @@ pub struct Track {
     /// turns podcasts on in settings.
     #[serde(default)]
     pub is_episode: bool,
+    /// The album release browse id (`MPREb...`) the row's album run
+    /// navigates to, when the API words one: the row title's click opens
+    /// the album page.
+    #[serde(default)]
+    pub album_id: Option<String>,
+    /// The artist channel id (`UC...`) the row's artist run navigates
+    /// to, when the API words one: the artist line's click opens the
+    /// artist page.
+    #[serde(default)]
+    pub artist_id: Option<String>,
 }
 
 /// The categorized answer of a catalog search (Spotifast's search page
@@ -393,9 +403,76 @@ pub struct ArtistPage {
     pub thumbnail_url: Option<String>,
     /// "46.1M monthly audience", as the API words it.
     pub monthly_listeners: Option<String>,
+    /// The subscriber count line the header's subscribe button words
+    /// ("5.4M"), when present; the hero shows whichever count the page
+    /// carries (this first, then the monthly audience).
+    #[serde(default)]
+    pub subscriber_count: Option<String>,
+    /// The top-songs shelf's tracks (the play disc's queue and the
+    /// page's first list).
     pub top_tracks: Vec<Track>,
     pub shelves: Vec<Shelf>,
     pub about: Option<String>,
+}
+
+/// An album release page (`MPREb...`): the hero's header fields over the
+/// numbered track listing.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AlbumPage {
+    /// The release browse id (`MPREb...`), unprefixed.
+    pub id: String,
+    pub title: String,
+    /// The artist display line the header words.
+    pub artist: String,
+    /// The artist channel id the header's artist run navigates to (the
+    /// hero's artist link); absent when the header words none.
+    #[serde(default)]
+    pub artist_browse_id: Option<String>,
+    /// Release year when the header words it.
+    #[serde(default)]
+    pub year: Option<String>,
+    /// The header's subtitle line as the API words it ("Album" plus any
+    /// extra wording beyond the artist and the year).
+    pub subtitle: String,
+    /// The count/length line ("14 songs, 41 minutes").
+    pub second_subtitle: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    /// The numbered listing, in the page's order.
+    pub tracks: Vec<Track>,
+}
+
+/// A playlist page (`PL...` / `RD...`): the same hero shape as
+/// [`AlbumPage`] over a track listing. Covers the signed-in account
+/// playlists and the community ones alike.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct PlaylistPage {
+    /// The playlist id without the VL prefix.
+    pub id: String,
+    pub title: String,
+    /// The owner display line the header words.
+    pub author: String,
+    /// The owner's channel id when the header's owner run navigates to
+    /// one (the hero's owner link).
+    #[serde(default)]
+    pub author_browse_id: Option<String>,
+    /// The header's subtitle line as the API words it ("Playlist" plus
+    /// anything beyond the owner line).
+    pub subtitle: String,
+    /// The count/length line ("45 songs, 2 hours, 27 minutes").
+    pub second_subtitle: String,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
+    pub tracks: Vec<Track>,
+}
+
+/// One tile of the explore page's moods and genres grid: the display
+/// title plus the browse `params` that fetch the mood's playlist list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mood {
+    pub title: String,
+    /// The browse params the mood's navigation button carries (`AAgB...`).
+    pub params: String,
 }
 
 /// A stored download job with its current state.

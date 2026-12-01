@@ -326,6 +326,8 @@ fn row_to_track(r: &rusqlite::Row<'_>) -> rusqlite::Result<Track> {
         thumbnail_url: r.get(4)?,
         is_music: r.get::<_, i64>(5)? != 0,
         is_episode: false,
+        album_id: None,
+        artist_id: None,
     })
 }
 
@@ -363,6 +365,8 @@ mod tests {
             thumbnail_url: None,
             is_music: false,
             is_episode: false,
+            album_id: None,
+            artist_id: None,
         }
     }
 

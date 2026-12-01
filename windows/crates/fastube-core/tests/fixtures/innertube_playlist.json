@@ -1,0 +1,188 @@
+{
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "musicResponsiveHeaderRenderer": {
+           "thumbnail": {
+            "musicThumbnailRenderer": {
+             "thumbnail": {
+              "thumbnails": [
+               {"url": "https://lh3.googleusercontent.com/pl60.jpg", "width": 60, "height": 60},
+               {"url": "https://lh3.googleusercontent.com/pl544.jpg", "width": 544, "height": 544}
+              ]
+             }
+            }
+           },
+           "title": {"runs": [{"text": "Evening drive"}]},
+           "subtitle": {"runs": [
+            {"text": "Playlist"},
+            {"text": " • "},
+            {
+             "text": "PixelAsh6",
+             "navigationEndpoint": {
+              "browseEndpoint": {
+               "browseId": "UCowner",
+               "browseEndpointContextSupportedConfigs": {
+                "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"}
+               }
+              }
+             }
+            },
+            {"text": " • 2026"}
+           ]},
+           "secondSubtitle": {"runs": [{"text": "2 songs, 8 minutes"}]}
+          }
+         },
+         {
+          "musicPlaylistShelfRenderer": {
+           "contents": [
+            {
+             "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Digital Love",
+                    "navigationEndpoint": {
+                     "watchEndpoint": {
+                      "videoId": "love1234567",
+                      "playlistId": "PLdrive01",
+                      "watchEndpointMusicSupportedConfigs": {
+                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Daft Punk",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCdaftpunk",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                      }
+                     }
+                    }
+                   },
+                   {"text": " • "},
+                   {
+                    "text": "Discovery",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "MPREb_discovery",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "fixedColumns": [
+               {
+                "musicResponsiveListItemFixedColumnRenderer": {
+                 "text": {"runs": [{"text": "4:58"}]},
+                 "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+                }
+               }
+              ],
+              "playlistItemData": {"videoId": "love1234567"}
+             }
+            },
+            {
+             "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Nightcall",
+                    "navigationEndpoint": {
+                     "watchEndpoint": {
+                      "videoId": "nightcal001",
+                      "playlistId": "PLdrive01",
+                      "watchEndpointMusicSupportedConfigs": {
+                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               },
+               {
+                "musicResponsiveListItemFlexColumnRenderer": {
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Kavinsky",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "UCkavinsky",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+                      }
+                     }
+                    }
+                   },
+                   {"text": " • "},
+                   {
+                    "text": "OutRun",
+                    "navigationEndpoint": {
+                     "browseEndpoint": {
+                      "browseId": "MPREb_outrun",
+                      "browseEndpointContextSupportedConfigs": {
+                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                }
+               }
+              ],
+              "fixedColumns": [
+               {
+                "musicResponsiveListItemFixedColumnRenderer": {
+                 "text": {"runs": [{"text": "4:18"}]},
+                 "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
+                }
+               }
+              ],
+              "playlistItemData": {"videoId": "nightcal001"}
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

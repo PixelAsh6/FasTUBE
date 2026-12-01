@@ -107,6 +107,8 @@ mod tests {
             thumbnail_url: Some("https://example.invalid/t.jpg".into()),
             is_music: true,
             is_episode: false,
+            album_id: None,
+            artist_id: None,
         };
         let audio = ResolvedAudio {
             video_id: id.to_string(),
