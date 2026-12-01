@@ -427,9 +427,9 @@ fn init_logging() {
         default_hook(info);
     }));
     let mut builder = env_logger::Builder::from_env(
-        // A test build can be made more talkative: YTM_DEFAULT_LOG=warn,ytm_rs=debug cargo build.
+        // A test build can be made more talkative: YTM_DEFAULT_LOG=warn,fastube=debug cargo build.
         env_logger::Env::default()
-            .default_filter_or(option_env!("YTM_DEFAULT_LOG").unwrap_or("warn,ytm_rs=info")),
+            .default_filter_or(option_env!("YTM_DEFAULT_LOG").unwrap_or("warn,fastube=info")),
     );
     // Dev hook: YTM_LOG=<path> logs there (test runs beside a running copy).
     if let Some(path) = std::env::var_os("YTM_LOG") {

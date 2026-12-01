@@ -34,7 +34,8 @@ pub const CLASSIC: &str = "classic";
 pub static ALL: &[Variant] = &[
     Variant {
         id: CLASSIC,
-        name: "Classic",
+        // The mark itself, not an alternative: the FasTUBE icon.
+        name: "FasTUBE",
         ico: include_bytes!("../assets/icon/icon.ico"),
         badge: include_bytes!("../assets/badge/classic.png"),
     },
@@ -515,8 +516,8 @@ mod shortcuts {
             let (user, common) = (dir.join("user"), dir.join("common"));
             let (exe, icon) = (std::env::current_exe().unwrap(), dir.join("wave.ico"));
             std::fs::write(&icon, b"icon").unwrap();
-            let shared = common.join("ytm-rs").join("ytm-rs.lnk");
-            let own = user.join("ytm-rs").join("ytm-rs.lnk");
+            let shared = common.join("fastube").join("fastube.lnk");
+            let own = user.join("fastube").join("fastube.lnk");
             make_link(&shared, &exe);
 
             let mut changed = Vec::new();
@@ -545,8 +546,8 @@ mod shortcuts {
             let other = dir.join("other.ico");
             std::fs::write(&icon, b"icon").unwrap();
             std::fs::write(&other, b"not this exe").unwrap();
-            let own = user.join("ytm-rs").join("ytm-rs.lnk");
-            make_link(&common.join("ytm-rs").join("ytm-rs.lnk"), &exe);
+            let own = user.join("fastube").join("fastube.lnk");
+            make_link(&common.join("fastube").join("fastube.lnk"), &exe);
             make_link(&own, &other);
 
             let mut changed = Vec::new();

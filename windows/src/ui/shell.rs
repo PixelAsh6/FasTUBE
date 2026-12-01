@@ -871,14 +871,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
     };
     let mut restart = false;
     ui.with_layout(egui::Layout::bottom_up(egui::Align::Min), |ui| {
-        nav(
-            ui,
-            icon::SETTINGS,
-            crate::tr!("settings-title"),
-            Page::Settings,
-            p == Page::Settings,
-            &mut go_to,
-        );
+        // Settings lives behind the profile picture, so it has no row here.
         if transferring {
             super::transfer::sidebar_card(app, ui, collapsed, a, icon_x);
         }
@@ -2990,20 +2983,25 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         }
         resp
     };
-    // Right to left: now playing keeps the corner (as in YouTube Music), the mini player next to it.
+    // Right to left: full screen keeps the corner (as in YouTube Music), the mini player next to it.
+    // The thumbnail and the title still open the windowed Now playing; this is the real one.
     if right_btn(
         ui,
-        if app.np_open {
-            icon::CHEVRON_DOWN
+        if app.fullscreen {
+            icon::SHRINK
         } else {
-            icon::CHEVRON_UP
+            icon::EXPAND
         },
-        crate::tr!("ui-now-playing"),
-        app.np_open,
+        if app.fullscreen {
+            crate::tr!("player-exit-full-screen")
+        } else {
+            crate::tr!("player-full-screen")
+        },
+        app.fullscreen,
     )
     .clicked()
     {
-        app.actions.push(Action::OpenNowPlaying(!app.np_open));
+        app.toggle_fullscreen(ui.ctx());
     }
     if right_btn(
         ui,

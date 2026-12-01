@@ -1869,10 +1869,8 @@ pub fn song_menu(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Vec<A
 }
 
 /// The song menu's items, for menus that add their own (now playing's options).
+/// Add to playlist is the bar's own button; it isn't in here a second time.
 pub fn song_actions(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Vec<Action>) {
-    if menu_action(ui, Some(icon::LIST_PLUS), crate::tr!("ui-add-playlist")) {
-        acts.push(Action::AddToPlaylist(vec![t.clone()]));
-    }
     if let Some(i) = remove
         && menu_action(ui, Some(icon::LIST_MINUS), crate::tr!("ui-remove-playlist"))
     {
@@ -1902,10 +1900,10 @@ pub fn song_actions(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Ve
 }
 
 /// [`song_actions`]' row of icons, each named on hover, for a menu that has to stay
-/// short: add to playlist, copy link, and download or show it in its folder.
+/// short: copy link, and download or show it in its folder.
 pub fn song_action_icons(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
     let gap = 2.0;
-    let w = ((ui.available_width() - 2.0 * gap) / 3.0).floor();
+    let w = ((ui.available_width() - gap) / 2.0).floor();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = gap;
         let cell = |ui: &mut Ui, label: &str| {
@@ -1934,9 +1932,6 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
             }
             resp.clicked()
         };
-        if icon(ui, icon::LIST_PLUS, crate::tr!("ui-add-playlist")) {
-            acts.push(Action::AddToPlaylist(vec![t.clone()]));
-        }
         if icon(ui, icon::LINK, crate::tr!("ui-copy-link")) {
             acts.push(Action::Share(Target::Song(t.clone())));
         }

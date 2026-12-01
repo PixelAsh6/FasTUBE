@@ -28,11 +28,8 @@
 //! finds, and any other on request ([`Updater::notes`]), for the update dialog, the
 //! card shown after updating and Settings.
 //!
-//! Two channels: stable follows the latest published release; nightly also takes the
-//! prereleases built from main every night there are new changes (tagged
-//! `v<version>-nightly.<date>`, see the release workflow), whichever is newer. A nightly
-//! build knows it is one from `YTM_NIGHTLY`, set when it was built. Switching back to
-//! stable from a nightly installs the latest stable release, though its version is lower.
+//! One channel: the latest published release (prereleases and drafts are never taken;
+//! a leftover nightly build from before still updates onto the stable one).
 //!
 //! Dev hooks: `YTM_UPDATE_FORCE=1` treats any build as installed; `YTM_UPDATE_AS=<ver>`
 //! pretends to be that version; `YTM_UPDATE_FLATPAK=1` (Linux) acts as a Flatpak;
@@ -49,7 +46,6 @@ use std::cmp::Ordering;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -108,28 +104,19 @@ pub struct Updater {
     notes: Notes,
     /// Total downloads of every release asset: None until asked, Some(None) while fetching.
     downloads: Arc<Mutex<Option<Option<u64>>>>,
-    /// The nightly channel, rather than stable.
-    nightly: Arc<AtomicBool>,
 }
 
-/// What a nightly's version has between the base version and its build number.
+/// What a nightly's version has between the base version and its build number. No
+/// nightly builds are made anymore; kept so a leftover one still updates onto stable.
 const NIGHTLY: &str = "-nightly.";
 
-/// The version this was built as: a nightly build adds its build number.
+/// The version this was built as.
 pub fn build_version() -> String {
-    match option_env!("YTM_NIGHTLY").filter(|n| !n.is_empty()) {
-        Some(n) => format!("{}{NIGHTLY}{n}", env!("CARGO_PKG_VERSION")),
-        None => env!("CARGO_PKG_VERSION").to_owned(),
-    }
+    env!("CARGO_PKG_VERSION").to_owned()
 }
 
 pub fn current_version() -> String {
     std::env::var("YTM_UPDATE_AS").unwrap_or_else(|_| build_version())
-}
-
-/// Whether `version` is a nightly build's.
-pub fn is_nightly(version: &str) -> bool {
-    version.contains(NIGHTLY)
 }
 
 /// Whether this copy was installed by the installer (which leaves its uninstaller
@@ -242,19 +229,6 @@ pub fn other_copy() -> Option<(&'static str, &'static str)> {
     }
 }
 
-/// A version as the .deb has it: a nightly (`0.3.0-nightly.20261111`) comes after its
-/// version there too (`0.3.0+nightly.20261111`).
-pub fn deb_version(version: &str) -> String {
-    version.replacen(NIGHTLY, "+nightly.", 1)
-}
-
-/// The Arch package's file, as linux/arch.sh builds it: pkgver can't have a hyphen, so
-/// a nightly (`0.3.0-nightly.20261111`) is `0.3.0.nightly.20261111`, which pacman puts
-/// after its version too.
-fn pacman_package(version: &str, arch: &str) -> String {
-    format!("fastube-{}-1-{arch}.pkg.tar.zst", version.replace('-', "."))
-}
-
 /// The `.app` bundle a binary is in (`X.app/Contents/MacOS/fastube`).
 fn bundle_of(exe: &Path) -> Option<&Path> {
     exe.ancestors()
@@ -267,7 +241,8 @@ fn asset_name(version: &str) -> String {
     let portable = portable_dir().is_some();
     let arch = std::env::consts::ARCH;
     if cfg!(target_os = "linux") && pacman() {
-        return pacman_package(version, arch);
+        // pkgver can't have a hyphen; a plain version never has one.
+        return format!("fastube-{version}-1-{arch}.pkg.tar.zst");
     }
     if cfg!(target_os = "linux") && deb() {
         let arch = if arch == "x86_64" {
@@ -277,7 +252,7 @@ fn asset_name(version: &str) -> String {
         } else {
             arch
         };
-        return format!("fastube_{}_{arch}.deb", deb_version(version));
+        return format!("fastube_{version}_{arch}.deb");
     }
     if cfg!(target_os = "linux") {
         let kind = if portable { "portable-" } else { "" };
@@ -521,22 +496,16 @@ pub fn newer(a: &str, b: &str) -> bool {
 }
 
 /// The release to update to from what the feed returned: a single release, or the
-/// list of them, from which the newest stable one, or on the nightly channel the newest
-/// stable or nightly one. Other prereleases (test builds) are never picked.
-fn pick_release(feed: serde_json::Value, nightly: bool) -> Option<serde_json::Value> {
+/// list of them, from which the newest stable one. Prereleases and drafts are never
+/// picked.
+fn pick_release(feed: serde_json::Value) -> Option<serde_json::Value> {
     let serde_json::Value::Array(list) = feed else {
         return Some(feed);
     };
     let tag = |r: &serde_json::Value| r["tag_name"].as_str().unwrap_or_default().to_owned();
     list.into_iter()
         .filter(|r| !r["draft"].as_bool().unwrap_or(false))
-        .filter(|r| {
-            if r["prerelease"].as_bool().unwrap_or(false) {
-                nightly && is_nightly(&tag(r))
-            } else {
-                true
-            }
-        })
+        .filter(|r| !r["prerelease"].as_bool().unwrap_or(false))
         .reduce(|best, r| {
             if newer(&tag(&r), &tag(&best)) {
                 r
@@ -546,19 +515,21 @@ fn pick_release(feed: serde_json::Value, nightly: bool) -> Option<serde_json::Va
         })
 }
 
-/// Whether `tag` is the one to install over `current`: newer, or on the stable channel,
-/// the stable release in place of a nightly build.
-fn wanted(tag: &str, current: &str, nightly: bool) -> bool {
+/// Whether `tag` is the one to install over `current`: newer, or the stable release
+/// in place of a leftover nightly build of the same version.
+fn wanted(tag: &str, current: &str) -> bool {
     newer(tag, current)
-        || (!nightly
-            && is_nightly(current)
-            && !is_nightly(tag)
-            && !tag.is_empty()
-            && tag.trim_start_matches('v') != current)
+        || (is_nightly(current) && !tag.is_empty() && tag.trim_start_matches('v') != current)
+}
+
+/// Whether `version` is a nightly build's. No nightly builds are made anymore; kept
+/// so a leftover one still updates onto the stable release.
+fn is_nightly(version: &str) -> bool {
+    version.contains(NIGHTLY)
 }
 
 impl Updater {
-    pub fn new(data_dir: &Path, nightly: bool, wake: impl Fn() + Send + Sync + 'static) -> Self {
+    pub fn new(data_dir: &Path, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let dir = data_dir.join("updates");
         // What the last install's helper left behind.
         #[cfg(windows)]
@@ -576,22 +547,7 @@ impl Updater {
             wake: Arc::new(wake),
             notes: Default::default(),
             downloads: Default::default(),
-            nightly: Arc::new(AtomicBool::new(nightly)),
         }
-    }
-
-    /// Switch channel. What was found or downloaded for the other one is dropped; a
-    /// check under way starts over on the new channel when it ends.
-    pub fn set_nightly(&self, nightly: bool) {
-        if self.nightly.swap(nightly, Relaxed) == nightly {
-            return;
-        }
-        let mut state = self.state.lock().unwrap();
-        if !matches!(*state, State::Checking | State::Downloading { .. }) {
-            *state = State::Idle;
-        }
-        drop(state);
-        (self.wake)();
     }
 
     pub fn state(&self) -> State {
@@ -709,47 +665,31 @@ impl Updater {
                 Ok(rt) => rt,
                 Err(e) => return this.set(State::Failed(e.to_string())),
             };
-            loop {
-                let nightly = this.nightly.load(Relaxed);
-                let result = rt.block_on(this.run(nightly));
-                // The channel changed while this ran: check again on the new one.
-                if this.nightly.load(Relaxed) != nightly {
-                    continue;
-                }
-                match result {
-                    Ok(s) => this.set(s),
-                    Err(e) => match e.downcast_ref::<RateLimited>() {
-                        Some(&RateLimited(until)) => {
-                            log::warn!(
-                                "update check: GitHub's rate limit, trying again in {}s",
-                                until.saturating_duration_since(Instant::now()).as_secs()
-                            );
-                            this.set(State::RateLimited { until });
-                        }
-                        None => {
-                            log::warn!("update check failed: {e:#}");
-                            this.set(State::Failed(format!("{e:#}")));
-                        }
-                    },
-                }
-                break;
+            let result = rt.block_on(this.run());
+            match result {
+                Ok(s) => this.set(s),
+                Err(e) => match e.downcast_ref::<RateLimited>() {
+                    Some(&RateLimited(until)) => {
+                        log::warn!(
+                            "update check: GitHub's rate limit, trying again in {}s",
+                            until.saturating_duration_since(Instant::now()).as_secs()
+                        );
+                        this.set(State::RateLimited { until });
+                    }
+                    None => {
+                        log::warn!("update check failed: {e:#}");
+                        this.set(State::Failed(format!("{e:#}")));
+                    }
+                },
             }
         });
     }
 
-    async fn run(&self, nightly: bool) -> anyhow::Result<State> {
+    async fn run(&self) -> anyhow::Result<State> {
         let http = client()?;
-        // Nightlies are prereleases, which the latest release never is: they're in the list.
-        let feed = std::env::var("YTM_UPDATE_FEED").unwrap_or_else(|_| {
-            if nightly {
-                format!("{ALL_RELEASES}?per_page=30")
-            } else {
-                LATEST.to_owned()
-            }
-        });
+        let feed = std::env::var("YTM_UPDATE_FEED").unwrap_or_else(|_| LATEST.to_owned());
         let feed: serde_json::Value = github_api(&http, &feed).await?.json().await?;
-        let release =
-            pick_release(feed, nightly).ok_or_else(|| anyhow::anyhow!("no releases found"))?;
+        let release = pick_release(feed).ok_or_else(|| anyhow::anyhow!("no releases found"))?;
         let tag = release["tag_name"].as_str().unwrap_or_default();
         if let Some(body) = release["body"].as_str() {
             self.notes.lock().unwrap().insert(
@@ -758,11 +698,8 @@ impl Updater {
             );
         }
         let current = current_version();
-        if !wanted(tag, &current, nightly) {
-            log::info!(
-                "update: {current} is current (latest {tag}, {} channel)",
-                if nightly { "nightly" } else { "stable" }
-            );
+        if !wanted(tag, &current) {
+            log::info!("update: {current} is current (latest {tag})");
             return Ok(State::UpToDate);
         }
         let version = tag.trim_start_matches('v').to_owned();
@@ -1265,8 +1202,7 @@ fn client() -> anyhow::Result<reqwest::Client> {
 #[cfg(test)]
 mod tests {
     use super::{
-        asset_sha256, deb_version, file_sha256, in_flatpak, newer, pacman_package, pick_release,
-        rate_limit_wait, wanted,
+        asset_sha256, file_sha256, in_flatpak, newer, pick_release, rate_limit_wait, wanted,
     };
     use reqwest::{StatusCode, header::HeaderMap};
     use serde_json::json;
@@ -1362,36 +1298,6 @@ name=io.github.PixelAsh6.fastube
     }
 
     #[test]
-    fn deb_versions() {
-        assert_eq!(deb_version("0.3.0"), "0.3.0");
-        assert_eq!(
-            deb_version("0.3.0-nightly.20261111"),
-            "0.3.0+nightly.20261111"
-        );
-        assert_eq!(
-            deb_version("0.3.0-nightly.20261111.2"),
-            "0.3.0+nightly.20261111.2"
-        );
-    }
-
-    /// The names makepkg gives linux/arch.sh's package, which the Arch copy looks for.
-    #[test]
-    fn pacman_packages() {
-        assert_eq!(
-            pacman_package("0.3.0", "x86_64"),
-            "fastube-0.3.0-1-x86_64.pkg.tar.zst"
-        );
-        assert_eq!(
-            pacman_package("0.3.0-nightly.20261111", "x86_64"),
-            "fastube-0.3.0.nightly.20261111-1-x86_64.pkg.tar.zst"
-        );
-        assert_eq!(
-            pacman_package("0.3.0-nightly.20261111.2", "x86_64"),
-            "fastube-0.3.0.nightly.20261111.2-1-x86_64.pkg.tar.zst"
-        );
-    }
-
-    #[test]
     fn version_order() {
         assert!(newer("v0.2.8", "0.2.7"));
         assert!(newer("v0.10.0", "0.9.9"));
@@ -1402,27 +1308,18 @@ name=io.github.PixelAsh6.fastube
     }
 
     #[test]
-    fn nightly_order() {
-        // After its version's release, before the next one.
+    fn a_leftover_nightly_still_updates_onto_stable() {
+        // No nightlies are built anymore; one kept from before reads as newer than its
+        // own release and older than the next, so plain `newer` covers it.
         assert!(newer("v0.2.34-nightly.20261110", "0.2.34"));
         assert!(!newer("v0.2.34", "0.2.34-nightly.20261110"));
         assert!(newer("v0.2.35", "0.2.34-nightly.20261110"));
-        assert!(!newer("v0.2.34-nightly.20261110", "0.2.35"));
-        // By build, then a second build the same day.
         assert!(newer("v0.2.34-nightly.20261111", "0.2.34-nightly.20261110"));
-        assert!(newer(
-            "v0.2.34-nightly.20261110.2",
-            "0.2.34-nightly.20261110"
-        ));
-        assert!(!newer(
-            "v0.2.34-nightly.20261110",
-            "0.2.34-nightly.20261110"
-        ));
         assert!(newer("v0.2.35-nightly.20261101", "0.2.34-nightly.20261130"));
     }
 
     #[test]
-    fn channels() {
+    fn releases_pick_the_newest_stable() {
         let r =
             |tag: &str, pre: bool| json!({ "tag_name": tag, "prerelease": pre, "draft": false });
         let list = json!([
@@ -1431,25 +1328,22 @@ name=io.github.PixelAsh6.fastube
             r("v0.2.34", false),
             r("v0.2.33", false)
         ]);
-        let tag = |nightly| {
-            pick_release(list.clone(), nightly).unwrap()["tag_name"]
+        let tag = |list: serde_json::Value| {
+            pick_release(list).unwrap()["tag_name"]
                 .as_str()
                 .unwrap()
                 .to_owned()
         };
-        assert_eq!(tag(false), "v0.2.34");
-        assert_eq!(tag(true), "v0.2.34-nightly.20261110");
-        // A stable release after the nightly wins on the nightly channel too.
-        let list = json!([r("v0.2.35", false), r("v0.2.34-nightly.20261110", true)]);
-        assert_eq!(pick_release(list, true).unwrap()["tag_name"], "v0.2.35");
-        // Back on stable from a nightly: the stable release, though older.
-        assert!(wanted("v0.2.34", "0.2.34-nightly.20261110", false));
-        assert!(!wanted("v0.2.34", "0.2.34-nightly.20261110", true));
-        assert!(!wanted("v0.2.34", "0.2.34", false));
-        assert!(wanted(
-            "v0.2.34-nightly.20261111",
-            "0.2.34-nightly.20261110",
-            true
-        ));
+        assert_eq!(tag(list.clone()), "v0.2.34");
+        // A newer stable wins over whatever came before it.
+        assert_eq!(
+            tag(json!([r("v0.2.35", false), r("v0.2.34", false)])),
+            "v0.2.35"
+        );
+        // And `wanted` is just "newer": a leftover nightly updates onto stable, and
+        // the same version doesn't install again.
+        assert!(wanted("v0.2.34", "0.2.34-nightly.20261110"));
+        assert!(!wanted("v0.2.34", "0.2.34"));
+        assert!(wanted("v0.2.35", "0.2.34"));
     }
 }

@@ -423,9 +423,6 @@ settings-version = Version { $version }.
 settings-automatic-updates-desc-packaged = Check for new versions and tell you when one is out.
 settings-automatic-updates-desc = Download new versions in the background and install them when you close the app.
 settings-automatic-updates = Automatic updates
-settings-update-channel = Update channel
-settings-nightly = Nightly
-settings-stable = Stable
 settings-status = Status
 settings-restart-to-update = Restart to update
 settings-download = Download
@@ -438,6 +435,7 @@ settings-whats-new-in = What's new in { $version }
 ## About
 
 settings-about-tagline = A fast, native YouTube Music client.
+settings-about-ytm-rs = The almost-whole backend and UI. FasTUBE is built on grapedjuice/ytm-rs (GPL-3.0) - thank you.
 settings-about-lyrics-sources = Better Lyrics API: Musixmatch, LRCLIB, QQ, KuGou and Better Lyrics TTML
 settings-about-themes-credit = Adapted from the Better Lyrics theme store; each card credits its creators
 settings-background = Background

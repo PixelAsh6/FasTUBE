@@ -89,16 +89,39 @@ static STATE: LazyLock<RwLock<State>> = LazyLock::new(|| {
     })
 });
 
-/// Musicastube.
-pub fn default_folder() -> PathBuf {
-    let base = directories::UserDirs::new()
+/// Where music lives on this machine (the user's Music folder, else the home one).
+fn audio_base() -> PathBuf {
+    directories::UserDirs::new()
         .and_then(|u| {
             u.audio_dir()
                 .map(Path::to_path_buf)
                 .or_else(|| Some(u.home_dir().join("Music")))
         })
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("fastube")
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Music/FasTube: where downloads go unless the listener picked a folder of their own.
+pub fn default_folder() -> PathBuf {
+    audio_base().join("FasTube")
+}
+
+/// The folder the default used to be (`Music/fastube`): an install from before the
+/// rename that never picked a folder of its own keeps it, so its files stay put.
+pub fn legacy_default_folder() -> PathBuf {
+    audio_base().join("fastube")
+}
+
+/// Which folder a start uses: the saved one; else the old default while it's there and
+/// the new one isn't (its files are already in it); else the new one. A legacy pick is
+/// written back as the saved setting, so it sticks even after the folder goes away.
+fn pick_start_folder(saved: &str, default: PathBuf, legacy: Option<PathBuf>) -> PathBuf {
+    if !saved.is_empty() {
+        return PathBuf::from(saved);
+    }
+    match legacy {
+        Some(l) if l.is_dir() && !default.is_dir() => l,
+        _ => default,
+    }
 }
 
 /// What a downloaded file's lyrics tag holds.
@@ -145,11 +168,7 @@ pub fn init(data_dir: &Path, folder: &str, per_list: bool, file_lyrics: FileLyri
     let mut st = STATE.write().unwrap();
     st.index = index;
     st.file = file;
-    st.folder = if folder.is_empty() {
-        default_folder()
-    } else {
-        PathBuf::from(folder)
-    };
+    st.folder = pick_start_folder(folder, default_folder(), Some(legacy_default_folder()));
     st.per_list = per_list;
     st.file_lyrics = file_lyrics;
     drop(st);
@@ -1188,6 +1207,46 @@ mod tests {
         assert_eq!(safe_name("ab. cd", 4), "ab");
         assert_eq!(safe_name("???", 100), "___");
         assert_eq!(safe_name(" . ", 100), "");
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("fastube-downloads-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_old_install_keeps_its_folder_and_a_fresh_one_gets_fastube() {
+        // On Windows the two names are one folder (case-insensitive), so the rename
+        // needs no migration there; this pick matters on case-sensitive systems.
+        let dir = scratch("keep");
+        let (old, new) = (dir.join("fastube-old"), dir.join("FasTube-new"));
+        std::fs::create_dir_all(&old).unwrap();
+        // The old default is there and the new one isn't: it wins, and the save writes
+        // it back as the picked folder, so it sticks.
+        assert_eq!(pick_start_folder("", new.clone(), Some(old.clone())), old);
+        // A fresh install has neither folder: the new default.
+        let fresh = scratch("fresh");
+        assert_eq!(
+            pick_start_folder(
+                "",
+                fresh.join("FasTube-new"),
+                Some(fresh.join("fastube-old"))
+            ),
+            fresh.join("FasTube-new")
+        );
+        // Both there (a folder was made by hand): the new default.
+        std::fs::create_dir_all(&new).unwrap();
+        assert_eq!(pick_start_folder("", new.clone(), Some(old.clone())), new);
+        // A saved choice always wins.
+        assert_eq!(
+            pick_start_folder("D:\\music", new, Some(old)),
+            PathBuf::from("D:\\music")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(fresh).unwrap();
     }
 
     #[test]

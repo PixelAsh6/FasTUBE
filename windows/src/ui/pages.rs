@@ -4799,7 +4799,7 @@ fn settings_connections(app: &mut App, ui: &mut Ui) {
 fn settings_updates(app: &mut App, ui: &mut Ui) {
     let state = app.updater.as_ref().map(|u| u.state());
     let installed = super::updatable();
-    let (mut check, mut restart, mut channel) = (false, false, None);
+    let (mut check, mut restart) = (false, false);
     settings_section(ui, tr!("settings-updates"), None, None, |ui| {
         use crate::update::State;
         let status = if !installed {
@@ -4856,37 +4856,6 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
             },
         );
         divider(ui);
-        // A Flatpak gets whichever version Flatpak gives it: there's no channel to pick.
-        if !crate::update::flatpak() {
-            let desc = tr!("extra-channel-release-desc");
-            setting_row(ui, tr!("settings-update-channel"), Some(desc), |ui| {
-                ui.add_enabled_ui(installed, |ui| {
-                    let btn = dropdown_button(
-                        ui,
-                        if app.update_nightly {
-                            tr!("settings-nightly")
-                        } else {
-                            tr!("settings-stable")
-                        },
-                        140.0,
-                        tr!("settings-update-channel"),
-                    );
-                    widgets::menu_popup(&btn).show(|ui| {
-                        widgets::menu_body(ui, 140.0);
-                        for (label, nightly) in [
-                            (tr!("settings-stable"), false),
-                            (tr!("settings-nightly"), true),
-                        ] {
-                            if option_row(ui, label, nightly == app.update_nightly).clicked() {
-                                channel = Some(nightly);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-            });
-            divider(ui);
-        }
         setting_row(ui, tr!("settings-status"), Some(&status), |ui| {
             if !installed {
                 return;
@@ -4984,9 +4953,6 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
             ui.add_space(12.0);
         }
     });
-    if let Some(nightly) = channel {
-        app.set_update_nightly(nightly);
-    }
     if check && let Some(u) = &app.updater {
         u.check();
     }
@@ -5086,10 +5052,13 @@ fn settings_about(ui: &mut Ui) {
     settings_section(ui, tr!("settings-about"), None, None, |ui| {
         setting_row(
             ui,
-            &format!("ytm-rs {}", crate::update::build_version()),
+            &format!("FasTUBE {}", crate::update::build_version()),
             Some(tr!("settings-about-tagline")),
             |_| {},
         );
+        // The fork's base, credited where it belongs.
+        divider(ui);
+        setting_row(ui, "ytm-rs", Some(tr!("settings-about-ytm-rs")), |_| {});
         for (title, desc) in [
             (tr!("settings-lyrics"), tr!("settings-about-lyrics-sources")),
             (tr!("settings-themes"), tr!("settings-about-themes-credit")),
