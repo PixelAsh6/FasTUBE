@@ -29,6 +29,9 @@ const BOTTOM_ALPHA: u8 = 190;
 /// disc is 36.
 const TRANSPORT_WIDTHS: [f32; 5] = [29.0, 30.0, 36.0, 30.0, 29.0];
 const TRANSPORT_GAP: f32 = 10.0;
+/// The fixed gap between the now-playing text block and its +/... pair:
+/// the buttons hug the title instead of pinning at the block's edge.
+const NOW_PLAYING_BUTTONS_GAP: f32 = 16.0;
 
 /// Stable widget ids: `Id::unique` mints a fresh id every pass, which
 /// breaks egui's memory for drag previews, stored values, and value
@@ -159,6 +162,9 @@ fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
         Icon::Music,
     );
     let text_left = cover_rect.right() + 12.0;
+    // The block reserves the buttons' worst case at the region's right
+    // edge, so a long title truncates while the pair still fits; a short
+    // one lets the pair pull in toward the text.
     let text_width = (region.right() - text_left - 4.0 * (18.0 + theme::ICON_BUTTON_PAD)).max(40.0);
     let text_rect = Rect::from_min_size(pos2(text_left, cy - 17.0), vec2(text_width, 34.0));
     let mut text_ui = ui.new_child(
@@ -167,20 +173,26 @@ fn now_playing_block(app: &mut FastubeApp, ui: &mut egui::Ui, region: Rect) {
             .layout(Layout::top_down(Align::Min)),
     );
     text_ui.spacing_mut().item_spacing.y = 2.0;
-    theme::link(
+    let title = theme::link(
         &mut text_ui,
         &track.title,
         theme::medium(14.0),
         palette.text,
     );
-    theme::text(
+    let author = theme::text(
         &mut text_ui,
         &track.author,
         theme::regular(12.0),
         palette.secondary,
     );
+    // The +/... pair hugs the text: one fixed gap past whatever the
+    // title and artist lines actually used (the labels elide inside the
+    // reserved window, so a long title parks the pair at the window's
+    // edge while a short one pulls it in). They used to start at the
+    // reserved edge, leaving a wide empty gap on wide windows.
+    let text_right = title.rect.right().max(author.rect.right()).max(text_left);
     let buttons_rect = Rect::from_min_max(
-        pos2(text_rect.right() + 2.0, cy - 15.0),
+        pos2(text_right + NOW_PLAYING_BUTTONS_GAP, cy - 15.0),
         pos2(region.right() - 2.0, cy + 15.0),
     );
     let mut buttons = ui.new_child(

@@ -308,9 +308,10 @@ impl FastubeApp {
     }
 
     /// Resolves and plays whatever `playback.current_track` is. A cached
-    /// resolve plays instantly; otherwise the yt-dlp round trip runs and
-    /// the next track is prefetched so advancing is instant. The old sink
-    /// is never torn down here: only a resolved stream replaces it.
+    /// resolve plays instantly; otherwise the resolve round trip runs and
+    /// the window past the cursor is re-prefetched so advancing is
+    /// instant. The old sink is never torn down here: only a resolved
+    /// stream replaces it.
     pub fn start_current(&mut self) {
         let Some(track) = self.playback.current_track().cloned() else {
             return;
@@ -332,12 +333,12 @@ impl FastubeApp {
                 .is_ok()
             {
                 self.playback.mark_played(&track.video_id);
-                self.prefetch_next();
+                self.prefetch_ahead();
                 return;
             }
         }
         self.request_resolve(&track.video_id);
-        self.prefetch_next();
+        self.prefetch_ahead();
     }
 
     fn request_resolve(&mut self, video_id: &str) {
@@ -351,21 +352,34 @@ impl FastubeApp {
         }
     }
 
-    /// Starts resolves for the next five tracks in the queue, so skipping
-    /// or auto-advance plays instantly instead of a wait. Depth five per
-    /// the native-resolver spec: the native path is one cheap request per
+    /// Re-anchors the prefetch window just past the queue cursor: the
+    /// next five tracks in PLAYBACK order (straight or shuffled, via the
+    /// order the advance rules follow) start resolving, so skipping or
+    /// auto-advance plays instantly instead of a wait. Depth five per the
+    /// native-resolver spec: the native path is one cheap request per
     /// track and the resolve cache is shared, so deeper prefetch costs
-    /// little and keeps every next press instant. Already-resolved and
-    /// in-flight entries are skipped (the guards in request_resolve and
-    /// the resolved map dedupe).
-    fn prefetch_next(&mut self) {
-        for offset in 1..=5usize {
-            let Some(next) = self.playback.current.map(|c| c + offset) else {
-                break;
-            };
-            let Some(video_id) = self.playback.queue.get(next).map(|t| t.video_id.clone()) else {
-                break;
-            };
+    /// little and keeps every next press instant. Every queue advance
+    /// calls this (next/previous, a track's natural end, the queue-start
+    /// swaps through [`Self::start_current`], and append-to-queue), and
+    /// already-resolved plus in-flight entries are skipped, so a repeated
+    /// call is a cheap no-op pass. A failed resolve releases its marker
+    /// (the Failed message handler), so the guard never wedges shut.
+    fn prefetch_ahead(&mut self) {
+        let Some(current) = self.playback.current else {
+            return;
+        };
+        // The ids are cloned out first: the order borrow must end before
+        // the request mutates the in-flight set.
+        let order = self.playback.order().to_vec();
+        let Some(start) = order.iter().position(|&index| index == current) else {
+            return;
+        };
+        let upcoming: Vec<String> = order[start + 1..]
+            .iter()
+            .take(5)
+            .filter_map(|&index| self.playback.queue.get(index).map(|t| t.video_id.clone()))
+            .collect();
+        for video_id in upcoming {
             if self.playback.resolved.contains_key(&video_id)
                 || self.resolving.contains(&video_id)
                 || self.jobs.is_none()
@@ -376,10 +390,15 @@ impl FastubeApp {
         }
     }
 
-    /// Appends to the queue; starts playing when nothing is current.
+    /// Appends to the queue; starts playing when nothing is current. An
+    /// append while something plays does not move the cursor, but it
+    /// lengthens the order the prefetch window reads, so the window is
+    /// re-run to reach the appended tail (the guards dedupe).
     pub fn queue_track(&mut self, track: fastube_core::models::Track) {
         if self.playback.enqueue(track) {
             self.start_current();
+        } else {
+            self.prefetch_ahead();
         }
     }
 
@@ -455,20 +474,27 @@ impl FastubeApp {
 
     /// The transport's previous path (its button and Ctrl+Left): the
     /// track before this one under the shuffle rules, started in place.
+    /// The window re-anchors here as well, so skipping backwards keeps
+    /// the tracks after the new cursor warm.
     pub fn previous_track(&mut self) {
         if let Some(previous) = self.playback.previous_index() {
             self.playback.current = Some(previous);
             self.start_current();
+            self.prefetch_ahead();
         }
     }
 
-    /// The transport's next path (its button and Ctrl+Right).
+    /// The transport's next path (its button and Ctrl+Right). The cursor
+    /// has moved, so the window is re-anchored here too: `start_current`
+    /// covers the usual case, this call guarantees the new cursor's
+    /// window even when that early-exits.
     pub fn next_track(&mut self) {
         if let Some(current) = self.playback.current
             && let Some(next) = self.playback.advance_from(Some(current))
         {
             self.playback.current = Some(next);
             self.start_current();
+            self.prefetch_ahead();
         }
     }
 
@@ -595,6 +621,9 @@ impl FastubeApp {
         {
             self.playback.current = Some(next);
             self.start_current();
+            // A natural end is an advance like a skip: re-anchor the
+            // window on the new cursor (the guards dedupe).
+            self.prefetch_ahead();
         }
     }
 
@@ -874,7 +903,16 @@ impl FastubeApp {
                 }
                 Msg::Failed { what, video_id } => {
                     if let Some(id) = video_id {
-                        self.covers.clear_pending(&id);
+                        // A resolve that died releases its in-flight
+                        // marker: the guard would otherwise wedge shut
+                        // forever, keeping the row's spinner up, blocking
+                        // the drained-sink advance, and making every
+                        // later prefetch pass skip the slot.
+                        if what.starts_with("resolve:") {
+                            self.resolving.remove(&id);
+                        } else {
+                            self.covers.clear_pending(&id);
+                        }
                     }
                     if what.starts_with("playlists:") {
                         // Signed-out browse fails by design; do not spin.
