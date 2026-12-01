@@ -875,6 +875,16 @@ fn parse_best_result(card: &Value) -> Option<BestResult> {
         .filter(|t| !t.is_empty())
         .map(str::to_owned)?;
     let subtitle = runs_text(card.get("subtitle"));
+    // The subtitle's artist-typed run names the artist page the card's
+    // artist line opens (song cards word it too: "Song • Daft Punk • 2001").
+    let artist_browse_id = browse_id_of_run_type(
+        card.get("subtitle")
+            .and_then(|s| s.get("runs"))
+            .and_then(Value::as_array)
+            .map(|runs| runs.as_slice())
+            .unwrap_or(&[]),
+        &["MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL"],
+    );
     let thumbnail_url = card
         .pointer("/thumbnail/musicThumbnailRenderer/thumbnail")
         .and_then(pick_thumbnail);
@@ -891,6 +901,7 @@ fn parse_best_result(card: &Value) -> Option<BestResult> {
             title,
             subtitle,
             id: video_id.to_owned(),
+            artist_browse_id,
             // A song card always has a video id to derive its cover from
             // when the card words none.
             thumbnail_url: thumbnail_url.or_else(|| video_art_url(video_id)),
@@ -908,6 +919,7 @@ fn parse_best_result(card: &Value) -> Option<BestResult> {
         title,
         subtitle,
         id,
+        artist_browse_id,
         thumbnail_url,
     })
 }
@@ -1290,6 +1302,7 @@ fn parse_album_page(id: &str, node: &Value) -> AlbumPage {
         subtitle,
         second_subtitle,
         thumbnail_url,
+        description: parse_description_shelf(node),
         tracks: collection_tracks(node),
     }
 }
@@ -1318,8 +1331,19 @@ fn parse_playlist_page(id: &str, node: &Value) -> PlaylistPage {
         subtitle,
         second_subtitle,
         thumbnail_url,
+        description: parse_description_shelf(node),
         tracks: collection_tracks(node),
     }
+}
+
+/// The page's description shelf (`musicDescriptionShelfRenderer`), when
+/// the release or playlist ships one: the joined run text, trimmed.
+/// `None` when no shelf words itself.
+fn parse_description_shelf(node: &Value) -> Option<String> {
+    let shelf = first(node, "musicDescriptionShelfRenderer")?;
+    let text = shelf.get("description").map(text_of).unwrap_or_default();
+    let text = text.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 /// The header subtitle's runs (empty slice when the shape is absent).
@@ -1784,13 +1808,25 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
     };
     // The navigations the row's subtitle carries: the title click opens
     // the album page, the artist line click the artist page. Runs word
-    // their page types, so the lookup is exact.
+    // their page types, so the lookup is exact. The album run's display
+    // text rides along as the row's album name (the playlist table's
+    // ALBUM column); rows that word no album stay None on both.
     let subtitle_runs = flex_column_runs(renderer, 1);
     let artist_id = browse_id_of_run_type(
         subtitle_runs,
         &["MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL"],
     );
-    let album_id = browse_id_of_run_type(subtitle_runs, &["MUSIC_PAGE_TYPE_ALBUM"]);
+    let album_run = find_run_of_page_type(subtitle_runs, &["MUSIC_PAGE_TYPE_ALBUM"]);
+    let album_id = album_run
+        .and_then(|run| run.pointer("/navigationEndpoint/browseEndpoint/browseId"))
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let album = album_run
+        .and_then(|run| run.get("text"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned);
     Some(Track {
         video_id,
         title,
@@ -1801,6 +1837,7 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
         is_episode,
         album_id,
         artist_id,
+        album,
     })
 }
 
@@ -1808,24 +1845,27 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
 const RUN_PAGE_TYPE: &str = "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
      browseEndpointContextMusicConfig/pageType";
 
-/// The browse id of the first run in `runs` navigating to one of
-/// `page_types`, so a row carries the links its own lines name. None
-/// when no run navigates to one of the types.
-fn browse_id_of_run_type(runs: &[Value], page_types: &[&str]) -> Option<String> {
-    for run in runs {
+/// The first run in `runs` navigating to one of `page_types`, so a row
+/// carries both the display text and the browse id its own line names.
+/// None when no run navigates to one of the types.
+fn find_run_of_page_type<'a>(runs: &'a [Value], page_types: &[&str]) -> Option<&'a Value> {
+    runs.iter().find(|run| {
         let page_type = run
             .pointer(RUN_PAGE_TYPE)
             .and_then(Value::as_str)
             .unwrap_or_default();
-        if page_types.contains(&page_type)
-            && let Some(id) = run
-                .pointer("/navigationEndpoint/browseEndpoint/browseId")
-                .and_then(Value::as_str)
-        {
-            return Some(id.to_owned());
-        }
-    }
-    None
+        page_types.contains(&page_type)
+    })
+}
+
+/// The browse id of the first run in `runs` navigating to one of
+/// `page_types`, so a row carries the links its own lines name. None
+/// when no run navigates to one of the types.
+fn browse_id_of_run_type(runs: &[Value], page_types: &[&str]) -> Option<String> {
+    find_run_of_page_type(runs, page_types)
+        .and_then(|run| run.pointer("/navigationEndpoint/browseEndpoint/browseId"))
+        .and_then(Value::as_str)
+        .map(str::to_owned)
 }
 
 /// The duration: the fixed column first (playlist/album/search rows),
@@ -2355,6 +2395,114 @@ mod tests {
             parse_library_playlists(&junk).is_empty(),
             "albums are not playlists"
         );
+    }
+
+    /// The best-result card's subtitle run names the artist page its
+    /// artist line opens; cards without the run stay None.
+    #[test]
+    fn best_result_parses_the_subtitle_artist_run() {
+        let card = serde_json::json!({
+            "musicCardShelfRenderer": {
+                "title": { "runs": [{ "text": "One More Time" }] },
+                "subtitle": { "runs": [
+                    { "text": "Song" },
+                    { "text": " • " },
+                    { "text": "Daft Punk",
+                      "navigationEndpoint": { "browseEndpoint": {
+                          "browseId": "UCdaftpunk",
+                          "browseEndpointContextSupportedConfigs": {
+                              "browseEndpointContextMusicConfig": {
+                                  "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } } },
+                    { "text": " • 2001" }
+                ] },
+                "navigationEndpoint": { "watchEndpoint": { "videoId": "abc123def45" } }
+            }
+        });
+        let best = parse_best_result(&card.get("musicCardShelfRenderer").unwrap())
+            .expect("song card parses");
+        assert_eq!(best.artist_browse_id.as_deref(), Some("UCdaftpunk"));
+        let bare = serde_json::json!({
+            "title": { "runs": [{ "text": "One More Time" }] },
+            "subtitle": { "runs": [{ "text": "Song • 2001" }] },
+            "navigationEndpoint": { "watchEndpoint": { "videoId": "abc123def45" } }
+        });
+        let best = parse_best_result(&bare).expect("bare song card parses");
+        assert_eq!(best.artist_browse_id, None, "no artist run, no link");
+    }
+
+    /// The playlist-row album run's display text rides along as the
+    /// row's album name (the table's ALBUM column); rows worded no
+    /// album stay None.
+    #[test]
+    fn responsive_track_parses_the_album_name_and_id() {
+        let item = serde_json::json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": {
+                        "runs": [{ "text": "Digital Love" }] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": { "runs": [
+                        { "text": "Daft Punk",
+                          "navigationEndpoint": { "browseEndpoint": {
+                              "browseId": "UCdaftpunk",
+                              "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ARTIST" } } } } },
+                        { "text": " • " },
+                        { "text": "Discovery",
+                          "navigationEndpoint": { "browseEndpoint": {
+                              "browseId": "MPREbdiscovery",
+                              "browseEndpointContextSupportedConfigs": {
+                                  "browseEndpointContextMusicConfig": {
+                                      "pageType": "MUSIC_PAGE_TYPE_ALBUM" } } } } }
+                    ] } } }
+                ],
+                "playlistItemData": { "videoId": "abc123def45" }
+            }
+        });
+        let track = parse_responsive_track(&item).expect("row parses");
+        assert_eq!(track.album.as_deref(), Some("Discovery"));
+        assert_eq!(track.album_id.as_deref(), Some("MPREbdiscovery"));
+        let bare = serde_json::json!({
+            "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": {
+                        "runs": [{ "text": "Digital Love" }] } } },
+                    { "musicResponsiveListItemFlexColumnRenderer": { "text": {
+                        "runs": [{ "text": "Daft Punk" }] } } }
+                ],
+                "playlistItemData": { "videoId": "abc123def45" }
+            }
+        });
+        let track = parse_responsive_track(&bare).expect("bare row parses");
+        assert_eq!(track.album, None, "no album run, blank cell");
+        assert_eq!(track.album_id, None);
+    }
+
+    /// The description shelf lands on the page when the release ships
+    /// one, and stays None when it does not.
+    #[test]
+    fn collection_pages_parse_the_description_shelf() {
+        let with = serde_json::json!({
+            "musicResponsiveHeaderRenderer": {
+                "title": { "runs": [{ "text": "Discovery" }] },
+                "subtitle": { "runs": [{ "text": "Album" }] }
+            },
+            "musicDescriptionShelfRenderer": {
+                "description": { "runs": [{ "text": "Discovery is the second album." }] }
+            }
+        });
+        let page = parse_playlist_page("PLabc", &with);
+        assert_eq!(
+            page.description.as_deref(),
+            Some("Discovery is the second album.")
+        );
+        let bare = serde_json::json!({
+            "musicResponsiveHeaderRenderer": {
+                "title": { "runs": [{ "text": "Discovery" }] }
+            }
+        });
+        let page = parse_playlist_page("PLabc", &bare);
+        assert_eq!(page.description, None, "no shelf, no description");
     }
 
     #[test]

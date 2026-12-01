@@ -109,6 +109,7 @@ mod tests {
             is_episode: false,
             album_id: None,
             artist_id: None,
+            album: None,
         };
         let audio = ResolvedAudio {
             video_id: id.to_string(),

@@ -26,6 +26,12 @@ pub struct Track {
     /// artist page.
     #[serde(default)]
     pub artist_id: Option<String>,
+    /// The album name the row's subtitle words (the playlist table's
+    /// ALBUM column), when the API words one. The name rides the same
+    /// run [`Self::album_id`] navigates with; `None` renders a blank
+    /// cell, spacing preserved.
+    #[serde(default)]
+    pub album: Option<String>,
 }
 
 /// The categorized answer of a catalog search (Spotifast's search page
@@ -149,6 +155,10 @@ pub struct BestResult {
     pub subtitle: String,
     /// Video id for songs, browse id for the rest.
     pub id: String,
+    /// The artist channel id the card's subtitle run navigates to, when
+    /// it words one: the card's artist line opens the artist page.
+    #[serde(default)]
+    pub artist_browse_id: Option<String>,
     #[serde(default)]
     pub thumbnail_url: Option<String>,
 }
@@ -438,6 +448,10 @@ pub struct AlbumPage {
     pub second_subtitle: String,
     #[serde(default)]
     pub thumbnail_url: Option<String>,
+    /// The page's description shelf text, when the release ships one
+    /// (the hero's preview paragraph).
+    #[serde(default)]
+    pub description: Option<String>,
     /// The numbered listing, in the page's order.
     pub tracks: Vec<Track>,
 }
@@ -463,6 +477,10 @@ pub struct PlaylistPage {
     pub second_subtitle: String,
     #[serde(default)]
     pub thumbnail_url: Option<String>,
+    /// The page's description shelf text, when the playlist ships one
+    /// (the hero's preview paragraph).
+    #[serde(default)]
+    pub description: Option<String>,
     pub tracks: Vec<Track>,
 }
 
