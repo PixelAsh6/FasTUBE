@@ -34,6 +34,49 @@ pub enum Job {
     FetchAlbumTracks {
         browse_id: String,
     },
+    /// The home feed (personalized under the session, public without).
+    FetchHome,
+    /// The explore page's moods and genres.
+    FetchMoods,
+    /// One mood's playlist list, by its browse params.
+    FetchMoodPlaylists {
+        params: String,
+    },
+    /// The new-releases album grid.
+    FetchNewReleases,
+    /// An album release page (hero plus the numbered listing).
+    FetchAlbumPage {
+        browse_id: String,
+    },
+    /// An artist page (hero, top songs, discography shelves).
+    FetchArtistPage {
+        browse_id: String,
+    },
+    /// A playlist page (hero plus tracks; signed-in opens the private
+    /// account playlists too).
+    FetchPlaylistPage {
+        playlist_id: String,
+    },
+    /// Signed-in: create an account playlist, optionally seeding it with
+    /// the track the add-to-playlist picker was opened from.
+    CreatePlaylist {
+        title: String,
+        video_id: Option<String>,
+    },
+    /// Signed-in: add one track to a playlist.
+    AddToPlaylist {
+        playlist_id: String,
+        video_id: String,
+    },
+    /// Signed-in, best-effort: rename an account playlist.
+    RenamePlaylist {
+        playlist_id: String,
+        title: String,
+    },
+    /// Signed-in, best-effort: delete an account playlist.
+    DeletePlaylist {
+        playlist_id: String,
+    },
 }
 
 pub enum Msg {
@@ -61,6 +104,38 @@ pub enum Msg {
     AlbumTracks {
         browse_id: String,
         tracks: Vec<fastube_core::models::Track>,
+    },
+    HomeDone {
+        feed: fastube_core::models::HomeFeed,
+    },
+    MoodsDone {
+        moods: Vec<fastube_core::models::Mood>,
+    },
+    MoodPlaylistsDone {
+        params: String,
+        playlists: Vec<fastube_core::models::PlaylistCard>,
+    },
+    NewReleasesDone {
+        albums: Vec<fastube_core::models::AlbumCard>,
+    },
+    AlbumPageDone {
+        page: fastube_core::models::AlbumPage,
+    },
+    ArtistPageDone {
+        page: fastube_core::models::ArtistPage,
+    },
+    PlaylistPageDone {
+        page: fastube_core::models::PlaylistPage,
+    },
+    /// A playlist was created: the id is the new playlist's, the seed
+    /// video the picker put in it (when any), the list refetches on
+    /// arrival.
+    PlaylistCreated { id: String, seeded: Option<String> },
+    /// A playlist mutation landed (`added` names the video a successful
+    /// add put in, so the picker can word its done state).
+    PlaylistMutated {
+        playlist_id: String,
+        added: Option<String>,
     },
     /// An artist/album fetch failed: the card's spinner stops, no queue
     /// starts (its own variant because the generic Failed carries no
@@ -97,6 +172,56 @@ impl Drop for Jobs {
     }
 }
 
+/// The InnerTube client a session-scoped job runs on: the signed-in
+/// client cached per cookie, or the shared anonymous client.
+enum CatalogClient<'a> {
+    Cached(&'a fastube_core::innertube::Innertube),
+    Anon(tokio::sync::MutexGuard<'a, fastube_core::innertube::Innertube>),
+}
+
+impl std::ops::Deref for CatalogClient<'_> {
+    type Target = fastube_core::innertube::Innertube;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Cached(client) => client,
+            Self::Anon(guard) => guard,
+        }
+    }
+}
+
+/// The client for a catalog page fetch or a playlist mutation. The
+/// signed-in client is built once per cookie (construction costs one
+/// music.youtube.com page fetch, so the cache carries it across every
+/// later job under the same session) and dropped when the session
+/// changes; signed out the shared anonymous client answers. The build
+/// and the borrow stay in separate statements: a match arm returning a
+/// borrow while another mutates does not check under the borrow
+/// checker's non-lexical regions.
+async fn catalog_client<'a>(
+    cookie: Option<&str>,
+    cache: &'a mut Option<(String, fastube_core::innertube::Innertube)>,
+    anon: &'a tokio::sync::Mutex<fastube_core::innertube::Innertube>,
+    http: &reqwest::Client,
+) -> CatalogClient<'a> {
+    let Some(cookie) = cookie else {
+        return CatalogClient::Anon(anon.lock().await);
+    };
+    let stale = !cache
+        .as_ref()
+        .is_some_and(|(built_for, _)| built_for == cookie);
+    if stale {
+        let fresh = fastube_core::innertube::Innertube::new(http.clone()).await;
+        *cache = Some((cookie.to_owned(), fresh));
+    }
+    CatalogClient::Cached(
+        &cache
+            .as_ref()
+            .map(|(_, client)| client)
+            .expect("the cache entry is present"),
+    )
+}
+
 impl Jobs {
     /// Starts the workers. `engine` is the shared resolve engine; `art_dir`
     /// is where cover JPEGs cache on disk.
@@ -110,9 +235,8 @@ impl Jobs {
         let (msg_tx, msg_rx) = channel::<Msg>();
         // The anonymous InnerTube client for searches, bootstrapped once
         // and shared behind a mutex (Innertube itself is not Clone).
-        // Playlist browsing needs a signed-in client instead: built per
-        // job there, the way the M3 example does it (Innertube consumes
-        // itself when a session attaches).
+        // Session-scoped browsing runs through the per-worker cached
+        // client in `catalog_client`.
         let innertube = {
             let http = reqwest::Client::builder()
                 .user_agent(concat!("FasTUBE/", env!("CARGO_PKG_VERSION")))
@@ -145,6 +269,9 @@ impl Jobs {
             let art_dir = art_dir.clone();
             let playlist_http = playlist_http.clone();
             std::thread::spawn(move || {
+                // This worker's signed-in client, rebuilt only when the
+                // session's cookie changes.
+                let mut session_cache: Option<(String, fastube_core::innertube::Innertube)> = None;
                 loop {
                     let job = {
                         let rx = job_rx.lock().expect("job queue lock");
@@ -204,16 +331,22 @@ impl Jobs {
                         }
                         Job::FetchPlaylists => {
                             let result = rt.block_on(async {
-                                let http = playlist_http.clone();
-                                let client = fastube_core::innertube::Innertube::new(http).await;
-                                match cookie {
-                                    Some(header) => {
-                                        client.with_session(header).library_playlists().await
-                                    }
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    cookie.as_deref(),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let lists = match cookie {
+                                    Some(_) => client.library_playlists().await,
                                     None => Err(fastube_core::Error::Innertube(
                                         "signed out; no playlist library".into(),
                                     )),
-                                }
+                                };
+                                session_cache = cache;
+                                lists
                             });
                             match result {
                                 Ok(playlists) => Msg::PlaylistsDone { playlists },
@@ -253,6 +386,242 @@ impl Jobs {
                                     tracing::warn!(browse_id, "album fetch failed: {e}");
                                     Msg::CollectionFailed { browse_id }
                                 }
+                            }
+                        }
+                        Job::FetchHome => {
+                            let result = rt.block_on(async {
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    cookie.as_deref(),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let feed = client.browse_home().await;
+                                session_cache = cache;
+                                feed
+                            });
+                            match result {
+                                Ok(feed) => Msg::HomeDone { feed },
+                                Err(e) => Msg::Failed {
+                                    what: format!("home: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::FetchMoods => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.browse_moods().await
+                            });
+                            match result {
+                                Ok(moods) => Msg::MoodsDone { moods },
+                                Err(e) => Msg::Failed {
+                                    what: format!("moods: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::FetchMoodPlaylists { params } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.browse_mood_playlists(&params).await
+                            });
+                            match result {
+                                Ok(playlists) => Msg::MoodPlaylistsDone { params, playlists },
+                                // The params ride the CollectionFailed id
+                                // so the app releases the mood's spinner.
+                                Err(e) => {
+                                    tracing::warn!(params, "mood playlists fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id: params }
+                                }
+                            }
+                        }
+                        Job::FetchNewReleases => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.browse_new_releases().await
+                            });
+                            match result {
+                                Ok(albums) => Msg::NewReleasesDone { albums },
+                                Err(e) => Msg::Failed {
+                                    what: format!("new releases: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::FetchAlbumPage { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.browse_album(&browse_id).await
+                            });
+                            match result {
+                                Ok(page) => Msg::AlbumPageDone { page },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "album page fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
+                            }
+                        }
+                        Job::FetchArtistPage { browse_id } => {
+                            let result = rt.block_on(async {
+                                let client = innertube.lock().await;
+                                client.browse_artist(&browse_id).await
+                            });
+                            match result {
+                                Ok(page) => Msg::ArtistPageDone { page },
+                                Err(e) => {
+                                    tracing::warn!(browse_id, "artist page fetch failed: {e}");
+                                    Msg::CollectionFailed { browse_id }
+                                }
+                            }
+                        }
+                        Job::FetchPlaylistPage { playlist_id } => {
+                            let result = rt.block_on(async {
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    cookie.as_deref(),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let page = client.browse_playlist(&playlist_id).await;
+                                session_cache = cache;
+                                page
+                            });
+                            match result {
+                                Ok(page) => Msg::PlaylistPageDone { page },
+                                Err(e) => {
+                                    tracing::warn!(playlist_id, "playlist page fetch failed: {e}");
+                                    Msg::CollectionFailed {
+                                        browse_id: playlist_id,
+                                    }
+                                }
+                            }
+                        }
+                        Job::CreatePlaylist { title, video_id } => {
+                            let result = rt.block_on(async {
+                                let Some(header) = cookie.as_deref() else {
+                                    return Err(fastube_core::Error::Innertube(
+                                        "signed out; playlist creation needs a session".into(),
+                                    ));
+                                };
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    Some(header),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let created = client.create_playlist(&title).await?;
+                                if let Some(video_id) = &video_id {
+                                    client.add_playlist_item(&created, video_id).await?;
+                                }
+                                session_cache = cache;
+                                Ok((created, video_id.clone()))
+                            });
+                            match result {
+                                Ok((id, seeded)) => Msg::PlaylistCreated { id, seeded },
+                                Err(e) => Msg::Failed {
+                                    what: format!("create playlist: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::AddToPlaylist {
+                            playlist_id,
+                            video_id,
+                        } => {
+                            let result = rt.block_on(async {
+                                let Some(header) = cookie.as_deref() else {
+                                    return Err(fastube_core::Error::Innertube(
+                                        "signed out; adding needs a session".into(),
+                                    ));
+                                };
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    Some(header),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let done = client.add_playlist_item(&playlist_id, &video_id).await;
+                                session_cache = cache;
+                                done
+                            });
+                            match result {
+                                Ok(()) => Msg::PlaylistMutated {
+                                    playlist_id,
+                                    added: Some(video_id),
+                                },
+                                Err(e) => Msg::Failed {
+                                    what: format!("add to playlist: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::RenamePlaylist { playlist_id, title } => {
+                            let result = rt.block_on(async {
+                                let Some(header) = cookie.as_deref() else {
+                                    return Err(fastube_core::Error::Innertube(
+                                        "signed out; renaming needs a session".into(),
+                                    ));
+                                };
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    Some(header),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let done = client.rename_playlist(&playlist_id, &title).await;
+                                session_cache = cache;
+                                done
+                            });
+                            match result {
+                                Ok(()) => Msg::PlaylistMutated {
+                                    playlist_id,
+                                    added: None,
+                                },
+                                Err(e) => Msg::Failed {
+                                    what: format!("rename playlist: {e}"),
+                                    video_id: None,
+                                },
+                            }
+                        }
+                        Job::DeletePlaylist { playlist_id } => {
+                            let result = rt.block_on(async {
+                                let Some(header) = cookie.as_deref() else {
+                                    return Err(fastube_core::Error::Innertube(
+                                        "signed out; deleting needs a session".into(),
+                                    ));
+                                };
+                                let mut cache = session_cache.take();
+                                let client = catalog_client(
+                                    Some(header),
+                                    &mut cache,
+                                    &innertube,
+                                    &playlist_http,
+                                )
+                                .await;
+                                let done = client.delete_playlist(&playlist_id).await;
+                                session_cache = cache;
+                                done
+                            });
+                            match result {
+                                Ok(()) => Msg::PlaylistMutated {
+                                    playlist_id,
+                                    added: None,
+                                },
+                                Err(e) => Msg::Failed {
+                                    what: format!("delete playlist: {e}"),
+                                    video_id: None,
+                                },
                             }
                         }
                     };

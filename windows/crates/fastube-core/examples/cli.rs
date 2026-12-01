@@ -524,7 +524,8 @@ async fn main() {
         "moods" => match innertube.browse_moods().await {
             Ok(moods) => {
                 print(
-                    &moods.iter()
+                    &moods
+                        .iter()
                         .map(|mood| MoodSummary {
                             title: &mood.title,
                             params: &mood.params,

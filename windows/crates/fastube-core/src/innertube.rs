@@ -1359,7 +1359,9 @@ fn parse_mood_playlists(node: &Value) -> Vec<PlaylistCard> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for renderer in find_all(node, "musicTwoRowItemRenderer") {
-        if let Some(card) = parse_two_row_playlist(renderer) && seen.insert(card.id.clone()) {
+        if let Some(card) = parse_two_row_playlist(renderer)
+            && seen.insert(card.id.clone())
+        {
             out.push(card);
         }
     }
@@ -1371,7 +1373,9 @@ fn parse_new_releases(node: &Value) -> Vec<AlbumCard> {
     let mut out = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for renderer in find_all(node, "musicTwoRowItemRenderer") {
-        if let Some(card) = parse_two_row_album(renderer) && seen.insert(card.browse_id.clone()) {
+        if let Some(card) = parse_two_row_album(renderer)
+            && seen.insert(card.browse_id.clone())
+        {
             out.push(card);
         }
     }
@@ -1482,7 +1486,9 @@ fn mutate_status_ok(json: &Value) -> Result<()> {
         .and_then(Value::as_str)
         .unwrap_or("STATUS_SUCCEEDED");
     if status.starts_with("STATUS_FAILED") || json.get("error").is_some() {
-        return Err(crate::Error::Innertube(format!("playlist mutation: {status}")));
+        return Err(crate::Error::Innertube(format!(
+            "playlist mutation: {status}"
+        )));
     }
     Ok(())
 }
@@ -1503,9 +1509,7 @@ fn parse_artist(channel_id: &str, node: &Value) -> ArtistPage {
         .map(str::to_string);
     let subscriber_count = header
         .and_then(|h| {
-            h.pointer(
-                "/subscriptionButton/subscribeButtonRenderer/subscriberCountText/runs/0/text",
-            )
+            h.pointer("/subscriptionButton/subscribeButtonRenderer/subscriberCountText/runs/0/text")
         })
         .and_then(Value::as_str)
         .map(str::to_string);
@@ -1793,8 +1797,7 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
 }
 
 /// The page-type pointer inside a run's browse navigation.
-const RUN_PAGE_TYPE: &str =
-    "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
+const RUN_PAGE_TYPE: &str = "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
      browseEndpointContextMusicConfig/pageType";
 
 /// The browse id of the first run in `runs` navigating to one of
@@ -2741,10 +2744,11 @@ mod tests {
         assert_eq!(page.year.as_deref(), Some("2001"));
         assert!(page.subtitle.contains("Album"), "{}", page.subtitle);
         assert_eq!(page.second_subtitle, "3 songs, 12 minutes");
-        assert!(page
-            .thumbnail_url
-            .as_deref()
-            .is_some_and(|u| u.ends_with("album544.jpg")));
+        assert!(
+            page.thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("album544.jpg"))
+        );
         assert_eq!(page.tracks.len(), 3);
         for track in &page.tracks {
             assert_eq!(track.video_id.len(), 11);
@@ -2770,12 +2774,16 @@ mod tests {
             page.monthly_listeners.as_deref(),
             Some("31.9M monthly audience")
         );
-        assert!(page
-            .thumbnail_url
-            .as_deref()
-            .is_some_and(|u| u.ends_with("artist544.jpg")));
+        assert!(
+            page.thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("artist544.jpg"))
+        );
         assert_eq!(page.top_tracks.len(), 2, "the Videos shelf stays out");
-        assert_eq!(page.top_tracks[0].title, "Get Lucky (feat. Pharrell Williams)");
+        assert_eq!(
+            page.top_tracks[0].title,
+            "Get Lucky (feat. Pharrell Williams)"
+        );
         assert_eq!(page.top_tracks[0].duration_secs, 369);
         assert_eq!(page.top_tracks[0].artist_id.as_deref(), Some("UCdaftpunk"));
         let titles: Vec<&str> = page.shelves.iter().map(|s| s.title.as_str()).collect();
@@ -2842,10 +2850,12 @@ mod tests {
         assert_eq!(chill.title, "Late night chill");
         assert_eq!(chill.author, "YouTube Music", "the kind word dropped");
         assert_eq!(chill.count, 50);
-        assert!(chill
-            .thumbnail_url
-            .as_deref()
-            .is_some_and(|u| u.ends_with("chill544.jpg")));
+        assert!(
+            chill
+                .thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("chill544.jpg"))
+        );
         let focus = &playlists[1];
         assert_eq!(focus.author, "Study Vibes", "owner before the kind word");
         assert_eq!(focus.count, 62);
@@ -2869,10 +2879,12 @@ mod tests {
             Some("OLAK5uy_newrel01"),
             "the play overlay's playlist id"
         );
-        assert!(first
-            .thumbnail_url
-            .as_deref()
-            .is_some_and(|u| u.ends_with("newrel544.jpg")));
+        assert!(
+            first
+                .thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("newrel544.jpg"))
+        );
         assert_eq!(
             albums[1].playlist_id.as_deref(),
             Some("OLAK5uy_newrel02"),
@@ -2910,7 +2922,10 @@ mod tests {
         let shelves = parse_shelves(&json);
         let quick = shelves.iter().find(|shelf| shelf.title == "Quick picks");
         let Some(quick) = quick else {
-            panic!("the quick picks shelf parsed; shelves: {:?}", shelves.iter().map(|s| &s.title));
+            panic!(
+                "the quick picks shelf parsed; shelves: {:?}",
+                shelves.iter().map(|s| &s.title)
+            );
         };
         assert_eq!(quick.items.len(), 1);
         assert_eq!(quick.items[0].kind, CardKind::Track);
@@ -2944,9 +2959,15 @@ mod tests {
             browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_ALBUM"]).as_deref(),
             Some("MPREbalbum")
         );
-        assert_eq!(browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_PLAYLIST"]), None);
+        assert_eq!(
+            browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_PLAYLIST"]),
+            None
+        );
         let plain = vec![serde_json::json!({ "text": "3:48" })];
-        assert_eq!(browse_id_of_run_type(&plain, &["MUSIC_PAGE_TYPE_ARTIST"]), None);
+        assert_eq!(
+            browse_id_of_run_type(&plain, &["MUSIC_PAGE_TYPE_ARTIST"]),
+            None
+        );
     }
 
     /// The play button's accessibility label yields the artist the

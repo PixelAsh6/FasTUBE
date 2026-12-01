@@ -4,13 +4,26 @@
 //! round adds the All-layout search page fixture.
 
 use fastube_core::models::{
-    AlbumCard, ArtistCard, BestResult, BestResultKind, FilteredResults, PlaylistCard, SearchPage,
-    Track,
+    AlbumCard, ArtistCard, BestResult, BestResultKind, CardKind, FilteredResults, HomeFeed,
+    MediaCard, Mood, PlaylistCard, SearchPage, Shelf, Track,
 };
 use fastube_windows::app::FastubeApp;
 use fastube_windows::state::settings::Drawer;
 
 fn track(id: &str, title: &str, author: &str, secs: u64) -> Track {
+    track_linked(id, title, author, secs, None, None)
+}
+
+/// A track whose row words the album and artist navigations (the M5
+/// click split rides these).
+fn track_linked(
+    id: &str,
+    title: &str,
+    author: &str,
+    secs: u64,
+    album_id: Option<&str>,
+    artist_id: Option<&str>,
+) -> Track {
     Track {
         video_id: id.to_owned(),
         title: title.to_owned(),
@@ -19,6 +32,18 @@ fn track(id: &str, title: &str, author: &str, secs: u64) -> Track {
         thumbnail_url: None,
         is_music: true,
         is_episode: false,
+        album_id: album_id.map(str::to_owned),
+        artist_id: artist_id.map(str::to_owned),
+    }
+}
+
+fn card(id: &str, kind: CardKind, title: &str, subtitle: &str) -> MediaCard {
+    MediaCard {
+        id: id.to_owned(),
+        kind,
+        title: title.to_owned(),
+        subtitle: subtitle.to_owned(),
+        thumbnail_url: None,
     }
 }
 
@@ -207,4 +232,317 @@ fn shell_search_songs_filter_1280x800() {
             app.nav.route = fastube_windows::state::nav::Route::Search;
         },
     );
+}
+
+// --------------------------------------------------------------------------
+// M5 pages: the album / artist / playlist / mood pages and the two feed
+// pages, at 1280x800. Fixture data injected; no network.
+// --------------------------------------------------------------------------
+
+fn fixture_album_page() -> fastube_core::models::AlbumPage {
+    fastube_core::models::AlbumPage {
+        id: "MPREbdiscovery".into(),
+        title: "Discovery".into(),
+        artist: "Daft Punk".into(),
+        artist_browse_id: Some("UCdaftpunk".into()),
+        year: Some("2001".into()),
+        subtitle: "Album".into(),
+        second_subtitle: "5 songs, 25 minutes".into(),
+        thumbnail_url: None,
+        tracks: vec![
+            track_linked(
+                "one",
+                "One More Time",
+                "Daft Punk",
+                320,
+                None,
+                Some("UCdaftpunk"),
+            ),
+            track_linked(
+                "two",
+                "Aerodynamic",
+                "Daft Punk",
+                207,
+                None,
+                Some("UCdaftpunk"),
+            ),
+            track_linked(
+                "three",
+                "Digital Love",
+                "Daft Punk",
+                298,
+                None,
+                Some("UCdaftpunk"),
+            ),
+            track_linked(
+                "four",
+                "Harder, Better, Faster, Stronger",
+                "Daft Punk",
+                224,
+                None,
+                Some("UCdaftpunk"),
+            ),
+            track_linked(
+                "five",
+                "Crescendolls",
+                "Daft Punk",
+                211,
+                None,
+                Some("UCdaftpunk"),
+            ),
+        ],
+    }
+}
+
+fn fixture_artist_page() -> fastube_core::models::ArtistPage {
+    fastube_core::models::ArtistPage {
+        channel_id: "UCdaftpunk".into(),
+        name: "Daft Punk".into(),
+        thumbnail_url: None,
+        monthly_listeners: Some("31.9M monthly audience".into()),
+        subscriber_count: Some("5.83M".into()),
+        top_tracks: vec![
+            track("five", "Get Lucky", "Daft Punk", 369),
+            track("six", "Instant Crush", "Daft Punk", 337),
+            track("seven", "Around the World", "Daft Punk", 428),
+        ],
+        shelves: vec![
+            Shelf {
+                title: "Albums".into(),
+                items: vec![
+                    card("MPREbdiscovery", CardKind::Album, "Discovery", "2001"),
+                    card(
+                        "MPREbram",
+                        CardKind::Album,
+                        "Random Access Memories",
+                        "2013",
+                    ),
+                ],
+            },
+            Shelf {
+                title: "Singles".into(),
+                items: vec![card(
+                    "MPREbsingle",
+                    CardKind::Album,
+                    "Instant Crush",
+                    "Single • 2013",
+                )],
+            },
+        ],
+        about: Some("Daft Punk were a French electronic music duo formed in 1993.".to_owned()),
+    }
+}
+
+fn fixture_playlist_page() -> fastube_core::models::PlaylistPage {
+    fastube_core::models::PlaylistPage {
+        id: "PLdrive".into(),
+        title: "Evening drive".into(),
+        author: "PixelAsh6".into(),
+        author_browse_id: Some("UCowner".into()),
+        subtitle: "Playlist".into(),
+        second_subtitle: "3 songs, 14 minutes".into(),
+        thumbnail_url: None,
+        tracks: vec![
+            track_linked(
+                "one",
+                "Digital Love",
+                "Daft Punk",
+                298,
+                Some("MPREbdiscovery"),
+                Some("UCdaftpunk"),
+            ),
+            track_linked(
+                "eight",
+                "Nightcall",
+                "Kavinsky",
+                258,
+                Some("MPREboutrun"),
+                Some("UCkavinsky"),
+            ),
+            track_linked(
+                "nine",
+                "Midnight City",
+                "M83",
+                244,
+                Some("MPREbm83"),
+                Some("UCm83"),
+            ),
+        ],
+    }
+}
+
+fn fixture_home_feed() -> HomeFeed {
+    HomeFeed {
+        shelves: vec![
+            Shelf {
+                title: "Song mixes".into(),
+                items: vec![
+                    card("mixone", CardKind::Track, "Chill mix", "Mix"),
+                    card("mixtwo", CardKind::Track, "Energy mix", "Mix"),
+                    card("mixthree", CardKind::Track, "Focus mix", "Mix"),
+                ],
+            },
+            Shelf {
+                title: "Recommended albums".into(),
+                items: vec![
+                    card(
+                        "MPREbdiscovery",
+                        CardKind::Album,
+                        "Discovery",
+                        "Daft Punk • 2001",
+                    ),
+                    card(
+                        "MPREbram",
+                        CardKind::Album,
+                        "Random Access Memories",
+                        "Daft Punk • 2013",
+                    ),
+                ],
+            },
+            Shelf {
+                title: "Artists you like".into(),
+                items: vec![
+                    card("UCdaftpunk", CardKind::Artist, "Daft Punk", "5.83M"),
+                    card("UCkavinsky", CardKind::Artist, "Kavinsky", "2.1M"),
+                ],
+            },
+        ],
+    }
+}
+
+/// The signed-in home feed: shelves as horizontal strips.
+#[test]
+fn shell_home_feed_1280x800() {
+    snapshot_with("shell_home_feed_1280x800", [1280.0, 800.0], |app| {
+        app.home = Some(fixture_home_feed());
+        app.nav.route = fastube_windows::state::nav::Route::Home;
+    });
+}
+
+/// The explore page: moods & genres tiles over the new-releases row.
+#[test]
+fn shell_explore_1280x800() {
+    snapshot_with("shell_explore_1280x800", [1280.0, 800.0], |app| {
+        app.moods = Some(vec![
+            Mood {
+                title: "Chill".into(),
+                params: "p1".into(),
+            },
+            Mood {
+                title: "Energy Boosters".into(),
+                params: "p2".into(),
+            },
+            Mood {
+                title: "Focus".into(),
+                params: "p3".into(),
+            },
+            Mood {
+                title: "Feel Good".into(),
+                params: "p4".into(),
+            },
+            Mood {
+                title: "Romance".into(),
+                params: "p5".into(),
+            },
+            Mood {
+                title: "Workout".into(),
+                params: "p6".into(),
+            },
+            Mood {
+                title: "Sleep".into(),
+                params: "p7".into(),
+            },
+            Mood {
+                title: "Party".into(),
+                params: "p8".into(),
+            },
+        ]);
+        app.new_releases = Some(vec![
+            fastube_core::models::AlbumCard {
+                title: "New Wave Classics".into(),
+                browse_id: "MPREbnewrel".into(),
+                playlist_id: None,
+                artist: "The Synth Kids".into(),
+                year: Some("2026".into()),
+                thumbnail_url: None,
+            },
+            fastube_core::models::AlbumCard {
+                title: "Midnight Drive".into(),
+                browse_id: "MPREbdrive".into(),
+                playlist_id: None,
+                artist: "The Synth Kids".into(),
+                year: Some("2026".into()),
+                thumbnail_url: None,
+            },
+        ]);
+        app.nav.route = fastube_windows::state::nav::Route::Explore;
+    });
+}
+
+/// The album page: hero (cover, title, artist link, year, play disc)
+/// over the numbered listing.
+#[test]
+fn shell_album_page_1280x800() {
+    snapshot_with("shell_album_page_1280x800", [1280.0, 800.0], |app| {
+        let page = fixture_album_page();
+        app.pages.insert(
+            page.id.clone(),
+            fastube_windows::app::LoadedPage::Album(page),
+        );
+        app.nav.route = fastube_windows::state::nav::Route::Album("MPREbdiscovery".into());
+    });
+}
+
+/// The artist page: round hero, Top songs, the discography shelves.
+#[test]
+fn shell_artist_page_1280x800() {
+    snapshot_with("shell_artist_page_1280x800", [1280.0, 800.0], |app| {
+        let page = fixture_artist_page();
+        app.pages.insert(
+            page.channel_id.clone(),
+            fastube_windows::app::LoadedPage::Artist(page),
+        );
+        app.nav.route = fastube_windows::state::nav::Route::Artist("UCdaftpunk".into());
+    });
+}
+
+/// The playlist page: hero plus rows, with the owned-playlist
+/// management row (rename / two-step delete).
+#[test]
+fn shell_playlist_page_1280x800() {
+    snapshot_with("shell_playlist_page_1280x800", [1280.0, 800.0], |app| {
+        let page = fixture_playlist_page();
+        app.pages.insert(
+            page.id.clone(),
+            fastube_windows::app::LoadedPage::Playlist(page),
+        );
+        app.nav.route = fastube_windows::state::nav::Route::Collection("PLdrive".into());
+    });
+}
+
+/// The mood page: the mood tile's playlist list as a card grid.
+#[test]
+fn shell_mood_page_1280x800() {
+    snapshot_with("shell_mood_page_1280x800", [1280.0, 800.0], |app| {
+        app.mood_playlists.insert(
+            "p1".into(),
+            vec![
+                fastube_core::models::PlaylistCard {
+                    title: "Late night chill".into(),
+                    id: "PLchill".into(),
+                    author: "YouTube Music".into(),
+                    count: 50,
+                    thumbnail_url: None,
+                },
+                fastube_core::models::PlaylistCard {
+                    title: "Deep focus".into(),
+                    id: "PLfocus".into(),
+                    author: "Study Vibes".into(),
+                    count: 62,
+                    thumbnail_url: None,
+                },
+            ],
+        );
+        app.nav.route = fastube_windows::state::nav::Route::Mood("p1".into(), "Chill".into());
+    });
 }

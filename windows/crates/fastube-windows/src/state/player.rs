@@ -17,10 +17,11 @@ pub enum Repeat {
 }
 
 /// Where the current queue came from. The search page's live play/pause
-/// buttons compare this tag for artist and album targets (a song target
-/// compares the video id), so the pause glyph shows exactly while that
-/// card's own playback is on. Every queue replacement sets it: a song
-/// click tags the video, a fetched collection tags its origin.
+/// buttons compare this tag for artist, album and playlist targets (a
+/// song target compares the video id), so the pause glyph shows exactly
+/// while that card's own playback is on. Every queue replacement sets
+/// it: a song click tags the video, a fetched collection tags its
+/// origin.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub enum PlayOrigin {
     /// No queue has been started yet.
@@ -33,6 +34,8 @@ pub enum PlayOrigin {
     Artist(String),
     /// The queue is an album's tracks; the value is the release browse id.
     Album(String),
+    /// The queue is a playlist's tracks; the value is the playlist id.
+    Playlist(String),
 }
 
 impl PlayOrigin {
@@ -40,7 +43,7 @@ impl PlayOrigin {
     pub fn id(&self) -> Option<&str> {
         match self {
             Self::None => None,
-            Self::Song(id) | Self::Artist(id) | Self::Album(id) => Some(id),
+            Self::Song(id) | Self::Artist(id) | Self::Album(id) | Self::Playlist(id) => Some(id),
         }
     }
 }
@@ -229,6 +232,8 @@ mod tests {
             thumbnail_url: None,
             is_music: true,
             is_episode: false,
+            album_id: None,
+            artist_id: None,
         }
     }
 
