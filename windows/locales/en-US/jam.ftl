@@ -9,7 +9,7 @@ jam-name = Your name
 jam-name-desc = What others in the group see.
 jam-host-session = Host a group
 jam-host-desc = You get a code and a link to share. You control playback.
-jam-start-button = Start
+jam-start-button = Create Group
 jam-join-session = Join a group
 jam-join-desc = Type the code from the host, or open the link they shared.
 jam-join-button = Join
@@ -34,6 +34,11 @@ jam-leave-desc = The music keeps playing here, on your own.
 jam-end-button = End group
 jam-leave-button = Leave
 jam-people = People
+# { $count } people in the room, as the joined row's centre reads.
+jam-people-count = { $count ->
+    [one] { $count } Person
+   *[other] { $count } People
+}
 jam-host = Host
 jam-listening-count = Listening: { $count }
 jam-play-here = Play here

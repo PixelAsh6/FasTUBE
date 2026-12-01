@@ -1056,75 +1056,25 @@ fn room(app: &mut App, ui: &mut Ui) {
 /// people and the host's switches while in one.
 pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
     let inner = (width - 32.0).max(160.0);
-    // The heading, with the member count as a chip near the right border while a room
-    // is on; the pills row below keeps just the actions.
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(crate::tr!("nav-listen-together"))
-                .font(theme::bold(14.5))
-                .color(theme::text_dim()),
-        );
-        if app.jam.active() {
-            ui.add_space(ui.available_width() - 42.0);
-            let (r, _) = ui.allocate_exact_size(vec2(34.0, 22.0), Sense::hover());
-            icon_at(
-                ui,
-                pos2(r.left() + 2.0, r.center().y),
-                icon::USERS,
-                15.0,
-                theme::text_dim(),
-            );
-            ui.painter().text(
-                pos2(r.left() + 16.0, r.center().y),
-                Align2::LEFT_CENTER,
-                app.jam.member_count().to_string(),
-                theme::semibold(13.5),
-                theme::text_dim(),
-            );
-        }
-    });
+    // The heading (while a room is on, its count sits in the pills row below).
+    ui.label(
+        egui::RichText::new(crate::tr!("nav-listen-together"))
+            .font(theme::bold(14.5))
+            .color(theme::text_dim()),
+    );
     ui.add_space(4.0);
     if !app.jam.active() {
         ui.add_space(8.0);
-        let mut go = false;
-        ui.allocate_ui_with_layout(
-            vec2(inner, 34.0),
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
-                go |= pill(ui, crate::tr!("jam-start-button"), Some(icon::USERS), true).clicked();
-                ui.add_space(8.0);
-                let hint = app
-                    .account_name
-                    .clone()
-                    .unwrap_or_else(|| crate::tr!("jam-guest").to_owned());
-                let (rect, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
-                ui.painter().rect_filled(rect, 8.0, theme::glass(0.08));
-                let field = rect.shrink2(vec2(10.0, 3.0));
-                let edit = ui.put(
-                    field,
-                    egui::TextEdit::singleline(&mut app.jam.name)
-                        .hint_text(RichText::new(hint).color(theme::text_faint()))
-                        .font(theme::regular(13.5))
-                        .char_limit(32)
-                        .frame(egui::Frame::NONE)
-                        .align(egui::Align2::LEFT_CENTER)
-                        .desired_width(field.width()),
-                );
-                // Enter in the name box starts, like the pill.
-                go |= edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            },
-        );
-        if go {
-            start(app);
-        }
-        ui.add_space(8.0);
+        // One row: Create Group on the left, the join box filling the rest. The name
+        // lives on the group's page; here the account's name stands in for it.
         let mut join_now = false;
         ui.allocate_ui_with_layout(
             vec2(inner, 34.0),
-            egui::Layout::right_to_left(egui::Align::Center),
+            egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                join_now |= pill(ui, crate::tr!("jam-join-button"), None, true).clicked();
+                if pill(ui, crate::tr!("jam-start-button"), Some(icon::USERS), true).clicked() {
+                    start(app);
+                }
                 ui.add_space(8.0);
                 let (rect, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
@@ -1146,6 +1096,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                 if edit.changed() {
                     app.jam.error = None;
                 }
+                // Enter in the box joins, like the pill.
                 join_now |= edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             },
         );
@@ -1168,17 +1119,18 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
     let code = app.jam.code().map(str::to_owned);
     let host = app.jam.is_host();
     ui.add_space(8.0);
-    // Copy link pinned at the row's left, End group at its right, the buttons' sizes
-    // unchanged: one row, two halves, each half pinning its pill.
+    // One row in thirds: Copy link pinned left, how many people at the centre, End
+    // group (the host's) or Leave at the right. Thirds, so none crowds another.
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 38.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             let full = ui.available_rect_before_wrap();
-            let mid = (full.left() + full.right()) / 2.0;
+            let third = full.width() / 3.0;
+            let x = full.left();
             ui.scope_builder(
                 egui::UiBuilder::new()
-                    .max_rect(Rect::from_x_y_ranges(full.left()..=mid, full.y_range()))
+                    .max_rect(Rect::from_x_y_ranges(x..=x + third, full.y_range()))
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 |ui| {
                     if let Some(code) = &code
@@ -1197,7 +1149,30 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
             );
             ui.scope_builder(
                 egui::UiBuilder::new()
-                    .max_rect(Rect::from_x_y_ranges(mid..=full.right(), full.y_range()))
+                    .max_rect(Rect::from_x_y_ranges(
+                        x + third..=x + 2.0 * third,
+                        full.y_range(),
+                    ))
+                    .layout(egui::Layout::centered_and_justified(
+                        egui::Direction::LeftToRight,
+                    )),
+                |ui| {
+                    ui.label(
+                        egui::RichText::new(crate::tr!(
+                            "jam-people-count",
+                            count = app.jam.member_count()
+                        ))
+                        .font(theme::semibold(13.0))
+                        .color(theme::text_dim()),
+                    );
+                },
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(Rect::from_x_y_ranges(
+                        x + 2.0 * third..=full.right(),
+                        full.y_range(),
+                    ))
                     .layout(egui::Layout::right_to_left(egui::Align::Center)),
                 |ui| {
                     if pill(
@@ -1244,23 +1219,28 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
             c.handover(&app.jam.you);
         }
     }
-    // The people, an initial each, the host crowned.
+    // The people: the host alone on the first row, the rest two to a row. The current
+    // listener's tile carries the sidebar's pill highlight; the host wears the crown.
     egui::ScrollArea::vertical()
         .id_salt("jam-members")
-        .max_height(156.0)
+        .max_height(184.0)
         .auto_shrink([false, true])
         .show(ui, |ui| {
-            for m in &app.jam.members {
-                let (rect, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
-                let is_host = m.id == app.jam.host;
+            let tile_w = (ui.available_width() - 8.0) / 2.0;
+            let tile = |ui: &mut Ui, m: &crate::jam::Member, is_host: bool, w: f32| {
+                let you = m.id == app.jam.you;
+                let (rect, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
+                // The sidebar nav's own pill look, for the current listener's tile.
+                if you {
+                    ui.painter().rect_filled(rect, 10.0, theme::glass(0.10));
+                }
                 let r = Rect::from_center_size(
-                    pos2(rect.left() + 11.0, rect.center().y),
-                    Vec2::splat(18.0),
+                    pos2(rect.left() + 17.0, rect.center().y),
+                    Vec2::splat(22.0),
                 );
                 ui.painter().circle_filled(
                     r.center(),
-                    9.0,
+                    11.0,
                     if is_host {
                         app.accent
                     } else {
@@ -1279,28 +1259,41 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                         theme::text()
                     },
                 );
+                let mut at = r.right() + 8.0;
                 if is_host {
-                    icon_at(
-                        ui,
-                        pos2(r.right() + 7.0, r.center().y),
-                        icon::CROWN,
-                        11.0,
-                        app.accent,
-                    );
+                    icon_at(ui, pos2(at, r.center().y), icon::CROWN, 12.0, app.accent);
+                    at += 16.0;
                 }
-                let you = if m.id == app.jam.you { " (you)" } else { "" };
+                let you = if you { " (you)" } else { "" };
                 let remote = if m.remote && !is_host {
                     " · remote"
                 } else {
                     ""
                 };
                 ui.painter().text(
-                    pos2(rect.left() + 40.0, rect.center().y),
+                    pos2(at, rect.center().y),
                     Align2::LEFT_CENTER,
                     format!("{}{you}{remote}", m.name),
                     theme::semibold(13.0),
                     theme::text(),
                 );
+            };
+            // The host takes the first row alone.
+            if let Some(m) = app.jam.members.iter().find(|m| m.id == app.jam.host) {
+                tile(ui, m, true, ui.available_width());
+            }
+            let rest: Vec<_> = app
+                .jam
+                .members
+                .iter()
+                .filter(|m| m.id != app.jam.host)
+                .collect();
+            for pair in rest.chunks(2) {
+                ui.horizontal(|ui| {
+                    for m in pair {
+                        tile(ui, m, false, tile_w);
+                    }
+                });
             }
         });
     // The host's two switches, each with its label: what guests may do.
