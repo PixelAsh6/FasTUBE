@@ -83,6 +83,14 @@ impl Player {
         }
     }
 
+    /// Un-pauses (the recognition window's resume). A drained or empty
+    /// sink stays quiet.
+    pub fn resume(&mut self) {
+        if let Some(s) = &self.sink {
+            s.play();
+        }
+    }
+
     pub fn toggle(&mut self) -> bool {
         let Some(s) = &self.sink else {
             return false;

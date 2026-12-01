@@ -79,13 +79,6 @@ impl Capture {
             samples: audio.samples[from.min(audio.samples.len())..].to_vec(),
         })
     }
-
-    /// Whether the device gave us anything at all. WASAPI hands out no
-    /// frames at all while a loopback device is silent, so an empty
-    /// buffer on the loopback side means nothing played.
-    pub fn silent(&self) -> bool {
-        self.audio.lock().map(|a| a.samples.is_empty()).unwrap_or(true)
-    }
 }
 
 /// A slice of the capture, as owned data.
@@ -108,9 +101,13 @@ pub struct Devices {
 pub fn list_devices() -> Devices {
     use cpal::traits::HostTrait;
     let host = cpal::default_host();
-    let names = |iter: Result<impl Iterator<Item = cpal::Device>, _>| -> Vec<String> {
-        iter.into_iter().flatten().filter_map(|d| d.name().ok()).collect()
-    };
+    fn names(iter: Result<impl Iterator<Item = cpal::Device>, cpal::DevicesError>) -> Vec<String> {
+        iter.ok()
+            .into_iter()
+            .flatten()
+            .filter_map(|d| d.name().ok())
+            .collect()
+    }
     Devices {
         outputs: names(host.output_devices()),
         inputs: names(host.input_devices()),

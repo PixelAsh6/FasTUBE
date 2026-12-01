@@ -6,8 +6,9 @@
 //! of the sidebar column's boundary - their x is the column's current
 //! animated width (the round-6 placement), so they ride the collapse
 //! glide and sit immediately left of refresh in both widths - then the
-//! left-aligned search pill (clear cross plus the two decorative listen
-//! chips inside), and on the right the compact window cluster: the
+//! left-aligned search pill (clear cross plus the two live listen
+//! chips inside; while a recognition run is up, the pill becomes the
+//! listening strip), and on the right the compact window cluster: the
 //! account disc (a small dropdown: identity line + Settings) and the
 //! tight drawn min/max/close buttons. Pressing an empty area drags the
 //! window; double-clicking one toggles maximize. The settings gear is
@@ -240,62 +241,186 @@ fn contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
             pos2(pill_left, cy - 17.0),
             pos2(pill_left + search_width, cy + 17.0),
         );
-        let mut pill_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(pill_rect)
-                .layout(Layout::left_to_right(Align::Center)),
-        );
-        let mut query = std::mem::take(&mut app.nav.search_text);
-        let response = search_field::search_field(
-            &mut pill_ui,
-            palette,
-            egui::Id::NULL.with("fastube-global-search"),
-            &mut query,
-            "Search songs, artists, or albums",
-            search_width,
-            Some(&mut |ui: &mut egui::Ui| {
-                listen_chips(ui, palette);
-            }),
-        );
-        let route_was_search = matches!(app.nav.route, Route::Search);
-        app.nav.search_text = query;
-        // Clicking into the field (or arriving with it focused) opens the
-        // search page; Enter navigates too.
-        if !route_was_search && response.gained_focus() {
-            app.nav.go(Route::Search);
-        }
-        if response.lost_focus()
-            && ui.input(|input| input.key_pressed(egui::Key::Enter))
-            && !matches!(app.nav.route, Route::Search)
-        {
-            app.nav.go(Route::Search);
-        }
-        if response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
-            response.surrender_focus();
+        let phase = app.recognize.phase();
+        if phase != crate::state::recognize::Phase::Idle {
+            // A recognition run owns the pill: the same row expands into
+            // the listening strip (no popup), the field comes back when
+            // the run ends.
+            listening_strip(app, ui, palette, pill_rect, phase);
+        } else {
+            let mut pill_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(pill_rect)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            let mut query = std::mem::take(&mut app.nav.search_text);
+            let response = search_field::search_field(
+                &mut pill_ui,
+                palette,
+                egui::Id::NULL.with("fastube-global-search"),
+                &mut query,
+                "Search songs, artists, or albums",
+                search_width,
+                Some(&mut |decor_ui: &mut egui::Ui| {
+                    listen_chips(app, decor_ui, palette);
+                }),
+            );
+            let route_was_search = matches!(app.nav.route, Route::Search);
+            app.nav.search_text = query;
+            // Clicking into the field (or arriving with it focused) opens the
+            // search page; Enter navigates too.
+            if !route_was_search && response.gained_focus() {
+                app.nav.go(Route::Search);
+            }
+            if response.lost_focus()
+                && ui.input(|input| input.key_pressed(egui::Key::Enter))
+                && !matches!(app.nav.route, Route::Search)
+            {
+                app.nav.go(Route::Search);
+            }
+            if response.has_focus() && ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+                response.surrender_focus();
+            }
         }
     }
 }
 
-/// The two decorative listen chips at the pill's right end (song
-/// recognition is the milestone after this one; both are inert).
-fn listen_chips(ui: &mut egui::Ui, palette: &Palette) {
+/// The listening strip: while a recognition run lives, the pill's row
+/// expands into it - an accent disc with the source's icon, the status
+/// line, live FFT bars tinted by the ambient accent - and the two
+/// chips stay at the right end, accent-tinted while listening. A
+/// "Nothing found" verdict keeps the strip up with flat bars until the
+/// chip click dismisses it.
+fn listening_strip(
+    app: &mut FastubeApp,
+    ui: &mut egui::Ui,
+    palette: &Palette,
+    rect: Rect,
+    phase: crate::state::recognize::Phase,
+) {
+    use crate::recognize::meter::BARS;
+    use crate::state::recognize::Phase;
+
+    let accent = palette.accent;
+    let wash = theme::blend(palette.surface, accent, 0.30);
+    ui.painter()
+        .rect_filled(rect, f32::from(TOKENS.radius.search), wash);
+    let cy = rect.center().y;
+
+    // The source disc: headphones for loopback, the mic for microphone.
+    let disc = Rect::from_center_size(pos2(rect.left() + 24.0, cy), Vec2::splat(24.0));
+    ui.painter().circle_filled(disc.center(), 12.0, accent);
+    let icon = app
+        .recognize
+        .source()
+        .map(crate::recognize::Source::icon)
+        .unwrap_or(Icon::Headphones);
+    theme::paint_icon(ui, icon, disc, 14.0, palette.on_accent);
+
+    // The status line.
+    let status = match phase {
+        Phase::Listening {
+            hearing: false, ..
+        } => "Listening...",
+        Phase::Listening {
+            hearing: true, ..
+        } => "Hearing it, keep it playing",
+        Phase::Identifying => "Checking what it heard...",
+        Phase::NotFound => "Nothing found",
+        Phase::Idle => return,
+    };
+    ui.painter().text(
+        pos2(rect.left() + 46.0, cy),
+        Align2::LEFT_CENTER,
+        status,
+        theme::medium(13.0),
+        palette.text,
+    );
+
+    // The bars, between the text and the chips. A verdict-less miss
+    // paints them flat (the spec's empty FFT).
+    let bars = if phase == Phase::NotFound {
+        [0.0; BARS]
+    } else {
+        app.recognize.bars()
+    };
+    let bars_left = rect.left() + 244.0;
+    let bars_right = rect.right() - 72.0;
+    if bars_right > bars_left + 40.0 {
+        let slot = (bars_right - bars_left) / BARS as f32;
+        for (i, level) in bars.iter().enumerate() {
+            let height = 2.0 + level * 16.0;
+            let cx = bars_left + slot * (i as f32 + 0.5);
+            ui.painter().rect_filled(
+                Rect::from_center_size(pos2(cx, cy), vec2(4.0, height)),
+                2.0,
+                accent,
+            );
+        }
+    }
+
+    // The chips, in the same slot the search field gives them.
+    let chips_rect = Rect::from_min_max(
+        pos2(rect.right() - 70.0, rect.top()),
+        pos2(rect.right() - 4.0, rect.bottom()),
+    );
+    let mut chips_ui = ui.new_child(
+        UiBuilder::new()
+            .max_rect(chips_rect)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    chips_ui.spacing_mut().item_spacing.x = 2.0;
+    listen_chips(app, &mut chips_ui, palette);
+}
+
+/// The two listen chips at the pill's right end: headphones start a
+/// loopback window off the selected output device, the mic a window on
+/// the selected microphone. While a run is live (or its verdict sits in
+/// the strip) both chips tint with the ambient accent, and a click
+/// cancels the run or dismisses the "Nothing found" strip.
+fn listen_chips(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
+    use crate::recognize::Source;
+    use crate::state::recognize::Phase;
+
     ui.spacing_mut().item_spacing.x = 2.0;
-    theme::icon_button(
+    let phase = app.recognize.phase();
+    let tinted = phase != Phase::Idle;
+    let (rest, hot) = if tinted {
+        (palette.accent, palette.text)
+    } else {
+        (palette.secondary, palette.text)
+    };
+    if theme::icon_button(
         ui,
         Icon::Headphones,
         15.0,
-        palette.secondary,
-        palette.text,
-        "Recognize song (soon)",
-    );
-    theme::icon_button(
-        ui,
-        Icon::Mic,
-        15.0,
-        palette.secondary,
-        palette.text,
-        "Recognize song (soon)",
-    );
+        rest,
+        hot,
+        "Recognize what is playing",
+    )
+    .clicked()
+    {
+        match phase {
+            Phase::Idle => {
+                let device = app.settings.get().recognize_output.clone();
+                app.start_recognition(Source::Loopback { device });
+            }
+            Phase::Listening { .. } | Phase::Identifying => app.cancel_recognition(),
+            Phase::NotFound => app.dismiss_recognition(),
+        }
+    }
+    if theme::icon_button(ui, Icon::Mic, 15.0, rest, hot, "Recognize through the microphone")
+        .clicked()
+    {
+        match phase {
+            Phase::Idle => {
+                let device = app.settings.get().recognize_input.clone();
+                app.start_recognition(Source::Mic { device });
+            }
+            Phase::Listening { .. } | Phase::Identifying => app.cancel_recognition(),
+            Phase::NotFound => app.dismiss_recognition(),
+        }
+    }
 }
 
 /// The compact account disc: accent-tinted when signed in, a quiet

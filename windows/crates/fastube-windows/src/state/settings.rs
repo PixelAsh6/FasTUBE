@@ -39,6 +39,16 @@ pub struct Settings {
     /// The sidebar collapsed to its 64 px rail.
     #[serde(default)]
     pub sidebar_collapsed: bool,
+    /// Song recognition: the capture device names. Empty string = the
+    /// system default; a vanished name falls back to the default too.
+    #[serde(default)]
+    pub recognize_output: String,
+    #[serde(default)]
+    pub recognize_input: String,
+    /// The AudD.io fallback key (a free one from audd.io). Blank =
+    /// the fallback is off.
+    #[serde(default)]
+    pub audd_api_key: String,
 }
 
 /// Which right-hand drawer shows, one at a time.
@@ -73,6 +83,9 @@ impl Default for Settings {
             last_page: String::new(),
             close_to_tray: false,
             sidebar_collapsed: false,
+            recognize_output: String::new(),
+            recognize_input: String::new(),
+            audd_api_key: String::new(),
         }
     }
 }
