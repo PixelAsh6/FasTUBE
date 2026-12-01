@@ -40,11 +40,11 @@ pub struct Session {
     control: bool,
     /// Guests may add songs.
     queue: bool,
-    members: Vec<Member>,
+    pub members: Vec<Member>,
     /// Who added which song (video ID → name), for songs guests added.
     pub by: HashMap<String, String>,
     /// Who added which song (video ID → member ID).
-    owner: HashMap<String, String>,
+    pub owner: HashMap<String, String>,
     /// The code typed on the page.
     code_input: String,
     /// The name others see (saved); empty: the account's name.
