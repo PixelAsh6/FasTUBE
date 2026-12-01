@@ -1193,9 +1193,17 @@ fn header_artist_line(runs: &[Value]) -> (String, Option<String>) {
     let mut browse_id = None;
     for run in runs {
         let text = run.get("text").and_then(Value::as_str).unwrap_or_default();
+        // The run's browse endpoint is already the browseEndpoint object
+        // (one level below navigationEndpoint), so the page type sits at
+        // the supported-configs path from here - the row-level constant
+        // would repeat the browseEndpoint segment.
         let endpoint = run.pointer("/navigationEndpoint/browseEndpoint");
         let page_type = endpoint
-            .and_then(|e| e.pointer(ROW_PAGE_TYPE))
+            .and_then(|e| {
+                e.pointer(
+                    "/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType",
+                )
+            })
             .and_then(Value::as_str)
             .unwrap_or_default();
         if matches!(
