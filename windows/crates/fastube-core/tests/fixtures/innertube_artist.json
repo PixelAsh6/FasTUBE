@@ -5,20 +5,52 @@
     "musicThumbnailRenderer": {
      "thumbnail": {
       "thumbnails": [
-       {"url": "https://lh3.googleusercontent.com/artist60.jpg", "width": 60, "height": 60},
-       {"url": "https://lh3.googleusercontent.com/artist544.jpg", "width": 544, "height": 544}
+       {
+        "url": "https://lh3.googleusercontent.com/artist60.jpg",
+        "width": 60,
+        "height": 60
+       },
+       {
+        "url": "https://lh3.googleusercontent.com/artist544.jpg",
+        "width": 544,
+        "height": 544
+       }
       ]
      }
     }
    },
-   "title": {"runs": [{"text": "Daft Punk"}]},
-   "monthlyListenerCount": {"runs": [{"text": "31.9M monthly audience"}]},
+   "title": {
+    "runs": [
+     {
+      "text": "Daft Punk"
+     }
+    ]
+   },
+   "monthlyListenerCount": {
+    "runs": [
+     {
+      "text": "31.9M monthly audience"
+     }
+    ]
+   },
    "subscriptionButton": {
     "subscribeButtonRenderer": {
-     "subscriberCountText": {"runs": [{"text": "5.83M"}]}
+     "subscriberCountText": {
+      "runs": [
+       {
+        "text": "5.83M"
+       }
+      ]
+     }
     }
    },
-   "description": {"runs": [{"text": "Daft Punk"}]}
+   "description": {
+    "runs": [
+     {
+      "text": "Daft Punk"
+     }
+    ]
+   }
   }
  },
  "contents": {
@@ -31,7 +63,13 @@
         "contents": [
          {
           "musicShelfRenderer": {
-           "title": {"runs": [{"text": "Top songs"}]},
+           "title": {
+            "runs": [
+             {
+              "text": "Top songs"
+             }
+            ]
+           },
            "contents": [
             {
              "musicResponsiveListItemRenderer": {
@@ -48,7 +86,9 @@
                       "playlistId": "RDAMVM5NV6Rdv1a3I",
                       "params": "wAEB",
                       "watchEndpointMusicSupportedConfigs": {
-                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                       }
                       }
                      }
                     }
@@ -61,26 +101,37 @@
                 "musicResponsiveListItemFlexColumnRenderer": {
                  "text": {
                   "runs": [
-                   {"text": "Song"},
-                   {"text": " • "},
+                   {
+                    "text": "Song"
+                   },
+                   {
+                    "text": " • "
+                   },
                    {
                     "text": "Daft Punk",
                     "navigationEndpoint": {
                      "browseEndpoint": {
                       "browseId": "UCdaftpunk",
                       "browseEndpointContextSupportedConfigs": {
-                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
-                      }
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      },
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                      }
                     }
                    },
-                   {"text": " • 369"}
+                   {
+                    "text": " • 369"
+                   }
                   ]
                  }
                 }
                }
               ],
-              "playlistItemData": {"videoId": "5NV6Rdv1a3I"}
+              "playlistItemData": {
+               "videoId": "5NV6Rdv1a3I"
+              }
              }
             },
             {
@@ -98,7 +149,9 @@
                       "playlistId": "RDAMVMg6tRv85UWkM",
                       "params": "wAEB",
                       "watchEndpointMusicSupportedConfigs": {
-                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                       }
                       }
                      }
                     }
@@ -111,26 +164,37 @@
                 "musicResponsiveListItemFlexColumnRenderer": {
                  "text": {
                   "runs": [
-                   {"text": "Song"},
-                   {"text": " • "},
+                   {
+                    "text": "Song"
+                   },
+                   {
+                    "text": " • "
+                   },
                    {
                     "text": "Daft Punk",
                     "navigationEndpoint": {
                      "browseEndpoint": {
                       "browseId": "UCdaftpunk",
                       "browseEndpointContextSupportedConfigs": {
-                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
-                      }
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      },
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                      }
                     }
                    },
-                   {"text": " • 224"}
+                   {
+                    "text": " • 224"
+                   }
                   ]
                  }
                 }
                }
               ],
-              "playlistItemData": {"videoId": "g6tRv85UWkM"}
+              "playlistItemData": {
+               "videoId": "g6tRv85UWkM"
+              }
              }
             }
            ]
@@ -138,7 +202,13 @@
          },
          {
           "musicShelfRenderer": {
-           "title": {"runs": [{"text": "Videos"}]},
+           "title": {
+            "runs": [
+             {
+              "text": "Videos"
+             }
+            ]
+           },
            "contents": [
             {
              "musicResponsiveListItemRenderer": {
@@ -162,11 +232,22 @@
                },
                {
                 "musicResponsiveListItemFlexColumnRenderer": {
-                 "text": {"runs": [{"text": "Video"}, {"text": " • 65M views"}]}
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "Video"
+                   },
+                   {
+                    "text": " • 65M views"
+                   }
+                  ]
+                 }
                 }
                }
               ],
-              "playlistItemData": {"videoId": "sxv12345678"}
+              "playlistItemData": {
+               "videoId": "sxv12345678"
+              }
              }
             }
            ]
@@ -176,19 +257,39 @@
           "musicCarouselShelfRenderer": {
            "header": {
             "musicCarouselShelfBasicHeaderRenderer": {
-             "title": {"runs": [{"text": "Albums"}]}
+             "title": {
+              "runs": [
+               {
+                "text": "Albums"
+               }
+              ]
+             }
             }
            },
            "contents": [
             {
              "musicTwoRowItemRenderer": {
-              "title": {"runs": [{"text": "Discovery"}]},
-              "subtitle": {"runs": [{"text": "2001"}]},
+              "title": {
+               "runs": [
+                {
+                 "text": "Discovery"
+                }
+               ]
+              },
+              "subtitle": {
+               "runs": [
+                {
+                 "text": "2001"
+                }
+               ]
+              },
               "navigationEndpoint": {
                "browseEndpoint": {
                 "browseId": "MPREb_discovery",
                 "browseEndpointContextSupportedConfigs": {
-                 "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                 }
                 }
                }
               },
@@ -196,8 +297,16 @@
                "musicThumbnailRenderer": {
                 "thumbnail": {
                  "thumbnails": [
-                  {"url": "https://lh3.googleusercontent.com/disc60.jpg", "width": 60, "height": 60},
-                  {"url": "https://lh3.googleusercontent.com/disc544.jpg", "width": 544, "height": 544}
+                  {
+                   "url": "https://lh3.googleusercontent.com/disc60.jpg",
+                   "width": 60,
+                   "height": 60
+                  },
+                  {
+                   "url": "https://lh3.googleusercontent.com/disc544.jpg",
+                   "width": 544,
+                   "height": 544
+                  }
                  ]
                 }
                }
@@ -211,19 +320,45 @@
           "musicCarouselShelfRenderer": {
            "header": {
             "musicCarouselShelfBasicHeaderRenderer": {
-             "title": {"runs": [{"text": "Singles"}]}
+             "title": {
+              "runs": [
+               {
+                "text": "Singles"
+               }
+              ]
+             }
             }
            },
            "contents": [
             {
              "musicTwoRowItemRenderer": {
-              "title": {"runs": [{"text": "Instant Crush"}]},
-              "subtitle": {"runs": [{"text": "Single"}, {"text": " • "}, {"text": "2013"}]},
+              "title": {
+               "runs": [
+                {
+                 "text": "Instant Crush"
+                }
+               ]
+              },
+              "subtitle": {
+               "runs": [
+                {
+                 "text": "Single"
+                },
+                {
+                 "text": " • "
+                },
+                {
+                 "text": "2013"
+                }
+               ]
+              },
               "navigationEndpoint": {
                "browseEndpoint": {
                 "browseId": "MPREb_single01",
                 "browseEndpointContextSupportedConfigs": {
-                 "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_ALBUM"
+                 }
                 }
                }
               }
@@ -236,7 +371,9 @@
           "musicDescriptionShelfRenderer": {
            "description": {
             "runs": [
-             {"text": "Daft Punk were a French electronic music duo formed in 1993."}
+             {
+              "text": "Daft Punk were a French electronic music duo formed in 1993."
+             }
             ]
            }
           }

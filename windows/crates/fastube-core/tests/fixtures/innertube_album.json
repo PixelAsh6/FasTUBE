@@ -13,30 +13,61 @@
             "musicThumbnailRenderer": {
              "thumbnail": {
               "thumbnails": [
-               {"url": "https://lh3.googleusercontent.com/album60.jpg", "width": 60, "height": 60},
-               {"url": "https://lh3.googleusercontent.com/album544.jpg", "width": 544, "height": 544}
+               {
+                "url": "https://lh3.googleusercontent.com/album60.jpg",
+                "width": 60,
+                "height": 60
+               },
+               {
+                "url": "https://lh3.googleusercontent.com/album544.jpg",
+                "width": 544,
+                "height": 544
+               }
               ]
              }
             }
            },
-           "title": {"runs": [{"text": "Discovery"}]},
-           "subtitle": {"runs": [
-            {"text": "Album"},
-            {"text": " • "},
-            {
-             "text": "Daft Punk",
-             "navigationEndpoint": {
-              "browseEndpoint": {
-               "browseId": "UCdaftpunk",
-               "browseEndpointContextSupportedConfigs": {
-                "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
+           "title": {
+            "runs": [
+             {
+              "text": "Discovery"
+             }
+            ]
+           },
+           "subtitle": {
+            "runs": [
+             {
+              "text": "Album"
+             },
+             {
+              "text": " • "
+             },
+             {
+              "text": "Daft Punk",
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "UCdaftpunk",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {
+                  "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                 }
+                },
+                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                }
               }
+             },
+             {
+              "text": " • 2001"
              }
-            },
-            {"text": " • 2001"}
-           ]},
-           "secondSubtitle": {"runs": [{"text": "3 songs, 12 minutes"}]}
+            ]
+           },
+           "secondSubtitle": {
+            "runs": [
+             {
+              "text": "3 songs, 12 minutes"
+             }
+            ]
+           }
           }
          },
          {
@@ -56,7 +87,9 @@
                       "videoId": "svwBbA9WmdQ",
                       "playlistId": "OLAK5uy_album01",
                       "watchEndpointMusicSupportedConfigs": {
-                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                       }
                       }
                      }
                     }
@@ -75,13 +108,20 @@
                      "browseEndpoint": {
                       "browseId": "UCdaftpunk",
                       "browseEndpointContextSupportedConfigs": {
-                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
-                      }
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      },
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                      }
                     }
                    },
-                   {"text": " • "},
-                   {"text": "2001"}
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "2001"
+                   }
                   ]
                  }
                 }
@@ -90,18 +130,34 @@
               "fixedColumns": [
                {
                 "musicResponsiveListItemFixedColumnRenderer": {
-                 "text": {"runs": [{"text": "5:20"}]},
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "5:20"
+                   }
+                  ]
+                 },
                  "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
                 }
                }
               ],
-              "playlistItemData": {"videoId": "svwBbA9WmdQ"},
+              "playlistItemData": {
+               "videoId": "svwBbA9WmdQ"
+              },
               "thumbnail": {
                "musicThumbnailRenderer": {
                 "thumbnail": {
                  "thumbnails": [
-                  {"url": "https://lh3.googleusercontent.com/albumrow60.jpg", "width": 60, "height": 60},
-                  {"url": "https://lh3.googleusercontent.com/albumrow544.jpg", "width": 544, "height": 544}
+                  {
+                   "url": "https://lh3.googleusercontent.com/albumrow60.jpg",
+                   "width": 60,
+                   "height": 60
+                  },
+                  {
+                   "url": "https://lh3.googleusercontent.com/albumrow544.jpg",
+                   "width": 544,
+                   "height": 544
+                  }
                  ]
                 }
                }
@@ -122,7 +178,9 @@
                       "videoId": "aero1234567",
                       "playlistId": "OLAK5uy_album01",
                       "watchEndpointMusicSupportedConfigs": {
-                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                       }
                       }
                      }
                     }
@@ -141,13 +199,20 @@
                      "browseEndpoint": {
                       "browseId": "UCdaftpunk",
                       "browseEndpointContextSupportedConfigs": {
-                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
-                      }
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      },
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                      }
                     }
                    },
-                   {"text": " • "},
-                   {"text": "2001"}
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "2001"
+                   }
                   ]
                  }
                 }
@@ -156,12 +221,20 @@
               "fixedColumns": [
                {
                 "musicResponsiveListItemFixedColumnRenderer": {
-                 "text": {"runs": [{"text": "3:27"}]},
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "3:27"
+                   }
+                  ]
+                 },
                  "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
                 }
                }
               ],
-              "playlistItemData": {"videoId": "aero1234567"}
+              "playlistItemData": {
+               "videoId": "aero1234567"
+              }
              }
             },
             {
@@ -178,7 +251,9 @@
                       "videoId": "love1234567",
                       "playlistId": "OLAK5uy_album01",
                       "watchEndpointMusicSupportedConfigs": {
-                       "watchEndpointMusicConfig": {"musicVideoType": "MUSIC_VIDEO_TYPE_ATV"}
+                       "watchEndpointMusicConfig": {
+                        "musicVideoType": "MUSIC_VIDEO_TYPE_ATV"
+                       }
                       }
                      }
                     }
@@ -197,13 +272,20 @@
                      "browseEndpoint": {
                       "browseId": "UCdaftpunk",
                       "browseEndpointContextSupportedConfigs": {
-                       "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ARTIST"}
-                      }
+                       "browseEndpointContextMusicConfig": {
+                        "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                       }
+                      },
+                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                      }
                     }
                    },
-                   {"text": " • "},
-                   {"text": "2001"}
+                   {
+                    "text": " • "
+                   },
+                   {
+                    "text": "2001"
+                   }
                   ]
                  }
                 }
@@ -212,12 +294,20 @@
               "fixedColumns": [
                {
                 "musicResponsiveListItemFixedColumnRenderer": {
-                 "text": {"runs": [{"text": "4:58"}]},
+                 "text": {
+                  "runs": [
+                   {
+                    "text": "4:58"
+                   }
+                  ]
+                 },
                  "displayPriority": "MUSIC_RESPONSIVE_LIST_ITEM_COLUMN_DISPLAY_PRIORITY_HIGH"
                 }
                }
               ],
-              "playlistItemData": {"videoId": "love1234567"}
+              "playlistItemData": {
+               "videoId": "love1234567"
+              }
              }
             }
            ]
