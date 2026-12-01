@@ -8,9 +8,15 @@
 //!   cargo run -p fastube-core --example cli -- album <browseId>
 //!   cargo run -p fastube-core --example cli -- artist <browseId>
 //!   cargo run -p fastube-core --example cli -- playlist <browseId_or_url_id>
+//!   cargo run -p fastube-core --example cli -- moods
+//!   cargo run -p fastube-core --example cli -- mood-playlists <params>
+//!   cargo run -p fastube-core --example cli -- new-releases
 //!   cargo run -p fastube-core --example cli -- record songs "query"
 //!     (gated by FASTUBE_RECORD_SEARCH=1; writes the raw response to
 //!      tests/fixtures/innertube_search_<filter>.json for parser tests)
+//!   cargo run -p fastube-core --example cli -- create-playlist "Title"
+//!     (gated by FASTUBE_MUTATE=1 + FASTUBE_SESSION_HEADER=<cookie header>;
+//!      a real signed-in mutation, PRIVATE, listed in the account library)
 
 use fastube_core::innertube::Innertube;
 use fastube_core::models::{
@@ -100,10 +106,40 @@ struct ArtistSummary<'a> {
     channel_id: &'a str,
     name: &'a str,
     monthly_listeners: Option<&'a str>,
+    subscriber_count: Option<&'a str>,
     top_track_count: usize,
     top_tracks: Vec<TrackSummary<'a>>,
     shelves: Vec<ShelfSummary<'a>>,
     about: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct AlbumPageSummary<'a> {
+    id: &'a str,
+    title: &'a str,
+    artist: &'a str,
+    artist_browse_id: Option<&'a str>,
+    year: Option<&'a str>,
+    second_subtitle: &'a str,
+    track_count: usize,
+    tracks: Vec<TrackSummary<'a>>,
+}
+
+#[derive(Serialize)]
+struct PlaylistPageSummary<'a> {
+    id: &'a str,
+    title: &'a str,
+    author: &'a str,
+    author_browse_id: Option<&'a str>,
+    second_subtitle: &'a str,
+    track_count: usize,
+    tracks: Vec<TrackSummary<'a>>,
+}
+
+#[derive(Serialize)]
+struct MoodSummary<'a> {
+    title: &'a str,
+    params: &'a str,
 }
 
 fn track_summary(t: &Track) -> TrackSummary<'_> {
@@ -436,9 +472,141 @@ async fn main() {
                 }
             }
         }
-        "album" | "playlist" => {
+        "album" => {
             let Some(browse_id) = args.get(1) else {
-                eprintln!("{0} needs a browse id", args[0]);
+                eprintln!("album needs a browse id");
+                std::process::exit(2);
+            };
+            match innertube.browse_album(browse_id).await {
+                Ok(page) => {
+                    print(&AlbumPageSummary {
+                        id: &page.id,
+                        title: &page.title,
+                        artist: &page.artist,
+                        artist_browse_id: page.artist_browse_id.as_deref(),
+                        year: page.year.as_deref(),
+                        second_subtitle: &page.second_subtitle,
+                        track_count: page.tracks.len(),
+                        tracks: page.tracks.iter().map(track_summary).collect(),
+                    });
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "playlist" => {
+            let Some(browse_id) = args.get(1) else {
+                eprintln!("playlist needs a browse id");
+                std::process::exit(2);
+            };
+            match innertube.browse_playlist(browse_id).await {
+                Ok(page) => {
+                    print(&PlaylistPageSummary {
+                        id: &page.id,
+                        title: &page.title,
+                        author: &page.author,
+                        author_browse_id: page.author_browse_id.as_deref(),
+                        second_subtitle: &page.second_subtitle,
+                        track_count: page.tracks.len(),
+                        tracks: page.tracks.iter().map(track_summary).collect(),
+                    });
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "moods" => match innertube.browse_moods().await {
+            Ok(moods) => {
+                print(
+                    &moods
+                        .iter()
+                        .map(|mood| MoodSummary {
+                            title: &mood.title,
+                            params: &mood.params,
+                        })
+                        .collect::<Vec<MoodSummary>>(),
+                );
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        },
+        "mood-playlists" => {
+            let Some(params) = args.get(1) else {
+                eprintln!("mood-playlists needs a mood's params (see moods)");
+                std::process::exit(2);
+            };
+            match innertube.browse_mood_playlists(params).await {
+                Ok(playlists) => {
+                    print(
+                        &playlists
+                            .iter()
+                            .map(playlist_summary)
+                            .collect::<Vec<PlaylistCardSummary>>(),
+                    );
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "new-releases" => match innertube.browse_new_releases().await {
+            Ok(albums) => {
+                print(
+                    &albums
+                        .iter()
+                        .map(album_summary)
+                        .collect::<Vec<AlbumCardSummary>>(),
+                );
+                0
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                1
+            }
+        },
+        "create-playlist" => {
+            // create-playlist <title> (gated by FASTUBE_MUTATE=1; a real
+            // signed-in mutation, PRIVATE, listed in the account library).
+            if std::env::var("FASTUBE_MUTATE").as_deref() != Ok("1") {
+                eprintln!("mutation gated: set FASTUBE_MUTATE=1");
+                std::process::exit(2);
+            }
+            let Some(title) = args.get(1) else {
+                eprintln!("create-playlist needs a title");
+                std::process::exit(2);
+            };
+            let header = std::env::var("FASTUBE_SESSION_HEADER").unwrap_or_default();
+            if header.is_empty() {
+                eprintln!("create-playlist needs FASTUBE_SESSION_HEADER");
+                std::process::exit(2);
+            }
+            let client = innertube.with_session(header);
+            match client.create_playlist(title).await {
+                Ok(id) => {
+                    print(&serde_json::json!({ "playlistId": id }));
+                    0
+                }
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    1
+                }
+            }
+        }
+        "collection" => {
+            // The legacy generic collection view (kept for old scripts).
+            let Some(browse_id) = args.get(1) else {
+                eprintln!("collection needs a browse id");
                 std::process::exit(2);
             };
             match innertube.browse_collection(browse_id).await {
@@ -470,6 +638,7 @@ async fn main() {
                         channel_id: &page.channel_id,
                         name: &page.name,
                         monthly_listeners: page.monthly_listeners.as_deref(),
+                        subscriber_count: page.subscriber_count.as_deref(),
                         top_track_count: page.top_tracks.len(),
                         top_tracks: page.top_tracks.iter().map(track_summary).collect(),
                         shelves: page

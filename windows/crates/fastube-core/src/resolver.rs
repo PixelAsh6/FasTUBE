@@ -192,6 +192,8 @@ pub fn parse_player_stream(video_id: &str, json: &Value) -> Result<NativeStream>
             thumbnail_url: best_thumbnail(details),
             is_music: false,
             is_episode: false,
+            album_id: None,
+            artist_id: None,
         },
         stream_url: picked
             .get("url")

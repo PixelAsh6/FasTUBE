@@ -28,6 +28,35 @@ use crate::{audio, cover};
 /// How long typing must stay quiet before a search fires.
 const SEARCH_DEBOUNCE: Duration = Duration::from_millis(350);
 
+/// A fetched catalog page's content, keyed by browse id in
+/// [`FastubeApp::pages`]. The UI matches the variant for the route it is
+/// drawing; a page still in flight simply is not in the map yet.
+#[derive(Clone, Debug)]
+pub enum LoadedPage {
+    Album(fastube_core::models::AlbumPage),
+    Artist(fastube_core::models::ArtistPage),
+    Playlist(fastube_core::models::PlaylistPage),
+}
+
+impl LoadedPage {
+    /// The id the page was fetched under (the route's browse id).
+    pub fn id(&self) -> &str {
+        match self {
+            Self::Album(page) => &page.id,
+            Self::Artist(page) => &page.channel_id,
+            Self::Playlist(page) => &page.id,
+        }
+    }
+}
+
+/// Which kind of catalog page a route names (drives the fetch job).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageKind {
+    Album,
+    Artist,
+    Playlist,
+}
+
 /// Frame pacing while audio plays: the seek bar and progress line tick.
 const PLAYING_POLL: Duration = Duration::from_millis(120);
 /// Idle pacing: slow enough to cost nothing, fast enough that the tray
@@ -70,6 +99,41 @@ pub struct FastubeApp {
     /// The signed-in user's playlists (sidebar list).
     pub playlists: Vec<fastube_core::models::PlaylistSummary>,
     playlists_pending: bool,
+    /// Fetched catalog pages by browse id (album / artist / playlist).
+    pub pages: std::collections::HashMap<String, LoadedPage>,
+    /// The page fetches in flight (dedup by browse id).
+    pages_fetching: std::collections::HashSet<String>,
+    /// The home feed (Route::Home's shelves, personalized signed-in).
+    pub home: Option<fastube_core::models::HomeFeed>,
+    pub(crate) home_pending: bool,
+    /// The explore page's moods and genres.
+    pub moods: Option<Vec<fastube_core::models::Mood>>,
+    pub(crate) moods_pending: bool,
+    /// The new-releases row (explore page and signed-out home).
+    pub new_releases: Option<Vec<fastube_core::models::AlbumCard>>,
+    pub(crate) new_releases_pending: bool,
+    /// One mood's playlist list by its browse params.
+    pub mood_playlists: std::collections::HashMap<String, Vec<fastube_core::models::PlaylistCard>>,
+    /// The mood fetches in flight (dedup by params).
+    mood_fetching: std::collections::HashSet<String>,
+    /// Whether a playlist mutation is out there (create / add / rename /
+    /// delete): one at a time, the picker's buttons wait for it.
+    playlist_mutating: bool,
+    /// The (playlist, video) add in flight (the picker's row spinner).
+    playlist_adding: Option<(String, String)>,
+    /// The last completed add, so the picker can word its done state.
+    pub last_added: Option<(String, String)>,
+    /// The playlist being renamed on its page (the hero's edit field).
+    pub renaming: Option<String>,
+    /// The rename edit field's buffer, kept so typing survives frames.
+    pub renaming_buffer: Option<String>,
+    /// The playlist whose delete button is armed (two-step delete) and
+    /// when it was armed, so the arm expires.
+    pub delete_armed: Option<(String, Instant)>,
+    /// The delete in flight, so the answer knows to leave the page.
+    pending_delete: Option<String>,
+    /// The picker's "New playlist" field text, cleared on success.
+    pub new_playlist_title: String,
     /// The session cookie the workers resolve and browse with.
     pub session: SharedSession,
     /// Whether the vault held a usable session at startup / after sign-in.
@@ -169,6 +233,24 @@ impl FastubeApp {
             collection_fetching: std::collections::HashSet::new(),
             playlists: Vec::new(),
             playlists_pending: false,
+            pages: std::collections::HashMap::new(),
+            pages_fetching: std::collections::HashSet::new(),
+            home: None,
+            home_pending: false,
+            moods: None,
+            moods_pending: false,
+            new_releases: None,
+            new_releases_pending: false,
+            mood_playlists: std::collections::HashMap::new(),
+            mood_fetching: std::collections::HashSet::new(),
+            playlist_mutating: false,
+            playlist_adding: None,
+            last_added: None,
+            renaming: None,
+            renaming_buffer: None,
+            delete_armed: None,
+            pending_delete: None,
+            new_playlist_title: String::new(),
             session: session_cell,
             signed_in,
             signin: None,
@@ -244,19 +326,46 @@ impl FastubeApp {
         }
     }
 
-    /// The refresh button: the search page refetches; the rest of the
-    /// shell's only fetch is the signed-in playlist list.
+    /// The refresh button: the search page refetches; a catalog page or
+    /// feed refetches its own content; the rest of the shell's only
+    /// fetch is the signed-in playlist list.
     pub fn refresh_current_page(&mut self) {
-        match self.nav.route {
+        match self.nav.route.clone() {
             Route::Search => self.resend_search(),
-            _ => {
-                if self.signed_in && self.jobs.is_some() {
-                    self.playlists.clear();
-                    self.playlists_pending = false;
-                    self.ensure_playlists();
+            Route::Home => {
+                self.home = None;
+                self.home_pending = false;
+                self.ensure_home();
+                if !self.signed_in {
+                    self.refresh_explore_content();
                 }
             }
+            Route::Explore => self.refresh_explore_content(),
+            Route::Mood(params, _) => {
+                self.mood_playlists.remove(&params);
+                self.ensure_mood_playlists(&params);
+            }
+            Route::Collection(id) | Route::Album(id) | Route::Artist(id) => {
+                self.invalidate_page(&id);
+            }
+            Route::Settings => {}
         }
+        if self.signed_in && self.jobs.is_some() {
+            self.playlists.clear();
+            self.playlists_pending = false;
+            self.ensure_playlists();
+        }
+    }
+
+    /// The explore content (moods + new releases) from scratch: also the
+    /// signed-out home page's content, so its refresh rides along.
+    fn refresh_explore_content(&mut self) {
+        self.moods = None;
+        self.moods_pending = false;
+        self.new_releases = None;
+        self.new_releases_pending = false;
+        self.ensure_moods();
+        self.ensure_new_releases();
     }
 
     /// Plays a track right now: replaces the queue with it. Whatever is
@@ -456,6 +565,9 @@ impl FastubeApp {
             PlayOrigin::Album(_) => crate::jobs::Job::FetchAlbumTracks {
                 browse_id: id.clone(),
             },
+            PlayOrigin::Playlist(_) => crate::jobs::Job::FetchPlaylistPage {
+                playlist_id: id.clone(),
+            },
             PlayOrigin::Song(_) | PlayOrigin::None => return,
         };
         if let Some(jobs) = &self.jobs {
@@ -472,14 +584,240 @@ impl FastubeApp {
 
     /// Replaces the queue with a fetched collection and starts its first
     /// track (the old sink keeps sounding until the swap). The origin tag
-    /// rides along: the source card's button reads live from it.
-    fn play_collection(&mut self, origin: PlayOrigin, tracks: Vec<fastube_core::models::Track>) {
+    /// rides along: the source card's button reads live from it. Public:
+    /// the catalog pages queue straight from their fetched listing.
+    pub fn play_collection(
+        &mut self,
+        origin: PlayOrigin,
+        tracks: Vec<fastube_core::models::Track>,
+    ) {
         if tracks.is_empty() {
             return;
         }
         self.playback.play_all(tracks, 0);
         self.playback.origin = origin;
         self.start_current();
+    }
+
+    // ------------------------------------------------------------------
+    // Pages and library (M5): fetch-once page feeds, the playlist hero's
+    // play disc, and the account-playlist mutations.
+    // ------------------------------------------------------------------
+
+    /// The home feed once (signed in it personalizes, signed out the
+    /// public feed answers and the page shows the explore content
+    /// instead); the refresh button refetches.
+    pub fn ensure_home(&mut self) {
+        if self.jobs.is_none() || self.home_pending || self.home.is_some() {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::FetchHome);
+            self.home_pending = true;
+        }
+    }
+
+    /// The explore moods and genres once.
+    pub fn ensure_moods(&mut self) {
+        if self.jobs.is_none() || self.moods_pending || self.moods.is_some() {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::FetchMoods);
+            self.moods_pending = true;
+        }
+    }
+
+    /// The new-releases row once.
+    pub fn ensure_new_releases(&mut self) {
+        if self.jobs.is_none() || self.new_releases_pending || self.new_releases.is_some() {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::FetchNewReleases);
+            self.new_releases_pending = true;
+        }
+    }
+
+    /// Whether the moods or new-releases fetch is still running.
+    pub fn explore_loading(&self) -> bool {
+        self.moods_pending || self.new_releases_pending
+    }
+
+    /// One mood's playlist list once (cached by params).
+    pub fn ensure_mood_playlists(&mut self, params: &str) {
+        if self.jobs.is_none()
+            || self.mood_fetching.contains(params)
+            || self.mood_playlists.contains_key(params)
+        {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::FetchMoodPlaylists {
+                params: params.to_owned(),
+            });
+            self.mood_fetching.insert(params.to_owned());
+        }
+    }
+
+    /// Whether the mood's list is still coming in.
+    pub fn is_mood_loading(&self, params: &str) -> bool {
+        self.mood_fetching.contains(params)
+    }
+
+    /// A catalog page once (cached by browse id; the refresh button
+    /// invalidates).
+    pub fn ensure_page(&mut self, id: &str, kind: PageKind) {
+        if self.jobs.is_none()
+            || self.pages.contains_key(id)
+            || self.pages_fetching.contains(id)
+            || id.is_empty()
+        {
+            return;
+        }
+        let job = match kind {
+            PageKind::Album => jobs::Job::FetchAlbumPage {
+                browse_id: id.to_owned(),
+            },
+            PageKind::Artist => jobs::Job::FetchArtistPage {
+                browse_id: id.to_owned(),
+            },
+            PageKind::Playlist => jobs::Job::FetchPlaylistPage {
+                playlist_id: id.to_owned(),
+            },
+        };
+        if let Some(jobs) = &self.jobs {
+            jobs.send(job);
+            self.pages_fetching.insert(id.to_owned());
+        }
+    }
+
+    /// Whether the page's fetch is in flight (the page's spinner).
+    pub fn is_page_loading(&self, id: &str) -> bool {
+        self.pages_fetching.contains(id)
+    }
+
+    /// Drops a cached page (the refresh button) so the next visit
+    /// refetches it.
+    pub fn invalidate_page(&mut self, id: &str) {
+        self.pages.remove(id);
+    }
+
+    /// Plays a fetched page's listing as one queue (the hero's play
+    /// disc), tagged with the playlist origin so the disc reads live.
+    pub fn play_playlist(&mut self, playlist_id: &str, tracks: Vec<fastube_core::models::Track>) {
+        self.play_collection(PlayOrigin::Playlist(playlist_id.to_owned()), tracks);
+    }
+
+    /// Creates an account playlist, optionally seeding it with the track
+    /// the picker was opened from. One mutation at a time.
+    pub fn create_playlist(&mut self, title: String, video_id: Option<String>) {
+        if !self.signed_in
+            || self.jobs.is_none()
+            || self.playlist_mutating
+            || title.trim().is_empty()
+        {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::CreatePlaylist { title, video_id });
+            self.playlist_mutating = true;
+        }
+    }
+
+    /// Adds a track to an account playlist (the picker's row click).
+    pub fn add_to_playlist(&mut self, playlist_id: String, video_id: String) {
+        if !self.signed_in
+            || self.jobs.is_none()
+            || self.playlist_mutating
+            || self.playlist_adding.is_some()
+        {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::AddToPlaylist {
+                playlist_id: playlist_id.clone(),
+                video_id: video_id.clone(),
+            });
+            self.playlist_mutating = true;
+            self.playlist_adding = Some((playlist_id, video_id));
+        }
+    }
+
+    /// Whether this (playlist, video) add is still in flight (the
+    /// picker's row spinner).
+    pub fn is_adding_to(&self, playlist_id: &str, video_id: &str) -> bool {
+        self.playlist_adding.as_ref() == Some(&(playlist_id.to_owned(), video_id.to_owned()))
+    }
+
+    /// Whether a mutation is in flight (the picker's create button and
+    /// the page's rename/delete wait for it).
+    pub fn is_playlist_mutating(&self) -> bool {
+        self.playlist_mutating
+    }
+
+    /// Renames an account playlist (best-effort; the list refetches on
+    /// the answer and the page's hero drops the edit field).
+    pub fn rename_playlist(&mut self, playlist_id: String, title: String) {
+        if !self.signed_in
+            || self.jobs.is_none()
+            || self.playlist_mutating
+            || title.trim().is_empty()
+        {
+            return;
+        }
+        if let Some(jobs) = &self.jobs {
+            jobs.send(jobs::Job::RenamePlaylist {
+                playlist_id: playlist_id.clone(),
+                title: title.clone(),
+            });
+            self.playlist_mutating = true;
+            // Optimistic title on the sidebar row; the list refetch
+            // confirms it.
+            if let Some(row) = self.playlists.iter_mut().find(|p| p.id == playlist_id) {
+                row.title = title;
+            }
+        }
+    }
+
+    /// Arms the two-step delete; a second call within the arm window
+    /// really deletes (best-effort).
+    pub fn delete_playlist(&mut self, playlist_id: String) {
+        if !self.signed_in || self.jobs.is_none() || self.playlist_mutating {
+            return;
+        }
+        if self
+            .delete_armed
+            .as_ref()
+            .is_some_and(|(id, at)| *id == playlist_id && at.elapsed() < Duration::from_secs(4))
+        {
+            self.delete_armed = None;
+            if let Some(jobs) = &self.jobs {
+                jobs.send(jobs::Job::DeletePlaylist {
+                    playlist_id: playlist_id.clone(),
+                });
+                self.playlist_mutating = true;
+                self.pending_delete = Some(playlist_id);
+            }
+        } else {
+            self.delete_armed = Some((playlist_id, Instant::now()));
+        }
+    }
+
+    /// Whether the delete button is armed for this playlist (the label
+    /// words the confirm).
+    pub fn is_delete_armed(&self, playlist_id: &str) -> bool {
+        self.delete_armed
+            .as_ref()
+            .is_some_and(|(id, at)| *id == playlist_id && at.elapsed() < Duration::from_secs(4))
+    }
+
+    /// Drops the rename/delete edit states (the page's cancel buttons
+    /// and the route change).
+    pub fn cancel_playlist_edits(&mut self) {
+        self.renaming = None;
+        self.renaming_buffer = None;
+        self.delete_armed = None;
     }
 
     /// The transport's previous path (its button and Ctrl+Left): the
@@ -506,6 +844,17 @@ impl FastubeApp {
             self.start_current();
             self.prefetch_ahead();
         }
+    }
+
+    /// The queue drawer's jump: play the entry at `index` now (the rows
+    /// after it become the upcoming window).
+    pub fn jump_to_queue(&mut self, index: usize) {
+        if self.playback.queue.get(index).is_none() {
+            return;
+        }
+        self.playback.current = Some(index);
+        self.start_current();
+        self.prefetch_ahead();
     }
 
     /// Keyboard shortcuts, drained on the logic pass so they land even
@@ -792,6 +1141,10 @@ impl FastubeApp {
                 if let Some(header) = session::stored_session() {
                     *self.session.lock().expect("session lock") = Some(header);
                 }
+                // The anonymous home (if it was fetched) gives way to the
+                // personalized one; the playlist list arrives.
+                self.home = None;
+                self.home_pending = false;
                 self.ensure_playlists();
             }
             SigninResult::Cancelled | SigninResult::Failed(_) => {}
@@ -810,6 +1163,15 @@ impl FastubeApp {
         }
     }
 
+    /// Refetches the signed-in playlist list (after any mutation).
+    fn refresh_playlists_list(&mut self) {
+        if self.signed_in && self.jobs.is_some() {
+            self.playlists.clear();
+            self.playlists_pending = false;
+            self.ensure_playlists();
+        }
+    }
+
     /// Signs out: clears the vault, the session cell, and the list.
     pub fn sign_out(&mut self) {
         crate::vault::Vault::new().clear();
@@ -817,6 +1179,18 @@ impl FastubeApp {
         self.playlists.clear();
         self.playlists_pending = false;
         *self.session.lock().expect("session lock") = None;
+        // Personalized feeds and private pages do not survive the
+        // session; drop them so the pages re-render public content.
+        self.home = None;
+        self.home_pending = false;
+        self.pages.clear();
+        self.pages_fetching.clear();
+        self.playlist_mutating = false;
+        self.playlist_adding = None;
+        self.last_added = None;
+        self.pending_delete = None;
+        self.new_playlist_title.clear();
+        self.cancel_playlist_edits();
     }
 
     /// Drains the tray menu channel.
@@ -981,10 +1355,132 @@ impl FastubeApp {
                     self.queue_covers(&mut sends, &covers);
                     self.play_collection(PlayOrigin::Album(browse_id), tracks);
                 }
+                Msg::HomeDone { feed } => {
+                    let ids: Vec<(String, Option<String>)> = feed
+                        .shelves
+                        .iter()
+                        .flat_map(|shelf| {
+                            shelf
+                                .items
+                                .iter()
+                                .map(|card| (card.id.clone(), card.thumbnail_url.clone()))
+                        })
+                        .collect();
+                    self.queue_covers(&mut sends, &ids);
+                    self.home = Some(feed);
+                    self.home_pending = false;
+                }
+                Msg::MoodsDone { moods } => {
+                    self.moods = Some(moods);
+                    self.moods_pending = false;
+                }
+                Msg::MoodPlaylistsDone { params, playlists } => {
+                    let ids: Vec<(String, Option<String>)> = playlists
+                        .iter()
+                        .map(|p| (p.id.clone(), p.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &ids);
+                    self.mood_fetching.remove(&params);
+                    self.mood_playlists.insert(params, playlists);
+                }
+                Msg::NewReleasesDone { albums } => {
+                    let ids: Vec<(String, Option<String>)> = albums
+                        .iter()
+                        .map(|a| (a.browse_id.clone(), a.thumbnail_url.clone()))
+                        .collect();
+                    self.queue_covers(&mut sends, &ids);
+                    self.new_releases = Some(albums);
+                    self.new_releases_pending = false;
+                }
+                Msg::AlbumPageDone { page } => {
+                    let mut page = page;
+                    let mut covers: Vec<(String, Option<String>)> = page
+                        .tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    if let Some(url) = &page.thumbnail_url {
+                        covers.push((page.id.clone(), Some(url.clone())));
+                    }
+                    self.queue_covers(&mut sends, &covers);
+                    // The album's own rows word no album navigation (you
+                    // are on it): the title click opens this page, so the
+                    // rows name it explicitly.
+                    for track in &mut page.tracks {
+                        if track.album_id.is_none() {
+                            track.album_id = Some(page.id.clone());
+                        }
+                    }
+                    let id = page.id.clone();
+                    self.pages.insert(id.clone(), LoadedPage::Album(page));
+                    self.pages_fetching.remove(&id);
+                }
+                Msg::ArtistPageDone { page } => {
+                    let mut covers: Vec<(String, Option<String>)> = page
+                        .top_tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    covers.push((page.channel_id.clone(), page.thumbnail_url.clone()));
+                    for shelf in &page.shelves {
+                        for card in &shelf.items {
+                            covers.push((card.id.clone(), card.thumbnail_url.clone()));
+                        }
+                    }
+                    self.queue_covers(&mut sends, &covers);
+                    let id = page.channel_id.clone();
+                    self.pages.insert(id.clone(), LoadedPage::Artist(page));
+                    self.pages_fetching.remove(&id);
+                }
+                Msg::PlaylistPageDone { page } => {
+                    let mut covers: Vec<(String, Option<String>)> = page
+                        .tracks
+                        .iter()
+                        .map(|t| (t.video_id.clone(), t.thumbnail_url.clone()))
+                        .collect();
+                    if let Some(url) = &page.thumbnail_url {
+                        covers.push((page.id.clone(), Some(url.clone())));
+                    }
+                    self.queue_covers(&mut sends, &covers);
+                    let id = page.id.clone();
+                    self.pages.insert(id.clone(), LoadedPage::Playlist(page));
+                    self.pages_fetching.remove(&id);
+                }
+                Msg::PlaylistCreated { id, seeded } => {
+                    self.playlist_mutating = false;
+                    self.playlist_adding = None;
+                    self.new_playlist_title.clear();
+                    if let Some(video_id) = seeded {
+                        self.last_added = Some((id.clone(), video_id));
+                    }
+                    tracing::info!(playlist_id = id, "playlist created");
+                    self.refresh_playlists_list();
+                }
+                Msg::PlaylistMutated { playlist_id, added } => {
+                    self.playlist_mutating = false;
+                    self.playlist_adding = None;
+                    if let Some(video_id) = added {
+                        self.last_added = Some((playlist_id.clone(), video_id));
+                    }
+                    self.invalidate_page(&playlist_id);
+                    self.cancel_playlist_edits();
+                    if self.pending_delete.as_deref() == Some(playlist_id.as_str()) {
+                        self.pending_delete = None;
+                        // The deleted page cannot stay open.
+                        if self.nav.route == Route::Collection(playlist_id.clone()) {
+                            self.nav.go(Route::Home);
+                        }
+                    }
+                    self.refresh_playlists_list();
+                }
                 Msg::CollectionFailed { browse_id } => {
                     // The fetch died: stop the card's spinner, start
                     // nothing (the click can retry).
                     self.collection_fetching.remove(&browse_id);
+                    // A page or mood fetch died too: release its slot so
+                    // the visit can retry.
+                    self.pages_fetching.remove(&browse_id);
+                    self.mood_fetching.remove(&browse_id);
                 }
                 Msg::Failed { what, video_id } => {
                     if let Some(id) = video_id {
@@ -1002,6 +1498,24 @@ impl FastubeApp {
                     if what.starts_with("playlists:") {
                         // Signed-out browse fails by design; do not spin.
                         self.playlists_pending = false;
+                    }
+                    if what.starts_with("home:") {
+                        self.home_pending = false;
+                    }
+                    if what.starts_with("moods:") {
+                        self.moods_pending = false;
+                    }
+                    if what.starts_with("new releases:") {
+                        self.new_releases_pending = false;
+                    }
+                    if what.starts_with("create playlist:")
+                        || what.starts_with("add to playlist:")
+                        || what.starts_with("rename playlist:")
+                        || what.starts_with("delete playlist:")
+                    {
+                        self.playlist_mutating = false;
+                        self.playlist_adding = None;
+                        self.pending_delete = None;
                     }
                     tracing::warn!(%what, "job failed");
                 }

@@ -685,6 +685,8 @@ fn track_from_json(v: &Value) -> Option<Track> {
         video_id,
         is_music: false,
         is_episode: false,
+        album_id: None,
+        artist_id: None,
     })
 }
 
@@ -864,6 +866,8 @@ mod tests {
                     thumbnail_url: None,
                     is_music: false,
                     is_episode: false,
+                    album_id: None,
+                    artist_id: None,
                 },
                 stream_url: url,
                 ext: "m4a".to_owned(),
@@ -1115,6 +1119,8 @@ mod tests {
             thumbnail_url: None,
             is_music: false,
             is_episode: false,
+            album_id: None,
+            artist_id: None,
         };
         let audio = ResolvedAudio {
             video_id: "freshhit001".to_owned(),

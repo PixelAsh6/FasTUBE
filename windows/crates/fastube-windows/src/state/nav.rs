@@ -1,21 +1,33 @@
 //! Routes and the back/forward stacks (ported from TubeFast's nav state,
 //! trimmed to the M4 route set).
 
-/// The main navigation routes. `Collection` carries the browse id of the
-/// playlist page; clicking a sidebar playlist opens it (and drives the
-/// sidebar's highlight), the page itself lands in M5.
+/// The main navigation routes. The page routes carry the browse id their
+/// content fetches with; every page click pushes onto the back/forward
+/// stacks through [`Nav::go`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
     Home,
     Explore,
     Search,
     Settings,
-    /// A playlist page by browse id.
+    /// A playlist page by playlist id (`PL...` / `RD...`); clicking a
+    /// sidebar playlist opens it (and drives the sidebar's highlight).
     Collection(String),
+    /// An album release page by browse id (`MPREb...`).
+    Album(String),
+    /// An artist page by channel id (`UC...`).
+    Artist(String),
+    /// One mood's playlist list: the mood's browse params plus its tile
+    /// title. Not restorable from settings (params are opaque one-time
+    /// strings), so a restart lands on Home instead.
+    Mood(String, String),
 }
 
 impl Route {
-    /// The settings key the last page persists under.
+    /// The settings key the last page persists under. Id-carrying
+    /// routes persist only their kind, and [`Self::from_key`] falls
+    /// back to Home for them: the browse ids are session state, so a
+    /// restart reopens the app on Home instead of a phantom page.
     pub fn key(&self) -> &'static str {
         match self {
             Self::Home => "home",
@@ -23,10 +35,14 @@ impl Route {
             Self::Search => "search",
             Self::Settings => "settings",
             Self::Collection(_) => "collection",
+            Self::Album(_) => "album",
+            Self::Artist(_) => "artist",
+            Self::Mood(_, _) => "mood",
         }
     }
 
-    /// The route a settings key names; unknown keys fall back to Home.
+    /// The route a settings key names; unknown or id-carrying keys fall
+    /// back to Home.
     pub fn from_key(key: &str) -> Self {
         match key {
             "explore" => Self::Explore,
@@ -135,5 +151,41 @@ mod tests {
     fn keys_round_trip() {
         assert_eq!(Route::from_key(Route::Explore.key()), Route::Explore);
         assert_eq!(Route::from_key("nonsense"), Route::Home);
+        // Id-carrying routes persist only their kind; the restore lands
+        // on Home rather than a phantom page.
+        assert_eq!(
+            Route::from_key(Route::Collection("PLx".into()).key()),
+            Route::Home
+        );
+        assert_eq!(
+            Route::from_key(Route::Album("MPREbx".into()).key()),
+            Route::Home
+        );
+        assert_eq!(
+            Route::from_key(Route::Artist("UCx".into()).key()),
+            Route::Home
+        );
+    }
+
+    /// Every page click branches history: back walks the chain, forward
+    /// replays it, and a page carrying an id compares by the id.
+    #[test]
+    fn page_routes_push_and_rewind() {
+        let mut nav = Nav::new();
+        nav.go(Route::Home);
+        nav.go(Route::Album("MPREbdisco".into()));
+        nav.go(Route::Artist("UCpunk".into()));
+        assert_eq!(nav.route, Route::Artist("UCpunk".into()));
+        assert!(nav.back());
+        assert_eq!(nav.route, Route::Album("MPREbdisco".into()));
+        nav.go(Route::Collection("PLdrive".into()));
+        assert!(!nav.can_go_forward());
+        // A fresh go branches history: nothing to forward into.
+        assert!(!nav.forward());
+        assert!(nav.back());
+        assert_eq!(nav.route, Route::Album("MPREbdisco".into()));
+        // Mood routes carry params + title; equality covers both.
+        nav.go(Route::Mood("AAgB".into(), "Chill".into()));
+        assert_eq!(nav.route, Route::Mood("AAgB".into(), "Chill".into()));
     }
 }

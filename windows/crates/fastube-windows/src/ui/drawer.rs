@@ -52,7 +52,9 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui) {
 /// The queue: the now-playing row on top, up next below, inside a
 /// scroll so a long queue never draws at or past the drawer's bottom
 /// edge (rows escaping the panel were the stray-paint report above the
-/// player bar).
+/// player bar). The M5 click split: the body click jumps to that entry,
+/// the title opens the album page and the artist line the artist page
+/// (when the queued track carries those navigations).
 fn queue_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     header(ui, palette, Icon::ListMusic, "Queue");
     ui.add_space(8.0);
@@ -68,31 +70,25 @@ fn queue_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         .show(ui, |ui| {
             theme::subtle(ui, palette, "Now playing");
             ui.add_space(2.0);
-            queue_row(
-                ui,
-                palette,
-                &current.title,
-                &current.author,
-                current.duration_secs,
-                true,
-            );
+            queue_row(ui, palette, app, &current, current_index, true);
             ui.add_space(10.0);
             theme::subtle(ui, palette, "Up next");
             ui.add_space(2.0);
 
+            // The rows clone out of the queue first: the row drawing
+            // needs the whole app (the click split navigates), so the
+            // queue borrow must end before the rows draw.
+            let upcoming: Vec<(usize, fastube_core::models::Track)> = app
+                .playback
+                .queue
+                .iter()
+                .enumerate()
+                .skip(current_index.map(|c| c + 1).unwrap_or(0))
+                .map(|(index, track)| (index, track.clone()))
+                .collect();
             let mut rows = 0;
-            for (index, track) in app.playback.queue.iter().enumerate() {
-                if current_index.is_some_and(|c| index <= c) {
-                    continue;
-                }
-                queue_row(
-                    ui,
-                    palette,
-                    &track.title,
-                    &track.author,
-                    track.duration_secs,
-                    false,
-                );
+            for (index, track) in &upcoming {
+                queue_row(ui, palette, app, track, Some(*index), false);
                 rows += 1;
             }
             if rows == 0 {
@@ -101,17 +97,27 @@ fn queue_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
         });
 }
 
+/// One queue row. The body click jumps to the entry (the now-playing
+/// row restarts nothing); the title/artist overlays open their pages
+/// when the queued track carries the ids.
 fn queue_row(
     ui: &mut egui::Ui,
     palette: &Palette,
-    title: &str,
-    author: &str,
-    duration_secs: u64,
+    app: &mut FastubeApp,
+    track: &fastube_core::models::Track,
+    index: Option<usize>,
     now_playing: bool,
-) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::hover());
+) {
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), 52.0),
+        if index.is_some() {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     if !ui.is_rect_visible(rect) {
-        return response;
+        return;
     }
     let cy = rect.center().y;
     let painter = ui.painter();
@@ -150,9 +156,9 @@ fn queue_row(
             .layout(Layout::top_down(Align::Min)),
     );
     text_ui.spacing_mut().item_spacing.y = 1.0;
-    theme::text(
+    let title = theme::text(
         &mut text_ui,
-        title,
+        &track.title,
         theme::medium(13.5),
         if now_playing {
             palette.accent
@@ -160,21 +166,44 @@ fn queue_row(
             palette.text
         },
     );
-    theme::text(
+    let artist = theme::text(
         &mut text_ui,
-        author,
+        &track.author,
         theme::regular(12.0),
         palette.secondary,
     );
+    // The click overlays win their pixels over the row's hit target.
+    if track.album_id.is_some() {
+        let overlay = ui.allocate_rect(title.rect, Sense::click());
+        if overlay.clicked()
+            && let Some(album_id) = &track.album_id
+        {
+            app.nav
+                .go(crate::state::nav::Route::Album(album_id.clone()));
+        }
+    }
+    if track.artist_id.is_some() {
+        let overlay = ui.allocate_rect(artist.rect, Sense::click());
+        if overlay.clicked()
+            && let Some(artist_id) = &track.artist_id
+        {
+            app.nav
+                .go(crate::state::nav::Route::Artist(artist_id.clone()));
+        }
+    }
     ui.painter().text(
         pos2(rect.right() - 8.0, cy),
         egui::Align2::RIGHT_CENTER,
-        format_duration_secs(duration_secs),
+        format_duration_secs(track.duration_secs),
         theme::regular(12.0),
         palette.secondary,
     );
     theme::focus_ring(ui, &response);
-    response
+    if response.clicked()
+        && let Some(index) = index
+    {
+        app.jump_to_queue(index);
+    }
 }
 
 /// The lyrics drawer's placeholder (the real lyrics land in M6).

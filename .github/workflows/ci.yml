@@ -26,7 +26,23 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # When the pixel baselines drift (a runner-image update changes the
+      # renderer), regenerate them IN the runner's own render environment
+      # and ship them back: the parent commits the artifact's files and
+      # the next run compares against runner-native baselines.
+      - run: cargo test -p fastube-windows --test snapshots
+        if: ${{ failure() }}
+        env:
+          UPDATE_SNAPSHOTS: '1'
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: snapshot-baselines-regen
+          path: windows/crates/fastube-windows/tests/snapshots/*.png
+          retention-days: 7
+          if-no-files-found: error
       - run: cargo deny check licenses bans sources advisories
+        if: ${{ always() }}
       # The freshly built exes, so the build can be tested without a local
       # compile (game mode). Debug profile matches the dev workflow.
       - uses: actions/upload-artifact@v4

@@ -18,10 +18,11 @@ use fastube_core::models::{
 
 use crate::app::FastubeApp;
 use crate::icons::Icon;
+use crate::state::nav::Route;
 use crate::state::player::PlayOrigin;
 use crate::theme::{self, Palette};
 use crate::tokens::TOKENS;
-use crate::ui::components::track_row::{TrackRow, track_row};
+use crate::ui::components::track_row::{TrackRow, handle_clicks, track_row};
 
 /// The chips row, in the spec's order (`Videos` stays a shelf of the All
 /// layout, not a chip).
@@ -32,9 +33,6 @@ const CHIPS: [(SearchFilter, &str); 5] = [
     (SearchFilter::Albums, "Albums"),
     (SearchFilter::Playlists, "Playlists"),
 ];
-
-/// The inert cards' shared tooltip (pages are a later milestone).
-const PAGES_TOOLTIP: &str = "Opens with the pages milestone";
 
 /// The All layout's top band height (card and Songs column share it).
 const TOP_BAND_HEIGHT: f32 = 214.0;
@@ -240,11 +238,8 @@ fn all_layout(
                 .layout(Layout::top_down(Align::Min)),
         );
         for track in page.songs.iter().take(5) {
-            let response = track_row(&mut col, palette, &app.covers, row_model(app, track, true));
-            if response.clicked() {
-                let track = track.clone();
-                app.play_track(track);
-            }
+            let clicks = track_row(&mut col, palette, &app.covers, row_model(app, track, true));
+            handle_clicks(app, palette, clicks, track);
             col.add_space(4.0);
         }
     }
@@ -283,22 +278,15 @@ fn shelf_title(ui: &mut egui::Ui, palette: &Palette, label: &str) {
 }
 
 /// A full track row with the video rules: durations hidden when 0.
-fn play_video_row(
-    app: &mut FastubeApp,
-    ui: &mut egui::Ui,
-    palette: &Palette,
-    track: &Track,
-) -> egui::Response {
+fn play_video_row(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, track: &Track) {
     let mut row = row_model(app, track, false);
     row.show_duration = track.duration_secs > 0;
-    let response = track_row(ui, palette, &app.covers, row);
-    if response.clicked() {
-        let track = track.clone();
-        app.play_track(track);
-    }
-    response
+    let clicks = track_row(ui, palette, &app.covers, row);
+    handle_clicks(app, palette, clicks, track);
 }
 
+/// The search rows' shared model: current/playing/resolving state, the
+/// + picker signed-in.
 fn row_model<'a>(app: &FastubeApp, track: &'a Track, compact: bool) -> TrackRow<'a> {
     let current_id = app.current_video_id();
     let playing = app.player.as_ref().is_some_and(|p| p.status().playing);
@@ -309,6 +297,8 @@ fn row_model<'a>(app: &FastubeApp, track: &'a Track, compact: bool) -> TrackRow<
         resolving: app.is_resolving(&track.video_id),
         compact,
         show_duration: true,
+        number: None,
+        show_add: app.signed_in,
     }
 }
 
@@ -319,11 +309,8 @@ fn track_list(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, tracks
         return;
     }
     for track in tracks {
-        let response = track_row(ui, palette, &app.covers, row_model(app, track, false));
-        if response.clicked() {
-            let track = track.clone();
-            app.play_track(track);
-        }
+        let clicks = track_row(ui, palette, &app.covers, row_model(app, track, false));
+        handle_clicks(app, palette, clicks, track);
     }
 }
 
@@ -397,7 +384,18 @@ fn best_card(
         Icon::Music,
     );
     card.add_space(10.0);
-    theme::text(&mut card, &best.title, theme::semibold(18.0), palette.text);
+    let title = theme::text(&mut card, &best.title, theme::semibold(18.0), palette.text);
+    // An artist card's title is the link into the artist page (the M5
+    // note: the best match card joins the row click split where its
+    // parser carries the browse id; song cards play, album cards play,
+    // and their album opens from the Albums shelf instead).
+    if best.kind == BestResultKind::Artist {
+        let overlay = card.allocate_rect(title.rect, Sense::click());
+        let overlay = overlay.on_hover_cursor(egui::CursorIcon::PointingHand);
+        if overlay.clicked() {
+            app.nav.go(Route::Artist(best.id.clone()));
+        }
+    }
     card.add_space(2.0);
     theme::text(
         &mut card,
@@ -406,8 +404,8 @@ fn best_card(
         palette.secondary,
     );
 
-    // The live play/pause disc bottom-right. Playlist cards stay inert
-    // (their pages are a later milestone; the tooltip says so).
+    // The live play/pause disc bottom-right. Playlist cards open the
+    // playlist page from the same spot.
     let play_rect = Rect::from_center_size(
         pos2(rect.right() - 38.0, rect.bottom() - 38.0),
         Vec2::splat(40.0),
@@ -424,8 +422,18 @@ fn best_card(
         BestResultKind::Playlist => None,
     };
     let Some(target) = playable else {
-        let (_, response) = disc.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-        response.on_hover_text(PAGES_TOOLTIP);
+        let open = theme::circle_button(
+            &mut disc,
+            Icon::ListMusic,
+            40.0,
+            palette.accent,
+            palette.accent_hover,
+            palette.on_accent,
+            "Open playlist",
+        );
+        if open.clicked() {
+            app.nav.go(Route::Collection(best.id.clone()));
+        }
         return;
     };
     let (response, is_target) =
@@ -443,13 +451,14 @@ fn best_card(
     }
 }
 
-/// The live play/pause disc the artist circles and album cards show (the
-/// ambient accent language, the round-4 verdict): a spinner while the
-/// card's fetch or resolve is in flight, then the accent disc with the
-/// pause glyph while its target is the playing thing and the play glyph
-/// otherwise. Answers (response, is_target): the caller toggles playback
-/// when `is_target` and starts the target otherwise.
-fn card_play_button(
+/// The live play/pause disc the artist circles, album cards and feed
+/// cards show (the ambient accent language, the round-4 verdict): a
+/// spinner while the card's fetch or resolve is in flight, then the
+/// accent disc with the pause glyph while its target is the playing
+/// thing and the play glyph otherwise. Answers (response, is_target):
+/// the caller toggles playback when `is_target` and starts the target
+/// otherwise.
+pub(crate) fn card_play_button(
     app: &FastubeApp,
     disc: &mut egui::Ui,
     palette: &Palette,
@@ -579,6 +588,8 @@ fn best_result_track(best: &BestResult) -> Track {
         thumbnail_url: best.thumbnail_url.clone(),
         is_music: true,
         is_episode: false,
+        album_id: None,
+        artist_id: None,
     }
 }
 
@@ -672,12 +683,11 @@ fn collection_card(
 
 /// Artists chip: ONE horizontal circle strip (the round-6 verdict, the
 /// ytm-rs circle row) - every artist on a single line, scrolling
-/// sideways when the strip runs wider than the page. Every circle is
-/// clickable and carries the always-visible play disc (the round-4
-/// verdict): a click plays the artist's top songs, tagged with the
-/// artist's channel id so the card's button reads live. The vertical
-/// wheel keeps paging the page over the strip; the strip itself scrolls
-/// by drag, horizontal wheel or shift+wheel.
+/// sideways when the strip runs wider than the page. The disc plays the
+/// artist's top songs (tagged so its button reads live); the circle
+/// opens the artist page. The vertical wheel keeps paging the page over
+/// the strip; the strip itself scrolls by drag, horizontal wheel or
+/// shift+wheel.
 fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artists: &[ArtistCard]) {
     if artists.is_empty() {
         empty_state(ui, palette);
@@ -748,18 +758,21 @@ fn artist_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, artis
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
                             row.is_enabled(),
-                            format!("Play top songs by {}", artist.name),
+                            format!("Open artist {}", artist.name),
                         )
                     });
-                    let response = response.on_hover_text("Play top songs");
+                    if response.clicked() {
+                        app.nav.go(Route::Artist(artist.browse_id.clone()));
+                    }
+                    let response = response.on_hover_text("Open artist");
                     response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
             });
         });
 }
 
-/// Albums chip: a wrapping grid of square cards. A click anywhere on a
-/// card (its disc included) plays the album's tracks, origin-tagged.
+/// Albums chip: a wrapping grid of square cards. The disc plays the
+/// album's tracks, origin-tagged; the card opens the album page.
 fn album_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, albums: &[AlbumCard]) {
     if albums.is_empty() {
         empty_state(ui, palette);
@@ -783,9 +796,9 @@ fn album_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, albums
                         true,
                     );
                     if response.clicked() {
-                        app.play_album_tracks(&album.browse_id);
+                        app.nav.go(Route::Album(album.browse_id.clone()));
                     }
-                    let response = response.on_hover_text("Play album");
+                    let response = response.on_hover_text("Open album");
                     response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
                 grid.end_row();
@@ -793,8 +806,8 @@ fn album_grid(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, albums
         });
 }
 
-/// Playlists chip: a wrapping grid of square cards (inert until the
-/// pages milestone; hover says so).
+/// Playlists chip: a wrapping grid of square cards; a click opens the
+/// playlist page (the hero's disc queues it from there).
 fn playlist_grid(
     app: &mut FastubeApp,
     ui: &mut egui::Ui,
@@ -822,7 +835,10 @@ fn playlist_grid(
                         size,
                         false,
                     );
-                    response.on_hover_text(PAGES_TOOLTIP);
+                    if response.clicked() {
+                        app.nav.go(Route::Collection(playlist.id.clone()));
+                    }
+                    response.on_hover_cursor(egui::CursorIcon::PointingHand);
                 }
                 grid.end_row();
             }

@@ -1,0 +1,100 @@
+{
+ "contents": {
+  "singleColumnBrowseResultsRenderer": {
+   "tabs": [
+    {
+     "tabRenderer": {
+      "content": {
+       "sectionListRenderer": {
+        "contents": [
+         {
+          "gridRenderer": {
+           "items": [
+            {
+             "musicTwoRowItemRenderer": {
+              "title": {"runs": [{"text": "New Wave Classics"}]},
+              "subtitle": {"runs": [{"text": "The Synth Kids"}, {"text": " • "}, {"text": "2026"}]},
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPREb_newrel01",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                }
+               }
+              },
+              "thumbnailRenderer": {
+               "musicThumbnailRenderer": {
+                "thumbnail": {
+                 "thumbnails": [
+                  {"url": "https://lh3.googleusercontent.com/newrel60.jpg", "width": 60, "height": 60},
+                  {"url": "https://lh3.googleusercontent.com/newrel544.jpg", "width": 544, "height": 544}
+                 ]
+                }
+               }
+              },
+              "menu": {
+               "menuRenderer": {
+                "items": [
+                 {
+                  "menuNavigationItemRenderer": {
+                   "navigationEndpoint": {
+                    "watchEndpoint": {"videoId": "newsong0001", "playlistId": "OLAK5uy_newrel01"}
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             }
+            },
+            {
+             "musicTwoRowItemRenderer": {
+              "title": {"runs": [{"text": "Midnight Drive"}]},
+              "subtitle": {"runs": [{"text": "Single"}, {"text": " • "}, {"text": "The Synth Kids"}, {"text": " • "}, {"text": "2026"}]},
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "MPREb_newrel02",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_ALBUM"}
+                }
+               }
+              },
+              "thumbnailOverlay": {
+               "musicItemThumbnailOverlayRenderer": {
+                "content": {
+                 "musicPlayButtonRenderer": {
+                  "playNavigationEndpoint": {
+                   "watchEndpoint": {"videoId": "newsong0002", "playlistId": "OLAK5uy_newrel02"}
+                  }
+                 }
+                }
+               }
+              }
+             }
+            },
+            {
+             "musicTwoRowItemRenderer": {
+              "title": {"runs": [{"text": "Not an album"}]},
+              "subtitle": {"runs": [{"text": "Some owner"}]},
+              "navigationEndpoint": {
+               "browseEndpoint": {
+                "browseId": "VLPLnotalbum",
+                "browseEndpointContextSupportedConfigs": {
+                 "browseEndpointContextMusicConfig": {"pageType": "MUSIC_PAGE_TYPE_PLAYLIST"}
+                }
+               }
+              }
+             }
+            }
+           ]
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}

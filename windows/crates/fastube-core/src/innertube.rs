@@ -15,9 +15,9 @@
 
 use crate::Result;
 use crate::models::{
-    AlbumCard, ArtistCard, BestResult, BestResultKind, CardKind, CollectionPage, FilteredResults,
-    HomeFeed, MediaCard, PlaylistCard, PlaylistSummary, SearchFilter, SearchPage, SearchResults,
-    Shelf, Track,
+    AlbumCard, AlbumPage, ArtistCard, ArtistPage, BestResult, BestResultKind, CardKind,
+    CollectionPage, FilteredResults, HomeFeed, MediaCard, Mood, PlaylistCard, PlaylistPage,
+    PlaylistSummary, SearchFilter, SearchPage, SearchResults, Shelf, Track,
 };
 use crate::session::{MUSIC_ORIGIN, Session};
 use serde_json::Value;
@@ -303,7 +303,9 @@ impl Innertube {
         self.post(&cfg, "search", body).await
     }
 
-    /// The anonymous home feed: titled shelves of cards.
+    /// The home feed: titled shelves of cards. Anonymous it answers with
+    /// the public feed; with a session attached it personalizes to the
+    /// signed-in account's mixes and recommendations.
     pub async fn browse_home(&self) -> Result<HomeFeed> {
         self.browse_shelves("FEmusic_home").await
     }
@@ -325,7 +327,7 @@ impl Innertube {
             )
             .await?;
         Ok(HomeFeed {
-            shelves: parse_carousels(&json),
+            shelves: parse_shelves(&json),
         })
     }
 
@@ -348,8 +350,38 @@ impl Innertube {
         Ok(parse_collection(browse_id, &json))
     }
 
+    /// An album release page (`MPREb_…`, `OLAK5uy_…`): the hero fields
+    /// the page words plus the numbered track listing.
+    pub async fn browse_album(&self, browse_id: &str) -> Result<AlbumPage> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({ "context": context(&cfg), "browseId": browse_id }),
+            )
+            .await?;
+        Ok(parse_album_page(browse_id, &json))
+    }
+
+    /// A playlist page (`PL…`/`RD…`, the `VL` prefix rides on the wire):
+    /// the same hero shape as the album page. Signed-in it also opens
+    /// the account's private playlists.
+    pub async fn browse_playlist(&self, playlist_id: &str) -> Result<PlaylistPage> {
+        let id = format!("VL{playlist_id}");
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({ "context": context(&cfg), "browseId": id }),
+            )
+            .await?;
+        Ok(parse_playlist_page(playlist_id, &json))
+    }
+
     /// An artist page (channel id `UC…`).
-    pub async fn browse_artist(&self, channel_id: &str) -> Result<crate::models::ArtistPage> {
+    pub async fn browse_artist(&self, channel_id: &str) -> Result<ArtistPage> {
         let cfg = self.config().await;
         let json = self
             .post(
@@ -376,6 +408,132 @@ impl Innertube {
             )
             .await?;
         Ok(parse_library_playlists(&json))
+    }
+
+    /// The explore page's moods and genres: the navigation buttons' titles
+    /// with the browse `params` each one carries (the key
+    /// [`Self::browse_mood_playlists`] fetches a mood's playlist list
+    /// with). Anonymous works: the buttons ride the public explore page.
+    pub async fn browse_moods(&self) -> Result<Vec<Mood>> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({ "context": context(&cfg), "browseId": "FEmusic_explore" }),
+            )
+            .await?;
+        Ok(parse_moods(&json))
+    }
+
+    /// One mood's playlist list: the moods-and-genres page browsed with
+    /// the mood's `params`, its grids of playlist cards flattened.
+    pub async fn browse_mood_playlists(&self, params: &str) -> Result<Vec<PlaylistCard>> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({
+                    "context": context(&cfg),
+                    "browseId": "FEmusic_moods_and_genres",
+                    "params": params,
+                }),
+            )
+            .await?;
+        Ok(parse_mood_playlists(&json))
+    }
+
+    /// The new-releases page: the grid of album cards (`FEmusic_new_releases`).
+    pub async fn browse_new_releases(&self) -> Result<Vec<AlbumCard>> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "browse",
+                serde_json::json!({ "context": context(&cfg), "browseId": "FEmusic_new_releases" }),
+            )
+            .await?;
+        Ok(parse_new_releases(&json))
+    }
+
+    /// Creates an account playlist (signed-in `playlist/create`), PRIVATE
+    /// like every fresh YouTube Music playlist, and answers its id. The
+    /// session must carry a SAPISID; otherwise Google answers an error
+    /// which surfaces as [`crate::Error::Innertube`].
+    pub async fn create_playlist(&self, title: &str) -> Result<String> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "playlist/create",
+                serde_json::json!({
+                    "context": context(&cfg),
+                    "title": title,
+                    "privacyStatus": "PRIVATE",
+                }),
+            )
+            .await?;
+        json.get("playlistId")
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .ok_or_else(|| {
+                crate::Error::Innertube("playlist/create returned no playlistId".to_owned())
+            })
+    }
+
+    /// Adds one video to a playlist (signed-in `playlist/edit`,
+    /// `ACTION_ADD_VIDEO`). Google dedupes: an item the playlist already
+    /// holds answers success without changing the playlist, which the
+    /// caller wants anyway.
+    pub async fn add_playlist_item(&self, playlist_id: &str, video_id: &str) -> Result<()> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "playlist/edit",
+                serde_json::json!({
+                    "context": context(&cfg),
+                    "playlistId": playlist_id,
+                    "actions": [{ "action": "ACTION_ADD_VIDEO", "addedVideoId": video_id }],
+                }),
+            )
+            .await?;
+        mutate_status_ok(&json)
+    }
+
+    /// Renames an account playlist (signed-in `playlist/edit`,
+    /// `ACTION_SET_PLAYLIST_NAME`).
+    pub async fn rename_playlist(&self, playlist_id: &str, title: &str) -> Result<()> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "playlist/edit",
+                serde_json::json!({
+                    "context": context(&cfg),
+                    "playlistId": playlist_id,
+                    "actions": [{ "action": "ACTION_SET_PLAYLIST_NAME", "playlistName": title }],
+                }),
+            )
+            .await?;
+        mutate_status_ok(&json)
+    }
+
+    /// Deletes an account playlist (signed-in `playlist/delete`).
+    pub async fn delete_playlist(&self, playlist_id: &str) -> Result<()> {
+        let cfg = self.config().await;
+        let json = self
+            .post(
+                &cfg,
+                "playlist/delete",
+                serde_json::json!({
+                    "context": context(&cfg),
+                    "playlistId": playlist_id,
+                }),
+            )
+            .await?;
+        mutate_status_ok(&json)
     }
 
     /// One `player` endpoint round trip for `video_id`, returning the raw
@@ -947,6 +1105,46 @@ fn parse_carousels(node: &Value) -> Vec<Shelf> {
     shelves
 }
 
+/// The titled shelf of a feed (`musicShelfRenderer`): the home feed's
+/// quick-picks shape alongside the carousels. Rows parse as cards through
+/// the same two paths the carousels take.
+fn parse_shelf_of_cards(renderer: &Value) -> Option<Shelf> {
+    let title = shelf_title(renderer)?;
+    let contents = renderer.get("contents")?.as_array()?;
+    let mut items = Vec::new();
+    for item in contents {
+        if let Some(card) = parse_two_row_card(item) {
+            items.push(card);
+        } else if let Some(card) = parse_responsive_card(item) {
+            items.push(card);
+        }
+    }
+    (!items.is_empty()).then_some(Shelf { title, items })
+}
+
+/// The title of a `musicShelfRenderer` (runs or `simpleText`), None when
+/// the shelf words none.
+fn shelf_title(renderer: &Value) -> Option<String> {
+    let title = renderer.get("title").map(text_of).unwrap_or_default();
+    let title = title.trim();
+    (!title.is_empty()).then(|| title.to_owned())
+}
+
+/// The shelf feed's full shelf list: carousels first, then the titled
+/// plain shelves (the home feed's quick picks ride the second shape),
+/// in document order. The artist page parser stays on
+/// [`parse_carousels`]: its top-songs shelf is read by name, not as a
+/// card row.
+fn parse_shelves(node: &Value) -> Vec<Shelf> {
+    let mut shelves = parse_carousels(node);
+    for renderer in find_all(node, "musicShelfRenderer") {
+        if let Some(shelf) = parse_shelf_of_cards(renderer) {
+            shelves.push(shelf);
+        }
+    }
+    shelves
+}
+
 /// A playlist or album page: `musicResponsiveHeaderRenderer` plus a
 /// playlist shelf (`musicPlaylistShelfRenderer`) or plain shelf
 /// (`musicShelfRenderer`) of tracks.
@@ -987,8 +1185,326 @@ fn parse_collection(id: &str, node: &Value) -> CollectionPage {
     }
 }
 
-/// An artist page: immersive header, a "Top songs" shelf, carousels, about.
-fn parse_artist(channel_id: &str, node: &Value) -> crate::models::ArtistPage {
+/// The header runs' artist line plus its channel id: the artist-typed
+/// run's text and browse id, else the plain first artist-looking segment
+/// with no navigation.
+fn header_artist_line(runs: &[Value]) -> (String, Option<String>) {
+    let mut name = String::new();
+    let mut browse_id = None;
+    for run in runs {
+        let text = run.get("text").and_then(Value::as_str).unwrap_or_default();
+        // The run's browse endpoint is already the browseEndpoint object
+        // (one level below navigationEndpoint), so the page type sits at
+        // the supported-configs path from here - the row-level constant
+        // would repeat the browseEndpoint segment.
+        let endpoint = run.pointer("/navigationEndpoint/browseEndpoint");
+        let page_type = endpoint
+            .and_then(|e| {
+                e.pointer(
+                    "/browseEndpointContextSupportedConfigs/browseEndpointContextMusicConfig/pageType",
+                )
+            })
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if matches!(
+            page_type,
+            "MUSIC_PAGE_TYPE_ARTIST" | "MUSIC_PAGE_TYPE_USER_CHANNEL"
+        ) {
+            let trimmed = text.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !name.is_empty() {
+                name.push_str(", ");
+            }
+            name.push_str(trimmed);
+            if browse_id.is_none()
+                && let Some(id) = endpoint
+                    .and_then(|e| e.get("browseId"))
+                    .and_then(Value::as_str)
+            {
+                browse_id = Some(id.to_owned());
+            }
+        }
+    }
+    if name.is_empty() {
+        name = plain_artist_from_runs(runs).unwrap_or_default();
+    }
+    (name, browse_id)
+}
+
+/// The header runs' 4-digit year segment, when one words itself there
+/// (its own run, or glued into a bullet-joined one).
+fn header_year(runs: &[Value]) -> Option<String> {
+    runs.iter()
+        .filter_map(|run| run.get("text").and_then(Value::as_str))
+        .find_map(header_year_from_text)
+}
+
+/// The track listing under a collection header: the playlist shelf first,
+/// then the plain shelf, first non-empty wins (the same order
+/// [`parse_collection`] reads).
+fn collection_tracks(node: &Value) -> Vec<Track> {
+    let mut tracks = Vec::new();
+    for shelf_kind in ["musicPlaylistShelfRenderer", "musicShelfRenderer"] {
+        if let Some(shelf) = first(node, shelf_kind)
+            && let Some(contents) = shelf.get("contents").and_then(Value::as_array)
+        {
+            for item in contents {
+                if let Some(track) = parse_responsive_track(item) {
+                    tracks.push(track);
+                }
+            }
+            if !tracks.is_empty() {
+                break;
+            }
+        }
+    }
+    tracks
+}
+
+/// An album release page: `musicResponsiveHeaderRenderer` whose subtitle
+/// words "Artist • Year" (the artist run navigating to the channel),
+/// above the numbered track shelf.
+fn parse_album_page(id: &str, node: &Value) -> AlbumPage {
+    let header = first(node, "musicResponsiveHeaderRenderer");
+    let title = header
+        .and_then(|h| h.pointer("/title/runs/0/text"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let runs = header_runs(header);
+    let (artist, artist_browse_id) = header_artist_line(runs);
+    let year = header_year(runs);
+    let subtitle = runs_text(header.and_then(|h| h.get("subtitle")));
+    let second_subtitle = runs_text(header.and_then(|h| h.get("secondSubtitle")));
+    let thumbnail_url = header
+        .and_then(|h| h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail"))
+        .and_then(pick_thumbnail);
+    AlbumPage {
+        id: id.to_owned(),
+        title,
+        artist,
+        artist_browse_id,
+        year,
+        subtitle,
+        second_subtitle,
+        thumbnail_url,
+        tracks: collection_tracks(node),
+    }
+}
+
+/// A playlist page: the same header shape; the owner line comes from the
+/// subtitle's channel-typed run when it carries one.
+fn parse_playlist_page(id: &str, node: &Value) -> PlaylistPage {
+    let header = first(node, "musicResponsiveHeaderRenderer");
+    let title = header
+        .and_then(|h| h.pointer("/title/runs/0/text"))
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let runs = header_runs(header);
+    let (author, author_browse_id) = header_artist_line(runs);
+    let subtitle = runs_text(header.and_then(|h| h.get("subtitle")));
+    let second_subtitle = runs_text(header.and_then(|h| h.get("secondSubtitle")));
+    let thumbnail_url = header
+        .and_then(|h| h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail"))
+        .and_then(pick_thumbnail);
+    PlaylistPage {
+        id: id.to_owned(),
+        title,
+        author,
+        author_browse_id,
+        subtitle,
+        second_subtitle,
+        thumbnail_url,
+        tracks: collection_tracks(node),
+    }
+}
+
+/// The header subtitle's runs (empty slice when the shape is absent).
+fn header_runs(header: Option<&Value>) -> &[Value] {
+    const NO_RUNS: [Value; 0] = [];
+    header
+        .and_then(|h| h.get("subtitle"))
+        .and_then(|s| s.get("runs"))
+        .and_then(Value::as_array)
+        .map(|runs| runs.as_slice())
+        .unwrap_or(NO_RUNS.as_slice())
+}
+
+/// The explore page's moods and genres: every navigation button's text
+/// and browse params. Buttons ride two title spellings (`buttonText` and
+/// `title`); anything without a params-bearing click endpoint is skipped.
+fn parse_moods(node: &Value) -> Vec<Mood> {
+    let mut moods = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for renderer in find_all(node, "musicNavigationButtonRenderer") {
+        let title = renderer
+            .pointer("/buttonText/runs/0/text")
+            .or_else(|| renderer.pointer("/title/runs/0/text"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned);
+        let params = renderer
+            .pointer("/clickEndpoint/browseEndpoint/params")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let (Some(title), Some(params)) = (title, params) else {
+            continue;
+        };
+        if seen.insert(params.clone()) {
+            moods.push(Mood { title, params });
+        }
+    }
+    moods
+}
+
+/// One mood's playlist list: every two-row playlist card under the
+/// moods-and-genres answer, wherever the grids hide them.
+fn parse_mood_playlists(node: &Value) -> Vec<PlaylistCard> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for renderer in find_all(node, "musicTwoRowItemRenderer") {
+        if let Some(card) = parse_two_row_playlist(renderer)
+            && seen.insert(card.id.clone())
+        {
+            out.push(card);
+        }
+    }
+    out
+}
+
+/// The new-releases grid: every two-row album card under the page.
+fn parse_new_releases(node: &Value) -> Vec<AlbumCard> {
+    let mut out = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for renderer in find_all(node, "musicTwoRowItemRenderer") {
+        if let Some(card) = parse_two_row_album(renderer)
+            && seen.insert(card.browse_id.clone())
+        {
+            out.push(card);
+        }
+    }
+    out
+}
+
+/// A two-row playlist card (`musicTwoRowItemRenderer` navigating to a
+/// playlist page): the mood grids' card shape. The author is the
+/// subtitle's first segment; the count rides wherever the card words it.
+fn parse_two_row_playlist(renderer: &Value) -> Option<PlaylistCard> {
+    let (id, kind) = classify_navigation(
+        renderer
+            .get("navigationEndpoint")
+            .or_else(|| renderer.pointer("/title/runs/0/navigationEndpoint")),
+    )?;
+    if !matches!(kind, CardKind::Playlist) {
+        return None;
+    }
+    let title = renderer
+        .pointer("/title/runs/0/text")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)?;
+    let subtitle = runs_text(renderer.get("subtitle"));
+    // The author is the subtitle's owner segment: the kind word and the
+    // count line are dropped by the same filter the search rows use.
+    let author = subtitle
+        .split(['\u{2022}', '|'])
+        .map(str::trim)
+        .find(|part| !part.is_empty() && is_artist_part(part))
+        .unwrap_or_default()
+        .to_owned();
+    let count = subtitle
+        .split(['\u{2022}', '|'])
+        .find_map(parse_count)
+        .unwrap_or(0);
+    let thumbnail_url = renderer
+        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    Some(PlaylistCard {
+        title,
+        id,
+        author,
+        count,
+        thumbnail_url,
+    })
+}
+
+/// A two-row album card: the new-releases grid's shape. The artist is
+/// the subtitle's artist-looking segment, the year its 4-digit one.
+fn parse_two_row_album(renderer: &Value) -> Option<AlbumCard> {
+    let (id, kind) = classify_navigation(
+        renderer
+            .get("navigationEndpoint")
+            .or_else(|| renderer.pointer("/title/runs/0/navigationEndpoint")),
+    )?;
+    if !matches!(kind, CardKind::Album) {
+        return None;
+    }
+    let title = renderer
+        .pointer("/title/runs/0/text")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_owned)?;
+    let subtitle = runs_text(renderer.get("subtitle"));
+    let artist = subtitle
+        .split(['\u{2022}', '|'])
+        .map(str::trim)
+        .find(|part| !part.is_empty() && is_artist_part(part))
+        .unwrap_or_default()
+        .to_owned();
+    let year = header_year_from_text(&subtitle);
+    let playlist_id = find_all(renderer, "watchEndpoint")
+        .into_iter()
+        .filter_map(|watch| watch.get("playlistId").and_then(Value::as_str))
+        .find(|id| id.starts_with("OLAK5uy"))
+        .map(str::to_owned);
+    let thumbnail_url = renderer
+        .pointer("/thumbnailRenderer/musicThumbnailRenderer/thumbnail")
+        .and_then(pick_thumbnail);
+    Some(AlbumCard {
+        title,
+        browse_id: id,
+        playlist_id,
+        artist,
+        year,
+        thumbnail_url,
+    })
+}
+
+/// A 4-digit year segment inside a plain text line.
+fn header_year_from_text(text: &str) -> Option<String> {
+    text.split(['\u{2022}', '|'])
+        .map(str::trim)
+        .find(|text| text.len() == 4 && text.chars().all(|c| c.is_ascii_digit()))
+        .map(str::to_owned)
+}
+
+/// Whether a playlist mutation's answer spells success. Google answers
+/// `STATUS_SUCCEEDED` (and an already-in-playlist add dedupes to success
+/// too); anything explicitly failed, or carrying an `error` object, is
+/// an [`crate::Error::Innertube`] with the status text.
+fn mutate_status_ok(json: &Value) -> Result<()> {
+    let status = json
+        .get("status")
+        .and_then(Value::as_str)
+        .unwrap_or("STATUS_SUCCEEDED");
+    if status.starts_with("STATUS_FAILED") || json.get("error").is_some() {
+        return Err(crate::Error::Innertube(format!(
+            "playlist mutation: {status}"
+        )));
+    }
+    Ok(())
+}
+
+/// An artist page: immersive header (name, counts, photo), the "Top
+/// songs" shelf, the discography carousels (Albums, Singles) and the
+/// about shelf.
+fn parse_artist(channel_id: &str, node: &Value) -> ArtistPage {
     let header = first(node, "musicImmersiveHeaderRenderer");
     let name = header
         .and_then(|h| h.pointer("/title/runs/0/text"))
@@ -999,24 +1515,37 @@ fn parse_artist(channel_id: &str, node: &Value) -> crate::models::ArtistPage {
         .and_then(|h| h.pointer("/monthlyListenerCount/runs/0/text"))
         .and_then(Value::as_str)
         .map(str::to_string);
+    let subscriber_count = header
+        .and_then(|h| {
+            h.pointer("/subscriptionButton/subscribeButtonRenderer/subscriberCountText/runs/0/text")
+        })
+        .and_then(Value::as_str)
+        .map(str::to_string);
     let thumbnail_url = header
         .and_then(|h| h.pointer("/thumbnail/musicThumbnailRenderer/thumbnail"))
         .and_then(pick_thumbnail);
+    // The top-songs queue comes from the shelf the page words as songs;
+    // when no title says so, the first responsive-row shelf stands in.
+    // Other responsive shelves (Videos) must not leak into the queue,
+    // which is why the winner is picked before any rows are read.
+    let shelves_by_name = find_all(node, "musicShelfRenderer");
+    let songs_shelf = shelves_by_name
+        .iter()
+        .find(|shelf| shelf_title(shelf).is_some_and(|t| t.to_ascii_lowercase().contains("song")))
+        .or_else(|| shelves_by_name.first())
+        .copied();
     let mut top_tracks = Vec::new();
-    let mut shelves = Vec::new();
-    let mut about = None;
-    for section in find_all(node, "musicShelfRenderer") {
-        if let Some(contents) = section.get("contents").and_then(Value::as_array) {
-            for item in contents {
-                if let Some(track) = parse_responsive_track(item) {
-                    top_tracks.push(track);
-                }
+    if let Some(section) = songs_shelf
+        && let Some(contents) = section.get("contents").and_then(Value::as_array)
+    {
+        for item in contents {
+            if let Some(track) = parse_responsive_track(item) {
+                top_tracks.push(track);
             }
         }
     }
-    for shelf in parse_carousels(node) {
-        shelves.push(shelf);
-    }
+    let shelves = parse_carousels(node);
+    let mut about = None;
     if let Some(description) =
         first(node, "musicDescriptionShelfRenderer").and_then(|d| d.get("description"))
     {
@@ -1025,11 +1554,12 @@ fn parse_artist(channel_id: &str, node: &Value) -> crate::models::ArtistPage {
             about = Some(text);
         }
     }
-    crate::models::ArtistPage {
+    ArtistPage {
         channel_id: channel_id.to_owned(),
         name,
         thumbnail_url,
         monthly_listeners,
+        subscriber_count,
         top_tracks,
         shelves,
         about,
@@ -1252,6 +1782,15 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
             from_runs
         }
     };
+    // The navigations the row's subtitle carries: the title click opens
+    // the album page, the artist line click the artist page. Runs word
+    // their page types, so the lookup is exact.
+    let subtitle_runs = flex_column_runs(renderer, 1);
+    let artist_id = browse_id_of_run_type(
+        subtitle_runs,
+        &["MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL"],
+    );
+    let album_id = browse_id_of_run_type(subtitle_runs, &["MUSIC_PAGE_TYPE_ALBUM"]);
     Some(Track {
         video_id,
         title,
@@ -1260,7 +1799,33 @@ fn parse_responsive_track(item: &Value) -> Option<Track> {
         thumbnail_url,
         is_music: true,
         is_episode,
+        album_id,
+        artist_id,
     })
+}
+
+/// The page-type pointer inside a run's browse navigation.
+const RUN_PAGE_TYPE: &str = "/navigationEndpoint/browseEndpoint/browseEndpointContextSupportedConfigs/\
+     browseEndpointContextMusicConfig/pageType";
+
+/// The browse id of the first run in `runs` navigating to one of
+/// `page_types`, so a row carries the links its own lines name. None
+/// when no run navigates to one of the types.
+fn browse_id_of_run_type(runs: &[Value], page_types: &[&str]) -> Option<String> {
+    for run in runs {
+        let page_type = run
+            .pointer(RUN_PAGE_TYPE)
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if page_types.contains(&page_type)
+            && let Some(id) = run
+                .pointer("/navigationEndpoint/browseEndpoint/browseId")
+                .and_then(Value::as_str)
+        {
+            return Some(id.to_owned());
+        }
+    }
+    None
 }
 
 /// The duration: the fixed column first (playlist/album/search rows),
@@ -2170,6 +2735,247 @@ mod tests {
         assert_eq!(parse_count("12 tracks"), Some(12));
         assert_eq!(parse_count("248 views"), None, "views are not a count");
         assert_eq!(parse_count("Playlist"), None);
+    }
+
+    /// The recorded album-page shape: the hero names the artist with a
+    /// channel link and the year; the numbered shelf parses with
+    /// durations and the artist navigation on every row.
+    #[test]
+    fn album_fixture_parses_hero_and_tracks() {
+        let raw = include_bytes!("../tests/fixtures/innertube_album.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let page = parse_album_page("MPREb_discovery", &json);
+        assert_eq!(page.id, "MPREb_discovery");
+        assert_eq!(page.title, "Discovery");
+        assert_eq!(page.artist, "Daft Punk", "the artist run's text");
+        assert_eq!(page.artist_browse_id.as_deref(), Some("UCdaftpunk"));
+        assert_eq!(page.year.as_deref(), Some("2001"));
+        assert!(page.subtitle.contains("Album"), "{}", page.subtitle);
+        assert_eq!(page.second_subtitle, "3 songs, 12 minutes");
+        assert!(
+            page.thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("album544.jpg"))
+        );
+        assert_eq!(page.tracks.len(), 3);
+        for track in &page.tracks {
+            assert_eq!(track.video_id.len(), 11);
+            assert_eq!(track.artist_id.as_deref(), Some("UCdaftpunk"));
+            assert!(track.duration_secs > 0, "{}", track.title);
+        }
+        assert_eq!(page.tracks[0].title, "One More Time");
+        assert_eq!(page.tracks[0].duration_secs, 320);
+    }
+
+    /// The recorded artist page: subscriber count and monthly audience
+    /// both parse, the songs shelf fills top tracks and the Videos shelf
+    /// stays out of them, and the Albums / Singles carousels land as
+    /// shelves.
+    #[test]
+    fn artist_fixture_parses_header_and_shelves() {
+        let raw = include_bytes!("../tests/fixtures/innertube_artist.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let page = parse_artist("UCdaftpunk", &json);
+        assert_eq!(page.name, "Daft Punk");
+        assert_eq!(page.subscriber_count.as_deref(), Some("5.83M"));
+        assert_eq!(
+            page.monthly_listeners.as_deref(),
+            Some("31.9M monthly audience")
+        );
+        assert!(
+            page.thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("artist544.jpg"))
+        );
+        assert_eq!(page.top_tracks.len(), 2, "the Videos shelf stays out");
+        assert_eq!(
+            page.top_tracks[0].title,
+            "Get Lucky (feat. Pharrell Williams)"
+        );
+        assert_eq!(page.top_tracks[0].duration_secs, 369);
+        assert_eq!(page.top_tracks[0].artist_id.as_deref(), Some("UCdaftpunk"));
+        let titles: Vec<&str> = page.shelves.iter().map(|s| s.title.as_str()).collect();
+        assert_eq!(titles, vec!["Albums", "Singles"], "{titles:?}");
+        assert!(
+            page.shelves[0]
+                .items
+                .iter()
+                .any(|card| card.kind == CardKind::Album && card.id == "MPREb_discovery")
+        );
+        assert_eq!(
+            page.about.as_deref(),
+            Some("Daft Punk were a French electronic music duo formed in 1993.")
+        );
+    }
+
+    /// The recorded playlist page: the owner line carries the channel
+    /// navigation and the track rows carry both the artist and the album
+    /// links (the row click split rides them).
+    #[test]
+    fn playlist_fixture_parses_owner_and_links() {
+        let raw = include_bytes!("../tests/fixtures/innertube_playlist.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let page = parse_playlist_page("PLdrive01", &json);
+        assert_eq!(page.id, "PLdrive01");
+        assert_eq!(page.title, "Evening drive");
+        assert_eq!(page.author, "PixelAsh6");
+        assert_eq!(page.author_browse_id.as_deref(), Some("UCowner"));
+        assert_eq!(page.second_subtitle, "2 songs, 8 minutes");
+        assert_eq!(page.tracks.len(), 2);
+        let love = &page.tracks[0];
+        assert_eq!(love.title, "Digital Love");
+        assert_eq!(love.duration_secs, 298);
+        assert_eq!(love.artist_id.as_deref(), Some("UCdaftpunk"));
+        assert_eq!(love.album_id.as_deref(), Some("MPREb_discovery"));
+    }
+
+    /// The explore page's navigation buttons: titles ride two spellings,
+    /// a button without params is dropped, a duplicate params row dedupes.
+    #[test]
+    fn moods_fixture_parses_navigation_buttons() {
+        let raw = include_bytes!("../tests/fixtures/innertube_moods.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let moods = parse_moods(&json);
+        assert_eq!(moods.len(), 3, "{:?}", moods.iter().map(|m| &m.title));
+        assert_eq!(moods[0].title, "Chill");
+        assert_eq!(moods[0].params, "AAgBAxgBEgChillParams");
+        assert_eq!(moods[1].title, "Energy Boosters", "the title spelling");
+        assert_eq!(moods[2].title, "Focus");
+        let signed_out = serde_json::json!({ "contents": [] });
+        assert!(parse_moods(&signed_out).is_empty(), "empty is fine");
+    }
+
+    /// One mood's playlist grids: the owner and count parse from the
+    /// subtitle segments; album cards and titleless cards stay out.
+    #[test]
+    fn mood_playlists_fixture_parses_grid_cards() {
+        let raw = include_bytes!("../tests/fixtures/innertube_mood_playlists.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let playlists = parse_mood_playlists(&json);
+        assert_eq!(playlists.len(), 2);
+        let chill = &playlists[0];
+        assert_eq!(chill.id, "PLchill01");
+        assert_eq!(chill.title, "Late night chill");
+        assert_eq!(chill.author, "YouTube Music", "the kind word dropped");
+        assert_eq!(chill.count, 50);
+        assert!(
+            chill
+                .thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("chill544.jpg"))
+        );
+        let focus = &playlists[1];
+        assert_eq!(focus.author, "Study Vibes", "owner before the kind word");
+        assert_eq!(focus.count, 62);
+    }
+
+    /// The new-releases grid: album cards with artist, year and the
+    /// playable playlist id; a playlist card stays out.
+    #[test]
+    fn new_releases_fixture_parses_album_cards() {
+        let raw = include_bytes!("../tests/fixtures/innertube_new_releases.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let albums = parse_new_releases(&json);
+        assert_eq!(albums.len(), 2);
+        let first = &albums[0];
+        assert_eq!(first.title, "New Wave Classics");
+        assert_eq!(first.browse_id, "MPREb_newrel01");
+        assert_eq!(first.artist, "The Synth Kids");
+        assert_eq!(first.year.as_deref(), Some("2026"));
+        assert_eq!(
+            first.playlist_id.as_deref(),
+            Some("OLAK5uy_newrel01"),
+            "the play overlay's playlist id"
+        );
+        assert!(
+            first
+                .thumbnail_url
+                .as_deref()
+                .is_some_and(|u| u.ends_with("newrel544.jpg"))
+        );
+        assert_eq!(
+            albums[1].playlist_id.as_deref(),
+            Some("OLAK5uy_newrel02"),
+            "the thumbnail overlay path also reads"
+        );
+    }
+
+    /// The create mutation's answer shape: the new playlist's id rides
+    /// `playlistId` exactly the way the parser reads it.
+    #[test]
+    fn playlist_create_fixture_carries_the_new_id() {
+        let raw = include_bytes!("../tests/fixtures/innertube_playlist_create.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let id = json
+            .get("playlistId")
+            .and_then(Value::as_str)
+            .expect("the create answer carries playlistId");
+        assert_eq!(id, "PLcreated12345");
+        assert!(mutate_status_ok(&json).is_ok());
+        let failed = serde_json::json!({ "status": "STATUS_FAILED_UNKNOWN" });
+        assert!(mutate_status_ok(&failed).is_err());
+        let errored = serde_json::json!({ "status": "OK", "error": {"code": 403} });
+        assert!(mutate_status_ok(&errored).is_err());
+        let empty = serde_json::json!({});
+        assert!(mutate_status_ok(&empty).is_ok(), "no status means success");
+    }
+
+    /// The home feed's plain titled shelf (quick picks) joins the
+    /// carousels through [`parse_shelves`], its responsive rows parsed
+    /// as cards.
+    #[test]
+    fn home_fixture_quick_picks_join_the_shelves() {
+        let raw = include_bytes!("../tests/fixtures/innertube_home.json");
+        let json: Value = serde_json::from_slice(raw).expect("fixture json");
+        let shelves = parse_shelves(&json);
+        let quick = shelves.iter().find(|shelf| shelf.title == "Quick picks");
+        let Some(quick) = quick else {
+            panic!(
+                "the quick picks shelf parsed; shelves: {:?}",
+                shelves.iter().map(|s| &s.title)
+            );
+        };
+        assert_eq!(quick.items.len(), 1);
+        assert_eq!(quick.items[0].kind, CardKind::Track);
+        assert_eq!(quick.items[0].id, "qpQUfXq8lC8");
+    }
+
+    /// Run navigation lookups: an artist-typed run answers its browse id,
+    /// album runs theirs, plain runs none.
+    #[test]
+    fn run_navigation_types_answer_their_browse_ids() {
+        let run = |page_type: &str, id: &str| {
+            serde_json::json!({
+                "text": "x",
+                "navigationEndpoint": { "browseEndpoint": {
+                    "browseId": id,
+                    "browseEndpointContextSupportedConfigs": {
+                        "browseEndpointContextMusicConfig": { "pageType": page_type }
+                    }
+                }}
+            })
+        };
+        let runs = vec![
+            run("MUSIC_PAGE_TYPE_ARTIST", "UCartist"),
+            run("MUSIC_PAGE_TYPE_ALBUM", "MPREbalbum"),
+        ];
+        assert_eq!(
+            browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_ARTIST"]).as_deref(),
+            Some("UCartist")
+        );
+        assert_eq!(
+            browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_ALBUM"]).as_deref(),
+            Some("MPREbalbum")
+        );
+        assert_eq!(
+            browse_id_of_run_type(&runs, &["MUSIC_PAGE_TYPE_PLAYLIST"]),
+            None
+        );
+        let plain = vec![serde_json::json!({ "text": "3:48" })];
+        assert_eq!(
+            browse_id_of_run_type(&plain, &["MUSIC_PAGE_TYPE_ARTIST"]),
+            None
+        );
     }
 
     /// The play button's accessibility label yields the artist the
