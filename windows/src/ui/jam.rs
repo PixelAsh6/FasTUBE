@@ -796,6 +796,7 @@ fn dim(ui: &mut Ui, text: &str) {
 fn lobby(app: &mut App, ui: &mut Ui) {
     dim(ui, crate::tr!("jam-intro"));
     section_label(ui, crate::tr!("jam-start"), None);
+    let mut start_now = false;
     settings_card(ui, |ui| {
         let hint = app
             .account_name
@@ -809,7 +810,7 @@ fn lobby(app: &mut App, ui: &mut Ui) {
                 let (rect, _) = ui.allocate_exact_size(vec2(200.0, 36.0), Sense::hover());
                 ui.painter().rect_filled(rect, 10.0, theme::glass(0.08));
                 let inner = rect.shrink2(vec2(12.0, 4.0));
-                ui.put(
+                let edit = ui.put(
                     inner,
                     egui::TextEdit::singleline(&mut app.jam.name)
                         .hint_text(RichText::new(hint).color(theme::text_faint()))
@@ -819,6 +820,8 @@ fn lobby(app: &mut App, ui: &mut Ui) {
                         .align(egui::Align2::LEFT_CENTER)
                         .desired_width(inner.width()),
                 );
+                // Enter in the name box starts, like the pill.
+                start_now |= edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             },
         );
         divider(ui);
@@ -828,11 +831,14 @@ fn lobby(app: &mut App, ui: &mut Ui) {
             Some(crate::tr!("jam-host-desc")),
             |ui| {
                 if pill(ui, crate::tr!("jam-start-button"), Some(icon::USERS), true).clicked() {
-                    start(app);
+                    start_now = true;
                 }
             },
         );
     });
+    if start_now {
+        start(app);
+    }
     section_label(ui, crate::tr!("jam-join-session"), None);
     settings_card(ui, |ui| {
         ui.add_space(12.0);
@@ -1095,7 +1101,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                     ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
                 ui.painter().rect_filled(rect, 8.0, theme::glass(0.08));
                 let field = rect.shrink2(vec2(10.0, 3.0));
-                ui.put(
+                let edit = ui.put(
                     field,
                     egui::TextEdit::singleline(&mut app.jam.name)
                         .hint_text(RichText::new(hint).color(theme::text_faint()))
@@ -1105,6 +1111,8 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                         .align(egui::Align2::LEFT_CENTER)
                         .desired_width(field.width()),
                 );
+                // Enter in the name box starts, like the pill.
+                go |= edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             },
         );
         if go {
