@@ -55,3 +55,16 @@ jobs:
       - name: Licenses
         if: ${{ !cancelled() }}
         run: cargo deny check licenses
+
+      # Game mode: CI is the build farm. The exe lands as an artifact, downloaded and
+      # handed over when the machine can't build (game on, low memory).
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: cargo build --locked
+
+      - name: Upload the build
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: fastube-dev
+          path: windows/target/debug/fastube.exe
