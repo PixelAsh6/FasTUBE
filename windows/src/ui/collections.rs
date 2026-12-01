@@ -16,21 +16,39 @@ impl App {
     /// What the queue was started from, while the song playing is one of it: what kind
     /// of thing it is, its name, and where it opens.
     pub(super) fn playing_from(&self) -> Option<(&'static str, String, Target)> {
-        let source = self.queue_source.as_ref().filter(|_| !self.queue.plays_elsewhere())?;
+        let source = self
+            .queue_source
+            .as_ref()
+            .filter(|_| !self.queue.plays_elsewhere())?;
         let current = self.current();
         // Played straight from its card: the name came with its songs.
-        let played = || self.played_title.as_ref().filter(|(t, _)| t == source).map(|(_, n)| n.clone());
+        let played = || {
+            self.played_title
+                .as_ref()
+                .filter(|(t, _)| t == source)
+                .map(|(_, n)| n.clone())
+        };
         let (label, name) = match source {
             Target::Playlist(id) if id == LIKED_MUSIC => (
                 crate::tr!("player-playing-playlist"),
                 crate::tr!("nav-liked-songs").to_owned(),
             ),
-            Target::Playlist(id) if id == LIBRARY_SONGS => (crate::tr!("player-playing-playlist"), crate::tr!("nav-songs").to_owned()),
+            Target::Playlist(id) if id == LIBRARY_SONGS => (
+                crate::tr!("player-playing-playlist"),
+                crate::tr!("nav-songs").to_owned(),
+            ),
             Target::Playlist(id) => {
                 // Kept while it plays; the sidebar's list has the name if it went anyway.
                 let sidebar = || {
-                    let list = self.library.as_ref().map(|l| l.playlists.as_slice()).or(self.sidebar_cache.as_deref()).unwrap_or_default();
-                    list.iter().find(|c| matches!(&c.target, Target::Playlist(p) if p == id)).map(|c| c.title.clone())
+                    let list = self
+                        .library
+                        .as_ref()
+                        .map(|l| l.playlists.as_slice())
+                        .or(self.sidebar_cache.as_deref())
+                        .unwrap_or_default();
+                    list.iter()
+                        .find(|c| matches!(&c.target, Target::Playlist(p) if p == id))
+                        .map(|c| c.title.clone())
                 };
                 let opened = self.opened(id);
                 let label = if opened.is_some_and(|o| o.c.is_show()) {
@@ -38,15 +56,47 @@ impl App {
                 } else {
                     crate::tr!("player-playing-playlist")
                 };
-                (label, opened.map(|o| o.c.title.clone()).or_else(played).or_else(sidebar)?)
+                (
+                    label,
+                    opened
+                        .map(|o| o.c.title.clone())
+                        .or_else(played)
+                        .or_else(sidebar)?,
+                )
             }
             Target::Album(id) => {
-                let from_song = || current?.album.as_ref().filter(|a| a.id.as_deref() == Some(id.as_str())).map(|a| a.name.clone());
-                (crate::tr!("player-playing-album"), self.opened(id).map(|o| o.c.title.clone()).or_else(played).or_else(from_song)?)
+                let from_song = || {
+                    current?
+                        .album
+                        .as_ref()
+                        .filter(|a| a.id.as_deref() == Some(id.as_str()))
+                        .map(|a| a.name.clone())
+                };
+                (
+                    crate::tr!("player-playing-album"),
+                    self.opened(id)
+                        .map(|o| o.c.title.clone())
+                        .or_else(played)
+                        .or_else(from_song)?,
+                )
             }
             Target::Artist(id) => {
-                let from_song = || current?.artists.iter().find(|a| a.id.as_deref() == Some(id.as_str())).map(|a| a.name.clone());
-                (crate::tr!("player-playing-artist"), self.artist.as_ref().filter(|a| &a.id == id).map(|a| a.name.clone()).or_else(played).or_else(from_song)?)
+                let from_song = || {
+                    current?
+                        .artists
+                        .iter()
+                        .find(|a| a.id.as_deref() == Some(id.as_str()))
+                        .map(|a| a.name.clone())
+                };
+                (
+                    crate::tr!("player-playing-artist"),
+                    self.artist
+                        .as_ref()
+                        .filter(|a| &a.id == id)
+                        .map(|a| a.name.clone())
+                        .or_else(played)
+                        .or_else(from_song)?,
+                )
             }
             Target::Song(_) => return None,
         };
@@ -71,10 +121,19 @@ impl App {
     /// Add songs to one of the account's playlists. They show in it at once, even while
     /// YouTube Music goes on listing it without them. With [`Duplicates::Ask`], YouTube
     /// Music adds none if it has some already, and the listener is asked (issue #339).
-    pub(super) fn add_to_playlist(&mut self, playlist_id: String, tracks: &[Track], duplicates: Duplicates) {
+    pub(super) fn add_to_playlist(
+        &mut self,
+        playlist_id: String,
+        tracks: &[Track],
+        duplicates: Duplicates,
+    ) {
         self.lists.added(&playlist_id, tracks);
         self.sync_card_count(&playlist_id);
-        self.backend.request(Req::AddToPlaylist { playlist_id, tracks: tracks.to_vec(), duplicates });
+        self.backend.request(Req::AddToPlaylist {
+            playlist_id,
+            tracks: tracks.to_vec(),
+            duplicates,
+        });
     }
 
     /// YouTube Music added none of `tracks`, as some are in the playlist already: out of
@@ -85,12 +144,24 @@ impl App {
         self.sync_card_count(&playlist_id);
         // Which ones: one song is that song; of more, the ones a playlist kept whole here
         // lists (it may be out of date, so none found names none).
-        let duplicates: Vec<String> = match (&tracks[..], self.lists.get(&playlist_id).filter(|o| o.complete)) {
+        let duplicates: Vec<String> = match (
+            &tracks[..],
+            self.lists.get(&playlist_id).filter(|o| o.complete),
+        ) {
             ([t], _) => vec![t.title.clone()],
-            (_, Some(o)) => tracks.iter().filter(|t| o.c.tracks.iter().any(|s| s.id == t.id)).map(|t| t.title.clone()).collect(),
+            (_, Some(o)) => tracks
+                .iter()
+                .filter(|t| o.c.tracks.iter().any(|s| s.id == t.id))
+                .map(|t| t.title.clone())
+                .collect(),
             (_, None) => Vec::new(),
         };
-        let cards = self.library.as_ref().map(|l| l.playlists.as_slice()).or(self.sidebar_cache.as_deref()).unwrap_or_default();
+        let cards = self
+            .library
+            .as_ref()
+            .map(|l| l.playlists.as_slice())
+            .or(self.sidebar_cache.as_deref())
+            .unwrap_or_default();
         let playlist_title = cards
             .iter()
             .find(|c| matches!(&c.target, Target::Playlist(p) if *p == playlist_id))
@@ -99,8 +170,19 @@ impl App {
             .unwrap_or_default();
         // Another dialog opened meanwhile stays; the answer is a toast instead.
         match self.dialog {
-            None => self.dialog = Some(Dialog::ConfirmAddDuplicates { playlist_id, playlist_title, tracks, duplicates }),
-            Some(_) => self.toast(crate::tr!("status-not-added-duplicates", title = playlist_title.as_str(), count = tracks.len())),
+            None => {
+                self.dialog = Some(Dialog::ConfirmAddDuplicates {
+                    playlist_id,
+                    playlist_title,
+                    tracks,
+                    duplicates,
+                })
+            }
+            Some(_) => self.toast(crate::tr!(
+                "status-not-added-duplicates",
+                title = playlist_title.as_str(),
+                count = tracks.len()
+            )),
         }
     }
 
@@ -108,9 +190,24 @@ impl App {
     /// Music last listed, which lags behind edits. Once a playlist is in whole here, or
     /// edited here, its cards count what it has, as its page does.
     pub(super) fn sync_card_count(&mut self, id: &str) {
-        let Some(n) = self.lists.get(id).filter(|o| o.complete).and_then(|o| o.c.count) else { return };
-        let cards = self.library.as_mut().map(|l| &mut l.playlists).into_iter().chain(self.sidebar_cache.as_mut());
-        for c in cards.flatten().filter(|c| matches!(&c.target, Target::Playlist(p) if p == id)) {
+        let Some(n) = self
+            .lists
+            .get(id)
+            .filter(|o| o.complete)
+            .and_then(|o| o.c.count)
+        else {
+            return;
+        };
+        let cards = self
+            .library
+            .as_mut()
+            .map(|l| &mut l.playlists)
+            .into_iter()
+            .chain(self.sidebar_cache.as_mut());
+        for c in cards
+            .flatten()
+            .filter(|c| matches!(&c.target, Target::Playlist(p) if p == id))
+        {
             if let Some(s) = with_count(&c.subtitle, n) {
                 c.subtitle = s;
             }
@@ -119,8 +216,15 @@ impl App {
 
     pub(super) fn start_load(&self, s: Start) {
         self.backend.request(match s.album {
-            true => Req::Album { id: s.id, load: s.load },
-            false => Req::Playlist { id: s.id, load: s.load, stream: s.stream },
+            true => Req::Album {
+                id: s.id,
+                load: s.load,
+            },
+            false => Req::Playlist {
+                id: s.id,
+                load: s.load,
+                stream: s.stream,
+            },
         });
     }
 
@@ -162,7 +266,11 @@ impl App {
     /// Likes made here show at once, in the hearts and in Liked Music as kept. (A whole
     /// reload asked for just before can still come back without them.)
     pub(super) fn set_liked(&mut self, tracks: &[Track], like: bool) {
-        log::debug!("like={like}: {} songs, e.g. {:?}", tracks.len(), tracks.iter().take(3).map(|t| &t.id).collect::<Vec<_>>());
+        log::debug!(
+            "like={like}: {} songs, e.g. {:?}",
+            tracks.len(),
+            tracks.iter().take(3).map(|t| &t.id).collect::<Vec<_>>()
+        );
         if like {
             self.download_liked(tracks);
         }
@@ -183,10 +291,20 @@ impl App {
     /// Play a kept album or playlist from the start; one still coming in fills the queue
     /// as the rest arrives.
     pub(super) fn play_opened(&mut self, id: String, shuffled: bool) {
-        let Some(o) = self.opened(&id).filter(|o| !o.c.tracks.is_empty()) else { return };
+        let Some(o) = self.opened(&id).filter(|o| !o.c.tracks.is_empty()) else {
+            return;
+        };
         let tracks = o.c.tracks.clone();
-        let fill = self.receiving(&id).then(|| QueueFill { id: id.clone(), load: o.load, ran_out: false });
-        self.queue_source = Some(if o.c.is_album { Target::Album(id) } else { Target::Playlist(id) });
+        let fill = self.receiving(&id).then(|| QueueFill {
+            id: id.clone(),
+            load: o.load,
+            ran_out: false,
+        });
+        self.queue_source = Some(if o.c.is_album {
+            Target::Album(id)
+        } else {
+            Target::Playlist(id)
+        });
         if shuffled {
             self.play_shuffled(tracks, fill);
         } else {
@@ -206,7 +324,9 @@ impl App {
         let id = c.id.clone();
         let keep = self.keep_lists();
         let keep: Vec<&str> = keep.iter().map(String::as_str).collect();
-        let Some(arrival) = self.lists.arrived(load, c, more, &keep) else { return };
+        let Some(arrival) = self.lists.arrived(load, c, more, &keep) else {
+            return;
+        };
         if self.page_list() == Some(id.as_str()) {
             self.loading = false;
         }
@@ -214,7 +334,10 @@ impl App {
             && let Some(o) = self.lists.get(LIKED_MUSIC)
         {
             self.liked = o.c.tracks.iter().map(|t| t.id.clone()).collect();
-            log::debug!("hearts: {} liked (from Liked Music's first page or whole copy)", self.liked.len());
+            log::debug!(
+                "hearts: {} liked (from Liked Music's first page or whole copy)",
+                self.liked.len()
+            );
         }
         if let Arrival::Done(done) = arrival {
             self.load_done(&id, done);
@@ -234,10 +357,19 @@ impl App {
 
     /// A playlist's next page: onto the kept copy, and onto the queue when that was played
     /// before all of it was in. An empty last one also ends a load that failed.
-    pub(super) fn collection_more(&mut self, id: String, load: u64, tracks: Vec<Track>, set_ids: Vec<Option<String>>, more: bool) {
+    pub(super) fn collection_more(
+        &mut self,
+        id: String,
+        load: u64,
+        tracks: Vec<Track>,
+        set_ids: Vec<Option<String>>,
+        more: bool,
+    ) {
         let keep = self.keep_lists();
         let keep: Vec<&str> = keep.iter().map(String::as_str).collect();
-        let Some(page) = self.lists.page(&id, load, tracks, set_ids, more, &keep) else { return };
+        let Some(page) = self.lists.page(&id, load, tracks, set_ids, more, &keep) else {
+            return;
+        };
         if id == LIKED_MUSIC {
             if page.kept {
                 self.liked.extend(page.tracks.iter().map(|t| t.id.clone()));
@@ -273,7 +405,11 @@ impl App {
     /// Settings › Downloads › Download liked songs: Liked Music's songs not downloaded yet,
     /// once all of it is in (it loads at launch and sign-in; otherwise it's asked for).
     pub(super) fn download_all_liked(&mut self) {
-        match self.lists.get(LIKED_MUSIC).filter(|_| !self.receiving(LIKED_MUSIC)) {
+        match self
+            .lists
+            .get(LIKED_MUSIC)
+            .filter(|_| !self.receiving(LIKED_MUSIC))
+        {
             Some(o) => {
                 let tracks = o.c.tracks.clone();
                 self.download_liked(&tracks);
@@ -288,14 +424,25 @@ impl App {
         if !self.download_liked || !self.logged_in {
             return;
         }
-        let todo: Vec<Track> = crate::downloads::not_listed(tracks).into_iter().filter(|t| self.liked_queued.insert(t.id.clone())).collect();
+        let todo: Vec<Track> = crate::downloads::not_listed(tracks)
+            .into_iter()
+            .filter(|t| self.liked_queued.insert(t.id.clone()))
+            .collect();
         if todo.is_empty() {
             return;
         }
         // Its own title, as when it's downloaded from its page: the same folder, with that setting on.
-        let title = self.lists.get(LIKED_MUSIC).map_or_else(|| crate::tr!("nav-liked-songs").to_owned(), |o| o.c.title.clone());
+        let title = self.lists.get(LIKED_MUSIC).map_or_else(
+            || crate::tr!("nav-liked-songs").to_owned(),
+            |o| o.c.title.clone(),
+        );
         log::info!("download liked songs: {} to download", todo.len());
-        self.backend.request(Req::DownloadMany { target: Some(Target::Playlist(LIKED_MUSIC.to_owned())), title, tracks: Some(todo), confirmed: true });
+        self.backend.request(Req::DownloadMany {
+            target: Some(Target::Playlist(LIKED_MUSIC.to_owned())),
+            title,
+            tracks: Some(todo),
+            confirmed: true,
+        });
     }
 
     /// The kept albums and playlists not to drop for room: the page on screen and what's playing.
@@ -304,7 +451,11 @@ impl App {
             Some(Target::Album(id) | Target::Playlist(id)) => Some(id.clone()),
             _ => None,
         };
-        self.page_list().map(str::to_owned).into_iter().chain(playing).collect()
+        self.page_list()
+            .map(str::to_owned)
+            .into_iter()
+            .chain(playing)
+            .collect()
     }
 
     /// The next songs of a playlist played before all of it was in join the queue.
@@ -314,7 +465,12 @@ impl App {
             Some(super::undo::Undo::Queue(saved)) => Some(saved),
             _ => None,
         };
-        let Some(filled) = self.queue.fill_saved(saved, id, load, tracks, more, playing_it) else { return };
+        let Some(filled) = self
+            .queue
+            .fill_saved(saved, id, load, tracks, more, playing_it)
+        else {
+            return;
+        };
         if filled.ran_out {
             self.next();
         } else if filled.was_at_end && !self.buffering {
@@ -333,13 +489,17 @@ impl App {
         if let Some(home) = &self.home {
             let picks = crate::model::quick_picks(&home.shelves, self.locale.hl);
             for (i, shelf) in home.shelves.iter().enumerate() {
-                if !shelf.own && picks != Some(i) { continue; }
+                if !shelf.own && picks != Some(i) {
+                    continue;
+                }
                 match &shelf.kind {
                     ShelfKind::Cards(cards) => {
                         for card in cards {
                             ids.extend(card.links.iter().filter_map(|link| link.id.clone()));
                             if let Target::Song(track) = &card.target {
-                                ids.extend(track.artists.iter().filter_map(|artist| artist.id.clone()));
+                                ids.extend(
+                                    track.artists.iter().filter_map(|artist| artist.id.clone()),
+                                );
                             }
                         }
                     }
@@ -360,7 +520,11 @@ impl App {
 fn with_count(subtitle: &str, n: u64) -> Option<String> {
     let mut parts: Vec<&str> = subtitle.split(" • ").collect();
     // The last one: an owner could be called "2 songs".
-    let (i, (old, noun)) = parts.iter().enumerate().rev().find_map(|(i, p)| Some((i, count_of(p)?)))?;
+    let (i, (old, noun)) = parts
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, p)| Some((i, count_of(p)?)))?;
     if old == n {
         return None;
     }
@@ -371,7 +535,11 @@ fn with_count(subtitle: &str, n: u64) -> Option<String> {
 
 /// The playlist cards `order`ed (indices into `cards`), the `pinned` ones first in the
 /// order they're pinned in.
-pub(super) fn pinned_first(pinned: &[String], cards: &[Card], order: impl IntoIterator<Item = usize>) -> Vec<usize> {
+pub(super) fn pinned_first(
+    pinned: &[String],
+    cards: &[Card],
+    order: impl IntoIterator<Item = usize>,
+) -> Vec<usize> {
     let rank = |i: usize| match &cards[i].target {
         Target::Playlist(id) => pinned.iter().position(|p| p == id),
         _ => None,
@@ -397,7 +565,14 @@ mod tests {
 
     #[test]
     fn pinned_playlists_come_first() {
-        let card = |id: &str| Card { title: String::new(), subtitle: String::new(), thumbs: Vec::new(), target: Target::Playlist(id.into()), round: false, links: Vec::new() };
+        let card = |id: &str| Card {
+            title: String::new(),
+            subtitle: String::new(),
+            thumbs: Vec::new(),
+            target: Target::Playlist(id.into()),
+            round: false,
+            links: Vec::new(),
+        };
         let cards = [card("a"), card("b"), card("c"), card("d")];
         let pinned = ["d".to_owned(), "b".to_owned(), "gone".to_owned()];
         assert_eq!(pinned_first(&pinned, &cards, 0..4), [3, 1, 0, 2]);
@@ -408,11 +583,26 @@ mod tests {
 
     #[test]
     fn a_card_counts_what_its_playlist_has() {
-        assert_eq!(with_count("Suko • 4 tracks", 5).as_deref(), Some("Suko • 5 tracks"));
-        assert_eq!(with_count("Playlist • Suko • 2 songs", 1).as_deref(), Some("Playlist • Suko • 1 song"));
-        assert_eq!(with_count("Suko • 1 track", 2).as_deref(), Some("Suko • 2 tracks"));
-        assert_eq!(with_count("Suko • 999 tracks", 1000).as_deref(), Some("Suko • 1,000 tracks"));
-        assert_eq!(with_count("2 songs • 4 tracks", 5).as_deref(), Some("2 songs • 5 tracks"));
+        assert_eq!(
+            with_count("Suko • 4 tracks", 5).as_deref(),
+            Some("Suko • 5 tracks")
+        );
+        assert_eq!(
+            with_count("Playlist • Suko • 2 songs", 1).as_deref(),
+            Some("Playlist • Suko • 1 song")
+        );
+        assert_eq!(
+            with_count("Suko • 1 track", 2).as_deref(),
+            Some("Suko • 2 tracks")
+        );
+        assert_eq!(
+            with_count("Suko • 999 tracks", 1000).as_deref(),
+            Some("Suko • 1,000 tracks")
+        );
+        assert_eq!(
+            with_count("2 songs • 4 tracks", 5).as_deref(),
+            Some("2 songs • 5 tracks")
+        );
         // Already right, or nothing to count in it.
         assert_eq!(with_count("Suko • 4 tracks", 4), None);
         assert_eq!(with_count("Auto playlist", 4), None);

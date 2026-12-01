@@ -26,13 +26,24 @@ pub fn process(bytes: &[u8]) -> anyhow::Result<Art> {
 /// The still-cover pipeline over a decoded image: resize to SIZE×SIZE with Triangle,
 /// pick the accent, tint the dark areas toward it, then blur.
 fn process_rgb(img: &image::RgbImage) -> Art {
-    process_small(&image::imageops::resize(img, SIZE, SIZE, image::imageops::FilterType::Triangle))
+    process_small(&image::imageops::resize(
+        img,
+        SIZE,
+        SIZE,
+        image::imageops::FilterType::Triangle,
+    ))
 }
 
 /// The accent, tint and blur of a cover already SIZE×SIZE.
 fn process_small(small: &image::RgbImage) -> Art {
     let accent = palette(small);
-    backdrop(small.pixels().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect(), accent)
+    backdrop(
+        small
+            .pixels()
+            .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+            .collect(),
+        accent,
+    )
 }
 
 /// A frame of an animated cover as the cover art, as a still cover's would be (accent,
@@ -51,7 +62,11 @@ pub fn from_cover_frame(frame: &egui::ColorImage) -> Option<Art> {
 
 /// SIZE×SIZE pixels (0–255) made into the backdrop, tinted toward `accent`.
 fn backdrop(mut px: Vec<[f32; 3]>, accent: Color32) -> Art {
-    let brightness = px.iter().map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0).sum::<f32>() / px.len().max(1) as f32;
+    let brightness = px
+        .iter()
+        .map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0)
+        .sum::<f32>()
+        / px.len().max(1) as f32;
 
     // Kawarp's tint pass: pull near-black regions toward the accent so dark covers
     // still produce a coloured backdrop instead of a black one.
@@ -67,8 +82,15 @@ fn backdrop(mut px: Vec<[f32; 3]>, accent: Color32) -> Art {
     for _ in 0..3 {
         px = box_blur(&px, SIZE as usize, 6);
     }
-    let rgba = px.iter().flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255]).collect();
-    Art { rgba, accent, brightness }
+    let rgba = px
+        .iter()
+        .flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255])
+        .collect();
+    Art {
+        rgba,
+        accent,
+        brightness,
+    }
 }
 
 /// `passes` more of the art's blur (a theme's `blurPasses` over the usual).
@@ -77,11 +99,20 @@ pub fn soften(art: &mut Art, passes: u32) {
         return;
     }
     let n = SIZE as usize;
-    let mut px: Vec<[f32; 3]> = art.rgba.as_chunks::<4>().0.iter().map(|p| [p[0] as f32, p[1] as f32, p[2] as f32]).collect();
+    let mut px: Vec<[f32; 3]> = art
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+        .collect();
     for _ in 0..passes.min(6) {
         px = box_blur(&px, n, 3);
     }
-    art.rgba = px.iter().flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255]).collect();
+    art.rgba = px
+        .iter()
+        .flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255])
+        .collect();
 }
 
 /// A video frame as background art: sampled small and blurred, cheap enough a few times a second.
@@ -97,12 +128,23 @@ pub fn from_frame(frame: &egui::ColorImage) -> Option<Art> {
             px.push([c.r() as f32, c.g() as f32, c.b() as f32]);
         }
     }
-    let brightness = px.iter().map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0).sum::<f32>() / px.len() as f32;
+    let brightness = px
+        .iter()
+        .map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0)
+        .sum::<f32>()
+        / px.len() as f32;
     for _ in 0..2 {
         px = box_blur(&px, n, 4);
     }
-    let rgba = px.iter().flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255]).collect();
-    Some(Art { rgba, accent: Color32::WHITE, brightness })
+    let rgba = px
+        .iter()
+        .flat_map(|p| [p[0] as u8, p[1] as u8, p[2] as u8, 255])
+        .collect();
+    Some(Art {
+        rgba,
+        accent: Color32::WHITE,
+        brightness,
+    })
 }
 
 fn smoothstep(a: f32, b: f32, x: f32) -> f32 {
@@ -142,7 +184,11 @@ fn palette(img: &image::RgbImage) -> Color32 {
     let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
     let mut best = (0.0f32, [200.0, 60.0, 80.0]);
     for p in img.pixels() {
-        let rgb = [p[0] as f32 / 255.0, p[1] as f32 / 255.0, p[2] as f32 / 255.0];
+        let rgb = [
+            p[0] as f32 / 255.0,
+            p[1] as f32 / 255.0,
+            p[2] as f32 / 255.0,
+        ];
         for c in 0..3 {
             sum[c] += rgb[c];
         }
@@ -159,7 +205,10 @@ fn palette(img: &image::RgbImage) -> Color32 {
 
 /// How vivid a colour (0–1) is as an accent: saturated, mid-to-bright pixels score highest.
 fn vivid(rgb: [f32; 3]) -> f32 {
-    let (max, min) = (rgb[0].max(rgb[1]).max(rgb[2]), rgb[0].min(rgb[1]).min(rgb[2]));
+    let (max, min) = (
+        rgb[0].max(rgb[1]).max(rgb[2]),
+        rgb[0].min(rgb[1]).min(rgb[2]),
+    );
     let sat = if max > 0.0 { (max - min) / max } else { 0.0 };
     sat * sat * (1.0 - (max - 0.75).abs())
 }
@@ -168,7 +217,11 @@ fn vivid(rgb: [f32; 3]) -> f32 {
 fn lift(c: [f32; 3]) -> Color32 {
     let max = c[0].max(c[1]).max(c[2]).max(1.0);
     let k = (220.0 / max).max(1.0);
-    Color32::from_rgb((c[0] * k).min(255.0) as u8, (c[1] * k).min(255.0) as u8, (c[2] * k).min(255.0) as u8)
+    Color32::from_rgb(
+        (c[0] * k).min(255.0) as u8,
+        (c[1] * k).min(255.0) as u8,
+        (c[2] * k).min(255.0) as u8,
+    )
 }
 
 /// A neutral backdrop for when nothing is playing, with the accent and brightness the
@@ -185,7 +238,11 @@ pub fn idle() -> Art {
             rgba.extend_from_slice(&[r as u8, g as u8, b as u8, 255]);
         }
     }
-    Art { rgba, accent: crate::theme::RED, brightness: 0.0 }
+    Art {
+        rgba,
+        accent: crate::theme::RED,
+        brightness: 0.0,
+    }
 }
 
 /// Below this, a background behind white text is left as the theme has it.
@@ -214,13 +271,19 @@ mod tests {
     #[test]
     fn a_cover_frame_gives_a_still_covers_colours() {
         // Flat colour: sampling it small can't tell nearest from Triangle.
-        let frame = egui::ColorImage::new([300, 300], vec![egui::Color32::from_rgb(180, 60, 120); 300 * 300]);
-        let still = process_rgb(&image::RgbImage::from_pixel(300, 300, image::Rgb([180, 60, 120])));
+        let frame = egui::ColorImage::new(
+            [300, 300],
+            vec![egui::Color32::from_rgb(180, 60, 120); 300 * 300],
+        );
+        let still = process_rgb(&image::RgbImage::from_pixel(
+            300,
+            300,
+            image::Rgb([180, 60, 120]),
+        ));
         let art = from_cover_frame(&frame).unwrap();
         assert_eq!((art.accent, art.rgba), (still.accent, still.rgba));
         assert!(from_cover_frame(&egui::ColorImage::new([0, 0], vec![])).is_none());
     }
-
 
     #[test]
     fn dark_backgrounds_are_left_alone() {

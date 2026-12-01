@@ -36,11 +36,20 @@ impl App {
             title: t.title.clone(),
             artist: t.artist_line(),
             // Not an uploaded song's artist or album: only its uploader can open those.
-            artist_id: t.first_artist_id().filter(|id| !crate::ytm::uploaded(id)).map(str::to_owned),
+            artist_id: t
+                .first_artist_id()
+                .filter(|id| !crate::ytm::uploaded(id))
+                .map(str::to_owned),
             album: t.album.as_ref().map(|a| a.name.clone()),
-            album_id: t.album.as_ref().and_then(|a| a.id.clone()).filter(|id| !crate::ytm::uploaded(id)),
+            album_id: t
+                .album
+                .as_ref()
+                .and_then(|a| a.id.clone())
+                .filter(|id| !crate::ytm::uploaded(id)),
             art: backend::art_url(t),
-            artist_pic: t.first_artist_id().and_then(|id| self.artist_pics.get(id).cloned().flatten()),
+            artist_pic: t
+                .first_artist_id()
+                .and_then(|id| self.artist_pics.get(id).cloned().flatten()),
             app_icon: self.app_icon,
             start_ms,
             end_ms: (dur > 0).then_some(start_ms + dur),
@@ -63,13 +72,23 @@ impl App {
         let prefs = &self.discord_prefs;
         let typed;
         let prefs = if typing {
-            let name = self.discord_sent.as_ref().and_then(|c| c.name.clone()).unwrap_or_default();
-            typed = crate::discord::Prefs { app_name: name, ..prefs.clone() };
+            let name = self
+                .discord_sent
+                .as_ref()
+                .and_then(|c| c.name.clone())
+                .unwrap_or_default();
+            typed = crate::discord::Prefs {
+                app_name: name,
+                ..prefs.clone()
+            };
             &typed
         } else {
             prefs
         };
-        let want = self.discord_presence().filter(|p| !p.paused || prefs.when_paused).map(|p| crate::discord::Card::new(&p, prefs));
+        let want = self
+            .discord_presence()
+            .filter(|p| !p.paused || prefs.when_paused)
+            .map(|p| crate::discord::Card::new(&p, prefs));
         let same = match (&want, &self.discord_sent) {
             (Some(a), Some(b)) => a.same(b),
             (a, b) => a.is_none() && b.is_none(),
@@ -86,12 +105,18 @@ impl App {
         if p.badge != crate::discord::BadgeShows::Artist || !p.art || p.hide_details {
             return;
         }
-        let Some(a) = self.playing_track().and_then(|t| t.artists.iter().find(|a| a.id.is_some())) else { return };
+        let Some(a) = self
+            .playing_track()
+            .and_then(|t| t.artists.iter().find(|a| a.id.is_some()))
+        else {
+            return;
+        };
         let id = a.id.clone().unwrap_or_default();
         if !self.artist_pics.contains_key(&id) {
             let name = a.name.clone();
             self.artist_pics.insert(id.clone(), None);
-            self.backend.request(backend::Req::ArtistPicture { id, name });
+            self.backend
+                .request(backend::Req::ArtistPicture { id, name });
         }
     }
 
@@ -115,13 +140,23 @@ impl App {
     /// behind other windows (the mini player on show counts as seen). Not for the song
     /// picked in the app, nor the same song again (Repeat one).
     pub(super) fn sync_song_notification(&mut self, ctx: &egui::Context) {
-        if !self.song_notifications || !self.playing() || self.buffering || !crate::notify::available() {
+        if !self.song_notifications
+            || !self.playing()
+            || self.buffering
+            || !crate::notify::available()
+        {
             return;
         }
-        if self.notified.as_ref().is_some_and(|(g, _)| *g == self.generation) {
+        if self
+            .notified
+            .as_ref()
+            .is_some_and(|(g, _)| *g == self.generation)
+        {
             return;
         }
-        let Some(t) = self.current().cloned() else { return };
+        let Some(t) = self.current().cloned() else {
+            return;
+        };
         let again = self.notified.as_ref().is_some_and(|(_, id)| *id == t.id);
         self.notified = Some((self.generation, t.id.clone()));
         let focused = ctx.input(|i| i.viewport().focused) != Some(false);
@@ -132,7 +167,9 @@ impl App {
         if self.notifier.is_none() {
             self.notifier = crate::notify::Notifier::spawn();
         }
-        let Some(n) = self.notifier.clone() else { return };
+        let Some(n) = self.notifier.clone() else {
+            return;
+        };
         let song = crate::notify::Song {
             title: t.title.clone(),
             artist: t.artist_line(),
@@ -145,7 +182,14 @@ impl App {
         self.backend.spawn(async move {
             let cover = match art {
                 Some(url) => async {
-                    let bytes = http.get(&url).timeout(Duration::from_secs(5)).send().await?.error_for_status()?.bytes().await?;
+                    let bytes = http
+                        .get(&url)
+                        .timeout(Duration::from_secs(5))
+                        .send()
+                        .await?
+                        .error_for_status()?
+                        .bytes()
+                        .await?;
                     // A new name per song: Windows keeps showing an older picture by its path.
                     let _ = std::fs::remove_dir_all(&dir);
                     std::fs::create_dir_all(&dir)?;
@@ -191,7 +235,12 @@ impl App {
             shuffle: self.queue.shuffled(),
             volume: (self.audio.volume() * 100.0).round() / 100.0,
             position: self.audio.status.position().as_secs(),
-            duration: self.audio.status.duration().map(|d| d.as_secs()).unwrap_or(0),
+            duration: self
+                .audio
+                .status
+                .duration()
+                .map(|d| d.as_secs())
+                .unwrap_or(0),
         });
         // The window may be hidden, and nothing else would move the position along.
         if self.playing() {
@@ -207,28 +256,42 @@ impl App {
         if let Some(r) = result {
             match r {
                 Ok(name) => {
-                    self.toast(crate::tr!("settings-lastfm-connected", name = name.as_str()));
+                    self.toast(crate::tr!(
+                        "settings-lastfm-connected",
+                        name = name.as_str()
+                    ));
                     // Only when nothing was listening already, so this play isn't sent twice.
                     if self.listenbrainz_user.is_none() {
                         self.scrobble = None;
                     }
                     self.lastfm_user = Some(name);
                 }
-                Err(e) => self.toast(crate::tr!("backend-error", operation = "Last.fm", error = e.to_string())),
+                Err(e) => self.toast(crate::tr!(
+                    "backend-error",
+                    operation = "Last.fm",
+                    error = e.to_string()
+                )),
             }
         }
         let result = self.listenbrainz_result.lock().unwrap().take();
         if let Some(r) = result {
             match r {
                 Ok(name) => {
-                    self.toast(crate::tr!("settings-listenbrainz-connected", name = name.as_str()));
+                    self.toast(crate::tr!(
+                        "settings-listenbrainz-connected",
+                        name = name.as_str()
+                    ));
                     if self.lastfm_user.is_none() {
                         self.scrobble = None;
                     }
                     self.listenbrainz_user = Some(name);
                     self.listenbrainz_token.clear();
                 }
-                Err(e) => self.toast(crate::tr!("backend-error", operation = "ListenBrainz", error = e.to_string())),
+                Err(e) => self.toast(crate::tr!(
+                    "backend-error",
+                    operation = "ListenBrainz",
+                    error = e.to_string()
+                )),
             }
         }
         let (lastfm, listenbrainz) = (self.lastfm_user.is_some(), self.listenbrainz_user.is_some());
@@ -236,12 +299,21 @@ impl App {
             return;
         }
         // A song's music video picked on its switch is still that song.
-        let Some(t) = self.heard_song().filter(|_| self.playing() && !self.buffering) else { return };
+        let Some(t) = self
+            .heard_song()
+            .filter(|_| self.playing() && !self.buffering)
+        else {
+            return;
+        };
         let pos = self.audio.status.position();
         let dur = Duration::from_millis(self.audio.status.duration_ms.load(Ordering::Relaxed));
         let now = crate::unix_secs() as i64;
         let play = crate::lastfm::Scrobble {
-            artist: t.artists.first().map(|a| a.name.clone()).unwrap_or_default(),
+            artist: t
+                .artists
+                .first()
+                .map(|a| a.name.clone())
+                .unwrap_or_default(),
             track: t.title.clone(),
             album: t.album.as_ref().map(|a| a.name.clone()),
             duration: (!dur.is_zero()).then_some(dur.as_secs() as u32),
@@ -264,21 +336,28 @@ impl App {
             self.scrobble = Some((self.generation, false));
             if lastfm {
                 let (http, p) = (http.clone(), play.clone());
-                self.backend.spawn(async move { crate::lastfm::now_playing(&http, &p).await });
+                self.backend
+                    .spawn(async move { crate::lastfm::now_playing(&http, &p).await });
             }
             if listenbrainz {
-                self.backend.spawn(async move { crate::listenbrainz::now_playing(&http, &listen).await });
+                self.backend
+                    .spawn(async move { crate::listenbrainz::now_playing(&http, &listen).await });
             }
             return;
         }
-        if dur >= Duration::from_secs(30) && pos >= (dur / 2).min(Duration::from_secs(240)) && self.scrobble.is_some_and(|(_, done)| !done) {
+        if dur >= Duration::from_secs(30)
+            && pos >= (dur / 2).min(Duration::from_secs(240))
+            && self.scrobble.is_some_and(|(_, done)| !done)
+        {
             self.scrobble = Some((self.generation, true));
             if lastfm {
                 let http = http.clone();
-                self.backend.spawn(async move { crate::lastfm::scrobble(&http, play).await });
+                self.backend
+                    .spawn(async move { crate::lastfm::scrobble(&http, play).await });
             }
             if listenbrainz {
-                self.backend.spawn(async move { crate::listenbrainz::listen(&http, listen).await });
+                self.backend
+                    .spawn(async move { crate::listenbrainz::listen(&http, listen).await });
             }
         }
     }
@@ -287,9 +366,16 @@ impl App {
         if self.lastfm_busy.swap(true, Ordering::Relaxed) {
             return;
         }
-        let (busy, result, http, backend) = (self.lastfm_busy.clone(), self.lastfm_result.clone(), self.backend.http(), self.backend.clone());
+        let (busy, result, http, backend) = (
+            self.lastfm_busy.clone(),
+            self.lastfm_result.clone(),
+            self.backend.http(),
+            self.backend.clone(),
+        );
         self.backend.spawn(async move {
-            let r = crate::lastfm::sign_in(&http).await.map_err(|e| format!("{e:#}"));
+            let r = crate::lastfm::sign_in(&http)
+                .await
+                .map_err(|e| format!("{e:#}"));
             *result.lock().unwrap() = Some(r);
             busy.store(false, Ordering::Relaxed);
             backend.wake();
@@ -310,9 +396,16 @@ impl App {
             return;
         }
         let token = self.listenbrainz_token.trim().to_owned();
-        let (busy, result, http, backend) = (self.listenbrainz_busy.clone(), self.listenbrainz_result.clone(), self.backend.http(), self.backend.clone());
+        let (busy, result, http, backend) = (
+            self.listenbrainz_busy.clone(),
+            self.listenbrainz_result.clone(),
+            self.backend.http(),
+            self.backend.clone(),
+        );
         self.backend.spawn(async move {
-            let r = crate::listenbrainz::connect(&http, &token).await.map_err(|e| format!("{e:#}"));
+            let r = crate::listenbrainz::connect(&http, &token)
+                .await
+                .map_err(|e| format!("{e:#}"));
             *result.lock().unwrap() = Some(r);
             busy.store(false, Ordering::Relaxed);
             backend.wake();
@@ -351,16 +444,30 @@ impl App {
         use crate::update::{State, Updater};
         if self.updater.is_none() {
             let c = ctx.clone();
-            self.updater = Some(Updater::new(self.backend.data_dir(), self.update_nightly, move || c.request_repaint()));
+            self.updater = Some(Updater::new(
+                self.backend.data_dir(),
+                self.update_nightly,
+                move || c.request_repaint(),
+            ));
         }
-        let Some(u) = self.updater.clone() else { return };
+        let Some(u) = self.updater.clone() else {
+            return;
+        };
         // After a check GitHub turned down for its rate limit (a manual one too), again when the limit ends.
         let next = match u.state() {
-            State::RateLimited { until } => now + until.saturating_duration_since(std::time::Instant::now()).as_secs_f64(),
+            State::RateLimited { until } => {
+                now + until
+                    .saturating_duration_since(std::time::Instant::now())
+                    .as_secs_f64()
+            }
             _ => self.update_checked.map_or(8.0, |t| t + 6.0 * 3600.0),
         };
         let due = now >= next && !matches!(u.state(), State::Ready { .. });
-        let enabled = self.auto_update && updatable() && dev_var("YTM_BACKGROUND").is_none_or(|_| dev_var("YTM_UPDATE_FORCE").is_some() || dev_var("YTM_UPDATE_FEED").is_some());
+        let enabled = self.auto_update
+            && updatable()
+            && dev_var("YTM_BACKGROUND").is_none_or(|_| {
+                dev_var("YTM_UPDATE_FORCE").is_some() || dev_var("YTM_UPDATE_FEED").is_some()
+            });
         if enabled && due {
             self.update_checked = Some(now);
             u.check();
@@ -371,13 +478,21 @@ impl App {
         match u.state() {
             State::Ready { version, .. } if !self.update_announced => {
                 self.update_announced = true;
-                self.notes_dialog = Some(notes::NotesDialog { version, ready: true });
+                self.notes_dialog = Some(notes::NotesDialog {
+                    version,
+                    ready: true,
+                });
             }
             // A packaged copy (.deb, Arch, Flatpak): once per version, not every launch (the sidebar keeps saying so).
-            State::Available { version, .. } if !self.update_announced && self.update_seen.as_ref() != Some(&version) => {
+            State::Available { version, .. }
+                if !self.update_announced && self.update_seen.as_ref() != Some(&version) =>
+            {
                 self.update_announced = true;
                 self.update_seen = Some(version.clone());
-                self.notes_dialog = Some(notes::NotesDialog { version, ready: true });
+                self.notes_dialog = Some(notes::NotesDialog {
+                    version,
+                    ready: true,
+                });
             }
             _ => {}
         }
@@ -390,7 +505,10 @@ impl App {
             return;
         }
         self.update_nightly = nightly;
-        log::info!("update channel: {}", if nightly { "nightly" } else { "stable" });
+        log::info!(
+            "update channel: {}",
+            if nightly { "nightly" } else { "stable" }
+        );
         if let Some(u) = &self.updater {
             u.set_nightly(nightly);
             if self.auto_update && updatable() {
@@ -431,7 +549,9 @@ impl App {
         if want && self.tray.is_none() {
             let c = ctx.clone();
             self.tray_error = None;
-            match crate::tray::Tray::new(crate::appicon::get(self.app_icon), move || c.request_repaint()) {
+            match crate::tray::Tray::new(crate::appicon::get(self.app_icon), move || {
+                c.request_repaint()
+            }) {
                 Ok(t) => self.tray = Some(t),
                 // Without an icon there'd be no way back: × just closes.
                 Err(e) => {
@@ -455,7 +575,13 @@ impl App {
             return;
         }
         let wayland = is_wayland(frame);
-        if wayland && self.in_tray && back_from_tray(ctx.input(|i| i.viewport().focused) != Some(false), &mut self.tray_left_focus) {
+        if wayland
+            && self.in_tray
+            && back_from_tray(
+                ctx.input(|i| i.viewport().focused) != Some(false),
+                &mut self.tray_left_focus,
+            )
+        {
             self.in_tray = false;
         }
         let hide = |app: &mut Self| {
@@ -469,7 +595,8 @@ impl App {
             hide(self);
         }
         // Minimized counts as hidden: "Show" is what brings it back.
-        let shown = |app: &Self| !app.in_tray && ctx.input(|i| i.viewport().minimized) != Some(true);
+        let shown =
+            |app: &Self| !app.in_tray && ctx.input(|i| i.viewport().minimized) != Some(true);
         for cmd in crate::tray::take() {
             match cmd {
                 crate::tray::Cmd::Show => show(self),
@@ -489,7 +616,11 @@ impl App {
         let song = self.current().map(|t| (t.title.clone(), t.artist_line()));
         if let Some(t) = &mut self.tray {
             t.set_shown(shown);
-            t.set_now(song.as_ref().map(|(title, artist)| (title.as_str(), artist.as_str())), playing);
+            t.set_now(
+                song.as_ref()
+                    .map(|(title, artist)| (title.as_str(), artist.as_str())),
+                playing,
+            );
         }
     }
 
@@ -497,7 +628,9 @@ impl App {
     /// un-minimizing and Focus, so there it can only ask for attention (see `tray_window`).
     pub(super) fn bring_back(&mut self, ctx: &egui::Context, wayland: bool) {
         if wayland {
-            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(egui::UserAttentionType::Informational));
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
+                egui::UserAttentionType::Informational,
+            ));
         } else {
             self.show_window(ctx);
         }
@@ -517,7 +650,14 @@ impl App {
         let dir = self.backend.data_dir().join("media-cover");
         self.backend.spawn(async move {
             let res = async {
-                let bytes = b.http().get(&url).send().await?.error_for_status()?.bytes().await?;
+                let bytes = b
+                    .http()
+                    .get(&url)
+                    .send()
+                    .await?
+                    .error_for_status()?
+                    .bytes()
+                    .await?;
                 // A new name per song, so Windows doesn't show a cached older cover.
                 let _ = std::fs::remove_dir_all(&dir);
                 std::fs::create_dir_all(&dir)?;
@@ -548,12 +688,18 @@ fn window_title(song: Option<(&str, String)>) -> String {
 
 pub(super) fn is_wayland(frame: &eframe::Frame) -> bool {
     use raw_window_handle::{HasDisplayHandle, RawDisplayHandle};
-    frame.display_handle().is_ok_and(|h| matches!(h.as_raw(), RawDisplayHandle::Wayland(_)))
+    frame
+        .display_handle()
+        .is_ok_and(|h| matches!(h.as_raw(), RawDisplayHandle::Wayland(_)))
 }
 
 /// `Visible(false)` does nothing on Wayland; minimizing is what's left.
 fn hide_command(wayland: bool) -> egui::ViewportCommand {
-    if wayland { egui::ViewportCommand::Minimized(true) } else { egui::ViewportCommand::Visible(false) }
+    if wayland {
+        egui::ViewportCommand::Minimized(true)
+    } else {
+        egui::ViewportCommand::Visible(false)
+    }
 }
 
 /// Wayland doesn't say when a minimized window comes back (from the taskbar, say),
@@ -570,7 +716,9 @@ fn back_from_tray(focused: bool, left_focus: &mut bool) -> bool {
 /// A song's ID as a file name: only letters, digits, `-` and `_`, so one that isn't a
 /// YouTube ID can't point outside the folder.
 fn file_safe(id: &str) -> String {
-    id.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).collect()
+    id.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .collect()
 }
 
 #[cfg(test)]
@@ -579,8 +727,14 @@ mod tests {
 
     #[test]
     fn window_title_is_the_song() {
-        assert_eq!(window_title(Some(("Get Lucky", "Daft Punk".to_owned()))), "Get Lucky – Daft Punk");
-        assert_eq!(window_title(Some(("Get Lucky", String::new()))), "Get Lucky");
+        assert_eq!(
+            window_title(Some(("Get Lucky", "Daft Punk".to_owned()))),
+            "Get Lucky – Daft Punk"
+        );
+        assert_eq!(
+            window_title(Some(("Get Lucky", String::new()))),
+            "Get Lucky"
+        );
         assert_eq!(window_title(Some(("", String::new()))), "YT Music");
         assert_eq!(window_title(None), "YT Music");
     }

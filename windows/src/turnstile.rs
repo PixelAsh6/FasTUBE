@@ -114,7 +114,8 @@ fn run(profile_dir: PathBuf) -> anyhow::Result<String> {
 
     let started = Instant::now();
     let mut loaded: Option<Instant> = None;
-    let mut result: anyhow::Result<String> = Err(anyhow::anyhow!("closed before verification finished"));
+    let mut result: anyhow::Result<String> =
+        Err(anyhow::anyhow!("closed before verification finished"));
     event_loop.run_return(|event, _, flow| {
         *flow = ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(500));
         match event {
@@ -156,7 +157,10 @@ fn run(profile_dir: PathBuf) -> anyhow::Result<String> {
                     show(&window);
                 }
             }
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
+            Event::WindowEvent {
+                event: WindowEvent::CloseRequested,
+                ..
+            } => *flow = ControlFlow::Exit,
             _ => {}
         }
     });

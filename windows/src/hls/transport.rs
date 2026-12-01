@@ -2,7 +2,10 @@
 
 use bytes::Bytes;
 use mpeg2ts_reader::StreamType;
-use mpeg2ts_reader::demultiplex::{self, Demultiplex, FilterChangeset, FilterRequest, NullPacketFilter, PatPacketFilter, PmtPacketFilter};
+use mpeg2ts_reader::demultiplex::{
+    self, Demultiplex, FilterChangeset, FilterRequest, NullPacketFilter, PatPacketFilter,
+    PmtPacketFilter,
+};
 use mpeg2ts_reader::packet::{Packet, Pid};
 use mpeg2ts_reader::pes::{ElementaryStreamConsumer, PesContents, PesHeader, PesPacketFilter};
 
@@ -33,9 +36,16 @@ impl demultiplex::DemuxContext for AudioContext {
     fn construct(&mut self, request: FilterRequest<'_, '_>) -> Filter {
         match request {
             FilterRequest::ByPid(Pid::PAT) => Filter::Pat(PatPacketFilter::default()),
-            FilterRequest::Pmt { pid, program_number } => Filter::Pmt(PmtPacketFilter::new(pid, program_number)),
-            FilterRequest::ByStream { stream_type: StreamType::ADTS, stream_info, .. }
-                if *self.audio_pid.get_or_insert(stream_info.elementary_pid()) == stream_info.elementary_pid() =>
+            FilterRequest::Pmt {
+                pid,
+                program_number,
+            } => Filter::Pmt(PmtPacketFilter::new(pid, program_number)),
+            FilterRequest::ByStream {
+                stream_type: StreamType::ADTS,
+                stream_info,
+                ..
+            } if *self.audio_pid.get_or_insert(stream_info.elementary_pid())
+                == stream_info.elementary_pid() =>
             {
                 Filter::Audio(PesPacketFilter::new(AudioConsumer))
             }
@@ -69,8 +79,12 @@ impl ElementaryStreamConsumer<AudioContext> for AudioConsumer {
 
 pub(crate) fn unpack_audio(segment: &[u8]) -> anyhow::Result<Bytes> {
     let (packets, remainder) = segment.as_chunks::<{ Packet::SIZE }>();
-    anyhow::ensure!(!packets.is_empty() && remainder.is_empty()
-        && packets.iter().all(|packet| packet[0] == 0x47), "invalid MPEG-TS segment");
+    anyhow::ensure!(
+        !packets.is_empty()
+            && remainder.is_empty()
+            && packets.iter().all(|packet| packet[0] == 0x47),
+        "invalid MPEG-TS segment"
+    );
     let mut ctx = AudioContext::default();
     Demultiplex::new(&mut ctx).push(&mut ctx, segment);
     anyhow::ensure!(!ctx.damaged, "damaged MPEG-TS audio track");

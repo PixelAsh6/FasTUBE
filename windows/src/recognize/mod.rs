@@ -20,7 +20,11 @@ pub use shazam::Heard;
 use signature::{SAMPLE_RATE, Signature};
 
 /// When it asks Shazam, from the start.
-const ASK_AT: [Duration; 3] = [Duration::from_secs(4), Duration::from_secs(8), Duration::from_secs(12)];
+const ASK_AT: [Duration; 3] = [
+    Duration::from_secs(4),
+    Duration::from_secs(8),
+    Duration::from_secs(12),
+];
 /// With nothing to hear this long, nothing is playing.
 const QUIET: Duration = Duration::from_secs(10);
 /// What's worth asking about.
@@ -30,7 +34,9 @@ const ENOUGH: Duration = Duration::from_secs(2);
 pub enum Phase {
     /// Recording, and asking about what it has so far. `hearing`: something plays (else,
     /// silence so far).
-    Listening { hearing: bool },
+    Listening {
+        hearing: bool,
+    },
     /// Done recording: asking about all of it, or looking the answer up on YouTube Music.
     Identifying,
     Found(Box<Track>),
@@ -93,7 +99,10 @@ impl Recognizer {
     }
 
     pub fn busy(&self) -> bool {
-        matches!(self.phase(), Some(Phase::Listening { .. } | Phase::Identifying))
+        matches!(
+            self.phase(),
+            Some(Phase::Listening { .. } | Phase::Identifying)
+        )
     }
 
     /// Cancels a run, or puts away its answer.
@@ -123,7 +132,9 @@ impl Recognizer {
 
         let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
         let recording = stop.clone();
-        let spawned = std::thread::Builder::new().name("recognize".into()).spawn(move || capture::record(&recording, &tx));
+        let spawned = std::thread::Builder::new()
+            .name("recognize".into())
+            .spawn(move || capture::record(&recording, &tx));
         if let Err(e) = spawned {
             log::warn!("recognize: {e}");
             self.finish(run, Phase::Failed(Problem::Unsupported));
@@ -179,7 +190,15 @@ impl Recognizer {
     /// Records, and asks at each of `ASK_AT` about what's new since the last ask, while it
     /// keeps recording (one ask at a time: a slow one makes the next wait). Closing the run
     /// drops this, and so any ask under way.
-    async fn listen(&self, run: u64, mut rx: tokio::sync::mpsc::UnboundedReceiver<Event>, skip: Duration, stop: &AtomicBool, api: &crate::ytmapi::Api, http: &reqwest::Client) -> Phase {
+    async fn listen(
+        &self,
+        run: u64,
+        mut rx: tokio::sync::mpsc::UnboundedReceiver<Event>,
+        skip: Duration,
+        stop: &AtomicBool,
+        api: &crate::ytmapi::Api,
+        http: &reqwest::Client,
+    ) -> Phase {
         let start = Instant::now();
         let mut ear = Ear::default();
         // The next of `ASK_AT`; one is due; how much audio the last ask had.
@@ -193,9 +212,14 @@ impl Recognizer {
             if due && asking.is_none() {
                 due = false;
                 // Not about silence, nor again about the same audio.
-                if ear.heard && ear.audio.len() > asked && (ear.audio.len() as u64) >= ear.rate as u64 * ENOUGH.as_secs() {
+                if ear.heard
+                    && ear.audio.len() > asked
+                    && (ear.audio.len() as u64) >= ear.rate as u64 * ENOUGH.as_secs()
+                {
                     asked = ear.audio.len();
-                    asking = Some(Box::pin(ask(http, ear.audio.clone(), ear.rate, || self.closed(run))));
+                    asking = Some(Box::pin(ask(http, ear.audio.clone(), ear.rate, || {
+                        self.closed(run)
+                    })));
                 }
             }
             if !recording && !due && asking.is_none() {
@@ -259,8 +283,15 @@ impl Recognizer {
 }
 
 /// What Shazam makes of `audio`. Not sent should the run be closed while it's fingerprinted.
-async fn ask(http: &reqwest::Client, audio: Vec<f32>, rate: u32, closed: impl Fn() -> bool) -> Result<Option<Heard>, Problem> {
-    let sig = tokio::task::spawn_blocking(move || Signature::from_samples(&to_16k(audio, rate))).await.map_err(|_| Problem::NoAnswer)?;
+async fn ask(
+    http: &reqwest::Client,
+    audio: Vec<f32>,
+    rate: u32,
+    closed: impl Fn() -> bool,
+) -> Result<Option<Heard>, Problem> {
+    let sig = tokio::task::spawn_blocking(move || Signature::from_samples(&to_16k(audio, rate)))
+        .await
+        .map_err(|_| Problem::NoAnswer)?;
     if closed() {
         return Ok(None);
     }
@@ -308,9 +339,16 @@ impl Drop for StopOnDrop {
 
 /// Mono samples at any rate, at 16 kHz, through rodio.
 fn to_16k(samples: Vec<f32>, rate: u32) -> Vec<f32> {
-    let Some(r) = std::num::NonZero::new(rate).filter(|r| r.get() != SAMPLE_RATE) else { return samples };
+    let Some(r) = std::num::NonZero::new(rate).filter(|r| r.get() != SAMPLE_RATE) else {
+        return samples;
+    };
     let src = rodio::buffer::SamplesBuffer::new(std::num::NonZero::<u16>::MIN, r, samples);
-    rodio::source::UniformSourceIterator::new(src, std::num::NonZero::<u16>::MIN, std::num::NonZero::new(SAMPLE_RATE).unwrap()).collect()
+    rodio::source::UniformSourceIterator::new(
+        src,
+        std::num::NonZero::<u16>::MIN,
+        std::num::NonZero::new(SAMPLE_RATE).unwrap(),
+    )
+    .collect()
 }
 
 #[cfg(test)]
@@ -325,11 +363,20 @@ mod tests {
     async fn shazam_live() {
         let path = std::env::var("YTM_RECOGNIZE_FILE").unwrap_or_else(|_| {
             let list = std::env::var("APPDATA").unwrap() + r"\ytm-rs\data\downloads.json";
-            let v: serde_json::Value = serde_json::from_slice(&std::fs::read(list).unwrap()).unwrap();
-            v.as_object().unwrap().values().next().unwrap()["path"].as_str().unwrap().to_owned()
+            let v: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(list).unwrap()).unwrap();
+            v.as_object().unwrap().values().next().unwrap()["path"]
+                .as_str()
+                .unwrap()
+                .to_owned()
         });
         let decoder = rodio::Decoder::try_from(std::fs::File::open(&path).unwrap()).unwrap();
-        let mono: Vec<f32> = rodio::source::UniformSourceIterator::new(decoder, std::num::NonZero::<u16>::MIN, std::num::NonZero::new(SAMPLE_RATE).unwrap()).collect();
+        let mono: Vec<f32> = rodio::source::UniformSourceIterator::new(
+            decoder,
+            std::num::NonZero::<u16>::MIN,
+            std::num::NonZero::new(SAMPLE_RATE).unwrap(),
+        )
+        .collect();
         let mid = mono.len() / 2;
         let clip = &mono[mid.saturating_sub(6 * 16_000)..(mid + 6 * 16_000).min(mono.len())];
         let sig = Signature::from_samples(clip);
@@ -338,9 +385,15 @@ mod tests {
         println!("Shazam heard: {heard:?}");
         let h = heard.unwrap();
         let api = crate::ytmapi::Api::new(&std::env::temp_dir().join("ytm-rs-recognize-test"));
-        let song = crate::ytm::recognized_song(&api, &h.title, &h.artist).await.unwrap();
+        let song = crate::ytm::recognized_song(&api, &h.title, &h.artist)
+            .await
+            .unwrap();
         // Ok: a sure match; Err: the top hit, if any.
-        println!("YouTube Music: {:?}", song.map(|t| (t.id, t.title)).map_err(|top| top.map(|t| (t.id, t.title))));
+        println!(
+            "YouTube Music: {:?}",
+            song.map(|t| (t.id, t.title))
+                .map_err(|top| top.map(|t| (t.id, t.title)))
+        );
     }
 
     /// Recognizes what plays the way the app does, off the recording: `YTM_RECOGNIZE_FILE`
@@ -364,12 +417,23 @@ mod tests {
         std::thread::spawn(move || capture::record(&recording, &tx));
         let api = crate::ytmapi::Api::new(&std::env::temp_dir().join("ytm-rs-recognize-test"));
         let t = Instant::now();
-        let phase = r.listen(0, rx, Duration::ZERO, &stop, &api, &crate::proxy::http()).await;
+        let phase = r
+            .listen(0, rx, Duration::ZERO, &stop, &api, &crate::proxy::http())
+            .await;
         stop.store(true, Ordering::Relaxed);
         drop(sink);
         match phase {
-            Phase::Found(t2) => println!("after {:?}: YouTube Music {} {} by {}", t.elapsed(), t2.id, t2.title, t2.artist_line()),
-            Phase::Unsure(h, _) => println!("after {:?}: Shazam heard {h:?}; no sure YouTube Music song", t.elapsed()),
+            Phase::Found(t2) => println!(
+                "after {:?}: YouTube Music {} {} by {}",
+                t.elapsed(),
+                t2.id,
+                t2.title,
+                t2.artist_line()
+            ),
+            Phase::Unsure(h, _) => println!(
+                "after {:?}: Shazam heard {h:?}; no sure YouTube Music song",
+                t.elapsed()
+            ),
             Phase::Failed(p) => panic!("{p:?}"),
             _ => panic!("no match"),
         }

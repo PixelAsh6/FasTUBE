@@ -2,7 +2,7 @@
 //! written as `assets/icon/icon.png` and a multi-size `assets/icon/icon.ico`.
 //! Run: `cargo run --example gen_icon`
 
-use image::{imageops::FilterType, Rgba, RgbaImage};
+use image::{Rgba, RgbaImage, imageops::FilterType};
 
 const SIZE: u32 = 256;
 const BG: [u8; 3] = [23, 23, 30];
@@ -19,7 +19,11 @@ fn main() -> anyhow::Result<()> {
     }
     let mut blobs = Vec::new();
     for s in &sizes {
-        let scaled = if *s == SIZE { img.clone() } else { image::imageops::resize(&img, *s, *s, FilterType::Lanczos3) };
+        let scaled = if *s == SIZE {
+            img.clone()
+        } else {
+            image::imageops::resize(&img, *s, *s, FilterType::Lanczos3)
+        };
         let mut png = std::io::Cursor::new(Vec::new());
         scaled.write_to(&mut png, image::ImageFormat::Png)?;
         blobs.push(png.into_inner());
@@ -45,7 +49,10 @@ fn main() -> anyhow::Result<()> {
         ico.extend_from_slice(blob);
     }
     std::fs::write("assets/icon/icon.ico", ico)?;
-    println!("wrote assets/icon/icon.png and assets/icon/icon.ico ({} sizes)", sizes.len());
+    println!(
+        "wrote assets/icon/icon.png and assets/icon/icon.ico ({} sizes)",
+        sizes.len()
+    );
     Ok(())
 }
 
@@ -68,9 +75,23 @@ fn draw(size: u32) -> RgbaImage {
     for y in 0..size {
         for x in 0..size {
             let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            let px = if in_rounded(fx, fy, scale(8.0), scale(8.0), size as f32 - scale(16.0), size as f32 - scale(16.0), bg_r) {
-                let in_bar = bars.iter().any(|(x0, y0, x1, y1)| in_rounded(fx, fy, *x0, *y0, *x1, *y1, bar_r));
-                if in_bar { rgba(ACCENT, 255) } else { rgba(BG, 255) }
+            let px = if in_rounded(
+                fx,
+                fy,
+                scale(8.0),
+                scale(8.0),
+                size as f32 - scale(16.0),
+                size as f32 - scale(16.0),
+                bg_r,
+            ) {
+                let in_bar = bars
+                    .iter()
+                    .any(|(x0, y0, x1, y1)| in_rounded(fx, fy, *x0, *y0, *x1, *y1, bar_r));
+                if in_bar {
+                    rgba(ACCENT, 255)
+                } else {
+                    rgba(BG, 255)
+                }
             } else {
                 Rgba([0, 0, 0, 0])
             };

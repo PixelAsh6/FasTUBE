@@ -25,15 +25,33 @@ pub mod tempo;
 pub enum AudioCmd {
     /// A decoder is ready for playback generation `generation`; stale generations are dropped.
     /// A decoder started mid-song (`at` > 0) is the seekable kind.
-    Start { generation: u64, decoder: TrackDecoder, shared: Arc<Shared>, at: Duration },
+    Start {
+        generation: u64,
+        decoder: TrackDecoder,
+        shared: Arc<Shared>,
+        at: Duration,
+    },
     /// Queue the next song's pre-warmed `Tempo` source directly behind `after` for gapless playback.
-    QueueNext { after: u64, generation: u64, tempo: Box<tempo::Tempo<TrackDecoder>>, song_ms: Arc<AtomicU64>, shared: Arc<Shared>, fallback_duration_ms: u64 },
+    QueueNext {
+        after: u64,
+        generation: u64,
+        tempo: Box<tempo::Tempo<TrackDecoder>>,
+        song_ms: Arc<AtomicU64>,
+        shared: Arc<Shared>,
+        fallback_duration_ms: u64,
+    },
     /// Drop any queued gapless next track that hasn't started yet (queue/settings changed).
     ClearNext,
     /// Internal: the queued gapless track `generation` just started pulling samples.
     GaplessStarted(u64),
     /// A decoder positioned at `at`, replacing the current one; only the latest seek's lands.
-    Replace { generation: u64, seek: u64, decoder: TrackDecoder, at: Duration, seekable: bool },
+    Replace {
+        generation: u64,
+        seek: u64,
+        decoder: TrackDecoder,
+        at: Duration,
+        seekable: bool,
+    },
     Pause,
     Resume,
     Stop,
@@ -45,7 +63,10 @@ pub enum AudioCmd {
     Warm,
     /// Seek to where `pos` will have moved on to by the time the seek lands (`pos` was
     /// current at `at`): following someone else's playback (group listening).
-    SeekLive { pos: Duration, at: std::time::Instant },
+    SeekLive {
+        pos: Duration,
+        at: std::time::Instant,
+    },
     Volume,
     /// The output device failed (unplugged, headphones disconnected): sent by the
     /// device's error callback so the audio thread reopens one.
@@ -62,16 +83,28 @@ pub enum AudioCmd {
 }
 
 pub enum AudioEvent {
-    Finished { generation: u64 },
+    Finished {
+        generation: u64,
+    },
     /// Close enough to the end that the next song should start, to crossfade into it.
-    Ending { generation: u64 },
+    Ending {
+        generation: u64,
+    },
     /// Close enough to the end that the next song's decoder should be staged for gapless handoff.
-    PrepareNext { generation: u64 },
+    PrepareNext {
+        generation: u64,
+    },
     /// The staged gapless track `generation` is now playing seamlessly after the previous one.
-    GaplessAdvanced { generation: u64 },
+    GaplessAdvanced {
+        generation: u64,
+    },
     /// The song's download failed, so playback stopped at `at` (or a seek to `at`
     /// couldn't be served). Reopening the song there resolves a fresh stream.
-    Interrupted { generation: u64, at: Duration, failure: stream::DownloadFailure },
+    Interrupted {
+        generation: u64,
+        at: Duration,
+        failure: stream::DownloadFailure,
+    },
     Error(String),
 }
 
@@ -167,7 +200,9 @@ impl AudioStatus {
         if !self.playing.load(Ordering::Relaxed) {
             return Duration::from_millis(pos);
         }
-        let age = now_ms().saturating_sub(self.sampled_at.load(Ordering::Relaxed)).min(250);
+        let age = now_ms()
+            .saturating_sub(self.sampled_at.load(Ordering::Relaxed))
+            .min(250);
         Duration::from_millis(pos + (age as f32 * self.speed()) as u64)
     }
 
@@ -179,7 +214,8 @@ impl AudioStatus {
     /// Whether the song asked for as `generation` is playing, not the one before it still
     /// going until the engine gets to the new one.
     pub fn started(&self, generation: u64) -> bool {
-        self.started_gen.load(Ordering::Acquire) == generation && self.playing.load(Ordering::Relaxed)
+        self.started_gen.load(Ordering::Acquire) == generation
+            && self.playing.load(Ordering::Relaxed)
     }
 
     /// The length the song asked for as `generation` has by its stream, once started.
@@ -224,9 +260,16 @@ impl AudioStatus {
 /// comes up (an equal-power curve kept it near full volume for half the fade).
 #[derive(Clone, Copy)]
 enum Ramp {
-    In { at: u32, len: u32 },
+    In {
+        at: u32,
+        len: u32,
+    },
     /// Down from `from` (a fade-in may have been cut short) to silence, then the source ends.
-    Out { from: f32, at: u32, len: u32 },
+    Out {
+        from: f32,
+        at: u32,
+        len: u32,
+    },
 }
 
 impl Ramp {
@@ -297,15 +340,33 @@ impl<S: rodio::Source> Meter<S> {
         let pause = 1.0 - f32::from_bits(status.faded.load(Ordering::Relaxed));
         let seen_silenced = status.silenced.load(Ordering::Relaxed);
         let mut m = Self {
-            inner, status, norm: Arc::new(AtomicU32::new(1f32.to_bits())), cur_norm: 1.0, norm_alpha: 1.0,
-            fade_out, seen_out: 0, ramp: None, gate: None, aborted: false,
-            pause, pause_step: 0.0, instant_step: 0.0, seen_silenced, acc: 0.0, n: 0, smooth: 0.0, spectrum: None,
+            inner,
+            status,
+            norm: Arc::new(AtomicU32::new(1f32.to_bits())),
+            cur_norm: 1.0,
+            norm_alpha: 1.0,
+            fade_out,
+            seen_out: 0,
+            ramp: None,
+            gate: None,
+            aborted: false,
+            pause,
+            pause_step: 0.0,
+            instant_step: 0.0,
+            seen_silenced,
+            acc: 0.0,
+            n: 0,
+            smooth: 0.0,
+            spectrum: None,
         };
         m.pause_step = 1.0 / m.samples(PAUSE_FADE_MS) as f32;
         m.instant_step = 1.0 / m.samples(INSTANT_FADE_MS) as f32;
         m.norm_alpha = 1.0 - (-1.0 / m.samples(NORM_GLIDE_TAU_MS) as f32).exp();
         if fade_in_ms > 0 {
-            m.ramp = Some(Ramp::In { at: 0, len: m.samples(fade_in_ms) });
+            m.ramp = Some(Ramp::In {
+                at: 0,
+                len: m.samples(fade_in_ms),
+            });
         }
         m
     }
@@ -331,7 +392,11 @@ impl<S: rodio::Source> Iterator for Meter<S> {
     type Item = rodio::Sample;
     fn next(&mut self) -> Option<Self::Item> {
         if let Some(gate) = self.gate.take() {
-            if gate.cancelled.load(Ordering::Acquire) || gate.prev_failed.load(Ordering::Acquire) || self.status.hushed.load(Ordering::Acquire) || self.status.stop_at_end.load(Ordering::Relaxed) {
+            if gate.cancelled.load(Ordering::Acquire)
+                || gate.prev_failed.load(Ordering::Acquire)
+                || self.status.hushed.load(Ordering::Acquire)
+                || self.status.stop_at_end.load(Ordering::Relaxed)
+            {
                 self.aborted = true;
                 return None;
             }
@@ -352,7 +417,11 @@ impl<S: rodio::Source> Iterator for Meter<S> {
         if out != self.seen_out {
             self.seen_out = out;
             let from = self.ramp.map_or(1.0, Ramp::gain);
-            self.ramp = Some(Ramp::Out { from, at: 0, len: self.samples(out) });
+            self.ramp = Some(Ramp::Out {
+                from,
+                at: 0,
+                len: self.samples(out),
+            });
         }
         if let Some(Ramp::Out { at, len, .. }) = self.ramp
             && at >= len
@@ -362,10 +431,16 @@ impl<S: rodio::Source> Iterator for Meter<S> {
         let target_norm = f32::from_bits(self.norm.load(Ordering::Relaxed));
         if self.cur_norm != target_norm {
             let diff = target_norm - self.cur_norm;
-            self.cur_norm = if diff.abs() < 1e-5 { target_norm } else { self.cur_norm + diff * self.norm_alpha };
+            self.cur_norm = if diff.abs() < 1e-5 {
+                target_norm
+            } else {
+                self.cur_norm + diff * self.norm_alpha
+            };
         }
         if self.seen_out == 0 {
-            self.status.active_norm.store(self.cur_norm.to_bits(), Ordering::Relaxed);
+            self.status
+                .active_norm
+                .store(self.cur_norm.to_bits(), Ordering::Relaxed);
         }
         let mut s = self.inner.next()? * self.cur_norm;
         if let Some(ramp) = &mut self.ramp {
@@ -385,20 +460,38 @@ impl<S: rodio::Source> Iterator for Meter<S> {
             self.seen_silenced = silenced;
             self.pause = 0.0;
         }
-        let target = if self.status.hushed.load(Ordering::Relaxed) { 0.0 } else { 1.0 };
+        let target = if self.status.hushed.load(Ordering::Relaxed) {
+            0.0
+        } else {
+            1.0
+        };
         if self.pause != target {
-            let step = if self.status.instant_pause.load(Ordering::Relaxed) { self.instant_step } else { self.pause_step };
-            self.pause = if target > self.pause { (self.pause + step).min(1.0) } else { (self.pause - step).max(0.0) };
+            let step = if self.status.instant_pause.load(Ordering::Relaxed) {
+                self.instant_step
+            } else {
+                self.pause_step
+            };
+            self.pause = if target > self.pause {
+                (self.pause + step).min(1.0)
+            } else {
+                (self.pause - step).max(0.0)
+            };
             // Not a song fading out: the playing one is what a new decoder follows.
             if self.seen_out == 0 {
-                self.status.faded.store((1.0 - self.pause).to_bits(), Ordering::Relaxed);
+                self.status
+                    .faded
+                    .store((1.0 - self.pause).to_bits(), Ordering::Relaxed);
             }
         }
         s *= self.pause;
         // A song fading out is no longer the one the visuals follow.
         if self.seen_out == 0 && self.status.spectrum_on.load(Ordering::Relaxed) {
             let inner = &self.inner;
-            self.spectrum.get_or_insert_with(|| spectrum::Spectrum::new(inner.sample_rate().get(), inner.channels().get())).push(s, &self.status.spectrum);
+            self.spectrum
+                .get_or_insert_with(|| {
+                    spectrum::Spectrum::new(inner.sample_rate().get(), inner.channels().get())
+                })
+                .push(s, &self.status.spectrum);
         }
         self.acc += s * s;
         self.n += 1;
@@ -409,7 +502,9 @@ impl<S: rodio::Source> Iterator for Meter<S> {
             self.smooth += (rms - self.smooth) * k;
             // A song fading out is no longer the one the visuals follow.
             if self.seen_out == 0 {
-                self.status.level.store(self.smooth.min(1.0).to_bits(), Ordering::Relaxed);
+                self.status
+                    .level
+                    .store(self.smooth.min(1.0).to_bits(), Ordering::Relaxed);
             }
             self.acc = 0.0;
             self.n = 0;
@@ -453,7 +548,9 @@ impl AudioHandle {
 
     pub fn set_normalize(&self, level: Normalize) {
         self.status.normalize.store(level as u8, Ordering::Relaxed);
-        self.status.limit.store(level != Normalize::Off, Ordering::Relaxed);
+        self.status
+            .limit
+            .store(level != Normalize::Off, Ordering::Relaxed);
         self.send(AudioCmd::Refresh);
     }
 
@@ -467,13 +564,17 @@ impl AudioHandle {
     pub fn set_log_volume(&self, on: bool) {
         if self.status.log_volume.swap(on, Ordering::Relaxed) != on {
             let moved = |v: f32| if on { v.cbrt() } else { v.powi(3) };
-            self.status.volume.store(moved(self.volume()).to_bits(), Ordering::Relaxed);
+            self.status
+                .volume
+                .store(moved(self.volume()).to_bits(), Ordering::Relaxed);
         }
         self.send(AudioCmd::Refresh);
     }
 
     pub fn set_crossfade(&self, secs: u32) {
-        self.status.crossfade_ms.store(secs * 1000, Ordering::Relaxed);
+        self.status
+            .crossfade_ms
+            .store(secs * 1000, Ordering::Relaxed);
         if secs > 0 {
             self.send(AudioCmd::ClearNext);
         }
@@ -549,20 +650,41 @@ type Prepared = Arc<std::sync::Mutex<Option<Receiver<anyhow::Result<TrackDecoder
 
 /// Build a decoder for `j` (it may wait for the download) and hand it to the audio thread.
 /// `pending`: the seek asked for since, if any.
-fn build_seek(mut j: SeekJob, pending: &std::sync::Mutex<Option<SeekJob>>, tx: &Sender<AudioCmd>, events: &Sender<AudioEvent>) {
+fn build_seek(
+    mut j: SeekJob,
+    pending: &std::sync::Mutex<Option<SeekJob>>,
+    tx: &Sender<AudioCmd>,
+    events: &Sender<AudioEvent>,
+) {
     let seekable = !j.pos.is_zero();
-    let prepared = if seekable { j.prepared.lock().unwrap().take() } else { None };
-    let decoder = prepared.and_then(|rx| rx.recv().ok()).unwrap_or_else(|| stream::decoder(j.shared.clone(), seekable));
+    let prepared = if seekable {
+        j.prepared.lock().unwrap().take()
+    } else {
+        None
+    };
+    let decoder = prepared
+        .and_then(|rx| rx.recv().ok())
+        .unwrap_or_else(|| stream::decoder(j.shared.clone(), seekable));
     // That may have waited a long time (the download, the index). A seek in the same song
     // asked for meanwhile takes this decoder, which can go anywhere, rather than have it
     // dropped as stale and another built.
     if seekable && decoder.is_ok() {
         let mut next = pending.lock().unwrap();
-        if next.as_ref().is_some_and(|n| n.generation == j.generation && !n.pos.is_zero()) {
+        if next
+            .as_ref()
+            .is_some_and(|n| n.generation == j.generation && !n.pos.is_zero())
+        {
             j = next.take().unwrap();
         }
     }
-    let SeekJob { shared, pos, live, generation, seek, .. } = j;
+    let SeekJob {
+        shared,
+        pos,
+        live,
+        generation,
+        seek,
+        ..
+    } = j;
     let res = decoder.map_err(|e| e.to_string()).and_then(|mut d| {
         // Building it may have waited for the download: catch up.
         let pos = live.map_or(pos, |(p, at)| p + at.elapsed());
@@ -573,11 +695,21 @@ fn build_seek(mut j: SeekJob, pending: &std::sync::Mutex<Option<SeekJob>>, tx: &
     });
     match res {
         Ok((decoder, pos)) => {
-            let _ = tx.send(AudioCmd::Replace { generation, seek, decoder, at: pos, seekable });
+            let _ = tx.send(AudioCmd::Replace {
+                generation,
+                seek,
+                decoder,
+                at: pos,
+                seekable,
+            });
         }
         Err(e) => match shared.failure() {
             Some(failure) => {
-                let _ = events.send(AudioEvent::Interrupted { generation, at: pos, failure });
+                let _ = events.send(AudioEvent::Interrupted {
+                    generation,
+                    at: pos,
+                    failure,
+                });
             }
             None => {
                 let _ = events.send(AudioEvent::Error(format!("Seek failed: {e}")));
@@ -615,8 +747,13 @@ const GAPLESS_STAGE_BEFORE: Duration = Duration::from_secs(10);
 impl Fading {
     /// Start the fade-out, over what's left of the song if that's shorter. Returns its length.
     fn start(&mut self, crossfade: u32) -> u32 {
-        let left = self.waiting.take().and_then(|(at, left)| Some(left?.saturating_sub(at.elapsed())));
-        let len = crossfade.min(left.map_or(u32::MAX, |l| l.as_millis() as u32)).max(QUICK_FADE_MS);
+        let left = self
+            .waiting
+            .take()
+            .and_then(|(at, left)| Some(left?.saturating_sub(at.elapsed())));
+        let len = crossfade
+            .min(left.map_or(u32::MAX, |l| l.as_millis() as u32))
+            .max(QUICK_FADE_MS);
         self.out.store(len, Ordering::Relaxed);
         len
     }
@@ -657,7 +794,11 @@ const HANDOFF_WAIT: Duration = Duration::from_secs(3);
 /// so on a linear slider nearly all the change is in its bottom few pixels; the cubic
 /// curve (PulseAudio's) spreads it out: half way is -18 dB.
 fn slider_gain(status: &AudioStatus, v: f32) -> f32 {
-    if status.log_volume.load(Ordering::Relaxed) { v.powi(3) } else { v }
+    if status.log_volume.load(Ordering::Relaxed) {
+        v.powi(3)
+    } else {
+        v
+    }
 }
 
 /// The level volume normalization brings songs to.
@@ -692,7 +833,10 @@ impl Normalize {
     }
 
     pub fn from_key(key: &str) -> Self {
-        Self::ALL.into_iter().find(|l| l.key() == key).unwrap_or_default()
+        Self::ALL
+            .into_iter()
+            .find(|l| l.key() == key)
+            .unwrap_or_default()
     }
 
     fn from_u8(v: u8) -> Self {
@@ -727,7 +871,10 @@ fn norm_gain(status: &AudioStatus, shared: Option<&Shared>) -> f32 {
 
 /// Keeps what normalization does to the playing song, for the UI to show.
 fn show_norm(status: &AudioStatus, shared: Option<&Shared>) {
-    status.norm_db.store(norm_db(status, shared).unwrap_or(f32::NAN).to_bits(), Ordering::Relaxed);
+    status.norm_db.store(
+        norm_db(status, shared).unwrap_or(f32::NAN).to_bits(),
+        Ordering::Relaxed,
+    );
 }
 
 /// The output device. Players play into a mixer of our own that the device pulls
@@ -755,8 +902,14 @@ impl Output {
         let device = target(preferred.as_deref());
         let found = device.is_some();
         let config = device.and_then(|d| d.default_output_config().ok());
-        let channels = config.as_ref().and_then(|c| std::num::NonZero::new(c.channels())).unwrap_or(std::num::NonZero::new(2).unwrap());
-        let rate = config.as_ref().and_then(|c| std::num::NonZero::new(c.sample_rate())).unwrap_or(std::num::NonZero::new(48_000).unwrap());
+        let channels = config
+            .as_ref()
+            .and_then(|c| std::num::NonZero::new(c.channels()))
+            .unwrap_or(std::num::NonZero::new(2).unwrap());
+        let rate = config
+            .as_ref()
+            .and_then(|c| std::num::NonZero::new(c.sample_rate()))
+            .unwrap_or(std::num::NonZero::new(48_000).unwrap());
         let (mixer, source) = rodio::mixer::mixer(channels, rate);
         let lost = Arc::new(AtomicBool::new(false));
         let output = Self {
@@ -824,19 +977,24 @@ impl Output {
             log::warn!("audio: output device error: {e}");
             report();
         };
-        let sink = match DeviceSinkBuilder::from_device(device).and_then(|b| b.with_error_callback(on_error).open_sink_or_fallback()) {
+        let sink = match DeviceSinkBuilder::from_device(device)
+            .and_then(|b| b.with_error_callback(on_error).open_sink_or_fallback())
+        {
             Ok(s) => s,
             Err(e) => {
                 log::warn!("audio: couldn't open the output device: {e}");
                 return false;
             }
         };
-        let Some(source) = self.take_source() else { return false };
+        let Some(source) = self.take_source() else {
+            return false;
+        };
         let mut sink = sink;
         sink.log_on_drop(false);
         // A mono device would keep only the left of what it's given: balanced right, nothing.
         let stereo = sink.config().channel_count().get() >= 2;
-        sink.mixer().add(Bridge::new(source, self.slot.clone(), status, stereo));
+        sink.mixer()
+            .add(Bridge::new(source, self.slot.clone(), status, stereo));
         // The position counts samples handed to the device; it plays them a buffer later
         // (rodio asks for ~50 ms), plus the shared-mode device period (~10 ms) and the
         // limiter's lookahead.
@@ -845,7 +1003,10 @@ impl Output {
             rodio::cpal::BufferSize::Fixed(n) => *n as u64 * 1000 / rate as u64,
             rodio::cpal::BufferSize::Default => 0,
         };
-        status.latency_ms.store((buffer_ms + 10) as u32 + limiter::LOOKAHEAD_MS, Ordering::Relaxed);
+        status.latency_ms.store(
+            (buffer_ms + 10) as u32 + limiter::LOOKAHEAD_MS,
+            Ordering::Relaxed,
+        );
         log::info!("audio: output device {:?} at {} Hz", id, rate);
         self.sink = Some(sink);
         self.device = id;
@@ -856,7 +1017,9 @@ impl Output {
     /// default) differs from the one in use.
     fn default_changed(&mut self) -> bool {
         self.checked = Instant::now();
-        let want = target(self.preferred.as_deref()).and_then(|d| d.id().ok()).map(|i| i.to_string());
+        let want = target(self.preferred.as_deref())
+            .and_then(|d| d.id().ok())
+            .map(|i| i.to_string());
         want.is_some() && want != self.device
     }
 }
@@ -869,7 +1032,12 @@ const SILENT_FOR: Duration = Duration::from_secs(3);
 /// Whether the song has been silent for `SILENT_FOR` of its own time (so a stalled
 /// download doesn't count), in its second half: a quiet intro or a pause mid-song isn't
 /// an ending. `quiet_from` keeps where the silence began.
-fn silent_tail(quiet_from: &mut Option<Duration>, level: f32, pos: Duration, length: Option<Duration>) -> bool {
+fn silent_tail(
+    quiet_from: &mut Option<Duration>,
+    level: f32,
+    pos: Duration,
+    length: Option<Duration>,
+) -> bool {
     if level >= SILENT_LEVEL || length.is_none_or(|d| pos * 2 < d) {
         *quiet_from = None;
         return false;
@@ -893,7 +1061,10 @@ fn clear(player: &mut Player, output: &Output) {
 fn target(preferred: Option<&str>) -> Option<rodio::cpal::Device> {
     let host = rodio::cpal::default_host();
     if let Some(want) = preferred
-        && let Some(d) = host.output_devices().ok().and_then(|mut all| all.find(|d| d.id().is_ok_and(|i| i.to_string() == want)))
+        && let Some(d) = host
+            .output_devices()
+            .ok()
+            .and_then(|mut all| all.find(|d| d.id().is_ok_and(|i| i.to_string() == want)))
     {
         return Some(d);
     }
@@ -911,13 +1082,19 @@ pub struct OutputDevice {
 /// The connected output devices, by the names Windows' sound settings show. `picked`, the
 /// one picked in settings, is listed even where it'd be left out (see `offered`).
 pub fn output_devices(picked: Option<&str>) -> Vec<OutputDevice> {
-    let Ok(all) = rodio::cpal::default_host().output_devices() else { return Vec::new() };
+    let Ok(all) = rodio::cpal::default_host().output_devices() else {
+        return Vec::new();
+    };
     let all = all
         .filter_map(|d| {
             let id = d.id().ok()?.to_string();
             let desc = d.description().ok()?;
             // "Speakers (Realtek(R) Audio)" rather than just "Speakers".
-            let name = desc.extended().first().cloned().unwrap_or_else(|| desc.name().to_owned());
+            let name = desc
+                .extended()
+                .first()
+                .cloned()
+                .unwrap_or_else(|| desc.name().to_owned());
             Some(OutputDevice { id, name })
         })
         .collect();
@@ -955,7 +1132,9 @@ fn offered(all: Vec<OutputDevice>, picked: Option<&str>) -> Vec<OutputDevice> {
 /// How well an output listed by ALSA (`alsa:<pcm>`) plays, lower better; `None`: not offered.
 /// Other systems' outputs are each offered as they are.
 fn alsa_rank(id: &str) -> Option<u8> {
-    let Some(pcm) = id.strip_prefix("alsa:") else { return Some(0) };
+    let Some(pcm) = id.strip_prefix("alsa:") else {
+        return Some(0);
+    };
     // A card's outputs name it ("front:CARD=PCH,DEV=0"); the rest are plugins, or sound
     // servers on the default output (default, pipewire, pulse).
     if !pcm.contains("CARD=") {
@@ -995,13 +1174,26 @@ struct Bridge {
 }
 
 impl Bridge {
-    fn new(source: MixerSource, slot: Arc<std::sync::Mutex<Option<MixerSource>>>, status: &AudioStatus, stereo: bool) -> Self {
+    fn new(
+        source: MixerSource,
+        slot: Arc<std::sync::Mutex<Option<MixerSource>>>,
+        status: &AudioStatus,
+        stereo: bool,
+    ) -> Self {
         let channels = rodio::Source::channels(&source).get();
         let rate = rodio::Source::sample_rate(&source).get();
         let eq = eq::Eq::new(status.eq.clone(), rate, channels);
         let stereo = stereo.then(|| stereo::Stereo::new(status.stereo.clone(), rate));
         let limiter = limiter::Limiter::new(status.limit.clone(), rate, channels);
-        Self { inner: Some(source), slot, frame: vec![0.0; channels.max(1) as usize], at: 0, eq, stereo, limiter }
+        Self {
+            inner: Some(source),
+            slot,
+            frame: vec![0.0; channels.max(1) as usize],
+            at: 0,
+            eq,
+            stereo,
+            limiter,
+        }
     }
 }
 
@@ -1012,7 +1204,10 @@ impl Iterator for Bridge {
         self.at = (self.at + 1) % self.frame.len();
         if channel == 0 {
             for (c, s) in self.frame.iter_mut().enumerate() {
-                *s = self.eq.process(self.inner.as_mut().and_then(Iterator::next).unwrap_or(0.0), c);
+                *s = self.eq.process(
+                    self.inner.as_mut().and_then(Iterator::next).unwrap_or(0.0),
+                    c,
+                );
             }
             if let Some(st) = &mut self.stereo {
                 st.process(&mut self.frame);
@@ -1030,10 +1225,15 @@ impl rodio::Source for Bridge {
         None
     }
     fn channels(&self) -> rodio::ChannelCount {
-        self.inner.as_ref().map_or(std::num::NonZero::new(self.frame.len() as u16).unwrap(), |s| s.channels())
+        self.inner.as_ref().map_or(
+            std::num::NonZero::new(self.frame.len() as u16).unwrap(),
+            |s| s.channels(),
+        )
     }
     fn sample_rate(&self) -> rodio::SampleRate {
-        self.inner.as_ref().map_or(std::num::NonZero::new(48_000).unwrap(), |s| s.sample_rate())
+        self.inner
+            .as_ref()
+            .map_or(std::num::NonZero::new(48_000).unwrap(), |s| s.sample_rate())
     }
     fn total_duration(&self) -> Option<Duration> {
         None
@@ -1055,7 +1255,13 @@ const DEVICE_CHECK: Duration = Duration::from_secs(1);
 /// audio playing to the OS (on Windows it keeps the computer from sleeping), even paused.
 const IDLE_CLOSE: Duration = Duration::from_secs(30);
 
-pub fn spawn(volume: f32, log_volume: bool, device: Option<String>, events: Sender<AudioEvent>, wake: impl Fn() + Send + 'static) -> AudioHandle {
+pub fn spawn(
+    volume: f32,
+    log_volume: bool,
+    device: Option<String>,
+    events: Sender<AudioEvent>,
+    wake: impl Fn() + Send + 'static,
+) -> AudioHandle {
     let (tx, rx) = unbounded();
     let status = Arc::new(AudioStatus::default());
     status.volume.store(volume.to_bits(), Ordering::Relaxed);
@@ -1109,24 +1315,29 @@ fn run(
     // Where the playing song is up to, on its own clock (see `Tempo`).
     let mut song_ms = Arc::new(AtomicU64::new(0));
     let song_pos = |ms: &AtomicU64| Duration::from_millis(ms.load(Ordering::Relaxed));
-    let tempo = |decoder, from, ms: &Arc<AtomicU64>| tempo::Tempo::new(decoder, status.speed.clone(), from, ms.clone());
+    let tempo = |decoder, from, ms: &Arc<AtomicU64>| {
+        tempo::Tempo::new(decoder, status.speed.clone(), from, ms.clone())
+    };
     // Drops any staged or queued gapless track and resets staging state. With `discard`
     // true (the player itself is being cleared, replaced, or ran out), drops a queued entry
     // even if it just started; with `discard` false (ClearNext, Pause, Seek, DeviceLost),
     // keeps an already-started entry so its pending `GaplessStarted` message still promotes it.
     // Its download goes on: the backend still holds it, to play from when that song is
     // skipped to or staged again, and cancels it once it's moot.
-    let clear_queued = |queued: &mut Option<Queued>, prepare_sent: &mut bool, discard: bool| -> bool {
-        status.staged_gen.store(0, Ordering::Release);
-        *prepare_sent = false;
-        let Some(q) = queued.as_ref() else { return false };
-        if !discard && q.started.load(Ordering::Acquire) {
-            return false;
-        }
-        q.cancelled.store(true, Ordering::Release);
-        queued.take();
-        true
-    };
+    let clear_queued =
+        |queued: &mut Option<Queued>, prepare_sent: &mut bool, discard: bool| -> bool {
+            status.staged_gen.store(0, Ordering::Release);
+            *prepare_sent = false;
+            let Some(q) = queued.as_ref() else {
+                return false;
+            };
+            if !discard && q.started.load(Ordering::Acquire) {
+                return false;
+            }
+            q.cancelled.store(true, Ordering::Release);
+            queued.take();
+            true
+        };
     let start_prepared_seek = |s: &Arc<Shared>, is_seekable: bool| -> Prepared {
         let prepared = Prepared::default();
         // (HLS segments need no index: their decoder seeks as it is.)
@@ -1150,7 +1361,10 @@ fn run(
     let seek_busy = Arc::new(std::sync::atomic::AtomicBool::new(false));
     // Dev hook: YTM_DEVICE_LOST=<secs> acts as if the output device disconnected that
     // long into the first song (the error callback firing for a device that's gone).
-    let mut dev_lost = std::env::var("YTM_DEVICE_LOST").ok().and_then(|v| v.parse::<f32>().ok()).map(Duration::from_secs_f32);
+    let mut dev_lost = std::env::var("YTM_DEVICE_LOST")
+        .ok()
+        .and_then(|v| v.parse::<f32>().ok())
+        .map(Duration::from_secs_f32);
     // Since when nothing has played, to let go of the device after `IDLE_CLOSE`.
     let mut idle_since: Option<Instant> = Some(Instant::now());
     // When a pause fading out really pauses the players.
@@ -1164,18 +1378,32 @@ fn run(
         // waking to let go of the device.
         let timeout = match idle_since {
             None => Duration::from_millis(100),
-            Some(since) if output.is_open() => IDLE_CLOSE.saturating_sub(since.elapsed()).max(Duration::from_millis(10)),
+            Some(since) if output.is_open() => IDLE_CLOSE
+                .saturating_sub(since.elapsed())
+                .max(Duration::from_millis(10)),
             Some(_) => Duration::from_secs(3600),
         };
-        let timeout = [pause_at, sleep_at].into_iter().flatten().fold(timeout, |t, at| t.min(at.saturating_duration_since(Instant::now())));
+        let timeout = [pause_at, sleep_at]
+            .into_iter()
+            .flatten()
+            .fold(timeout, |t, at| {
+                t.min(at.saturating_duration_since(Instant::now()))
+            });
         match rx.recv_timeout(timeout) {
-            Ok(AudioCmd::Start { generation, decoder, shared: s, at }) => {
+            Ok(AudioCmd::Start {
+                generation,
+                decoder,
+                shared: s,
+                at,
+            }) => {
                 if generation != status.wanted_gen.load(Ordering::Relaxed) {
                     log::debug!("audio: dropping stale generation {generation}");
                     continue;
                 }
                 log::debug!("audio: start generation {generation}");
-                if (!output.is_open() || output.default_changed()) && !output.open(tx.clone(), &status) {
+                if (!output.is_open() || output.default_changed())
+                    && !output.open(tx.clone(), &status)
+                {
                     let _ = events.send(AudioEvent::Error("No audio output device".into()));
                     wake();
                 }
@@ -1189,8 +1417,14 @@ fn run(
                 }
                 let gain = norm_gain(&status, Some(&s));
                 show_norm(&status, Some(&s));
-                log::info!("audio: loudness {:?} dB, normalization gain {gain:.3}", s.loudness_db);
-                player.set_volume(slider_gain(&status, f32::from_bits(status.volume.load(Ordering::Relaxed))));
+                log::info!(
+                    "audio: loudness {:?} dB, normalization gain {gain:.3}",
+                    s.loudness_db
+                );
+                player.set_volume(slider_gain(
+                    &status,
+                    f32::from_bits(status.volume.load(Ordering::Relaxed)),
+                ));
                 // Fade in only over a song still playing, both over the same length.
                 fading.retain(|f| !f.player.empty());
                 let crossfade = status.crossfade_ms.load(Ordering::Relaxed);
@@ -1202,7 +1436,15 @@ fn run(
                 fade_out = Arc::new(AtomicU32::new(0));
                 norm = Arc::new(AtomicU32::new(gain.to_bits()));
                 song_ms = Arc::new(AtomicU64::new(0));
-                player.append(Meter::new(tempo(decoder, at, &song_ms), status.clone(), fade_in, fade_out.clone()).with_norm(norm.clone()));
+                player.append(
+                    Meter::new(
+                        tempo(decoder, at, &song_ms),
+                        status.clone(),
+                        fade_in,
+                        fade_out.clone(),
+                    )
+                    .with_norm(norm.clone()),
+                );
                 player.play();
                 // 0 means the stream didn't say; keep the length the UI already knows.
                 if s.duration_ms > 0 {
@@ -1224,7 +1466,14 @@ fn run(
                 status.started_gen.store(generation, Ordering::Release);
                 status.playing.store(true, Ordering::Relaxed);
             }
-            Ok(AudioCmd::QueueNext { after, generation, tempo: next_tempo, song_ms: next_song_ms, shared: s, fallback_duration_ms }) => {
+            Ok(AudioCmd::QueueNext {
+                after,
+                generation,
+                tempo: next_tempo,
+                song_ms: next_song_ms,
+                shared: s,
+                fallback_duration_ms,
+            }) => {
                 let prev_failed = (after == current
                     && current != 0
                     && status.staged_gen.load(Ordering::Acquire) == generation
@@ -1232,8 +1481,8 @@ fn run(
                     && status.gapless.load(Ordering::Relaxed)
                     && !status.hushed.load(Ordering::Relaxed)
                     && queued.is_none())
-                    .then(|| shared.as_ref().map(|c| c.failed_flag()))
-                    .flatten();
+                .then(|| shared.as_ref().map(|c| c.failed_flag()))
+                .flatten();
                 let Some(prev_failed) = prev_failed else {
                     if shared.as_ref().is_none_or(|c| !Arc::ptr_eq(c, &s)) {
                         s.cancel();
@@ -1241,12 +1490,39 @@ fn run(
                     continue;
                 };
                 let gain = norm_gain(&status, Some(&s));
-                let (next_fade_out, next_norm) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(gain.to_bits())));
-                let (cancelled, started) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
-                let gate = GaplessGate { generation, cancelled: cancelled.clone(), prev_failed, started: started.clone(), tx: tx.clone() };
-                player.append(Meter::new(*next_tempo, status.clone(), 0, next_fade_out.clone()).with_norm(next_norm.clone()).with_gate(gate));
-                log::debug!("audio: queued gapless generation {generation} behind {after} (norm {gain:.3})");
-                queued = Some(Queued { generation, shared: s, fallback_duration_ms, fade_out: next_fade_out, song_ms: next_song_ms, norm: next_norm, cancelled, started });
+                let (next_fade_out, next_norm) = (
+                    Arc::new(AtomicU32::new(0)),
+                    Arc::new(AtomicU32::new(gain.to_bits())),
+                );
+                let (cancelled, started) = (
+                    Arc::new(AtomicBool::new(false)),
+                    Arc::new(AtomicBool::new(false)),
+                );
+                let gate = GaplessGate {
+                    generation,
+                    cancelled: cancelled.clone(),
+                    prev_failed,
+                    started: started.clone(),
+                    tx: tx.clone(),
+                };
+                player.append(
+                    Meter::new(*next_tempo, status.clone(), 0, next_fade_out.clone())
+                        .with_norm(next_norm.clone())
+                        .with_gate(gate),
+                );
+                log::debug!(
+                    "audio: queued gapless generation {generation} behind {after} (norm {gain:.3})"
+                );
+                queued = Some(Queued {
+                    generation,
+                    shared: s,
+                    fallback_duration_ms,
+                    fade_out: next_fade_out,
+                    song_ms: next_song_ms,
+                    norm: next_norm,
+                    cancelled,
+                    started,
+                });
             }
             Ok(AudioCmd::ClearNext) => {
                 if clear_queued(&mut queued, &mut prepare_sent, false) {
@@ -1259,8 +1535,14 @@ fn run(
                 }
                 let q = queued.take().unwrap();
                 // If the UI concurrently asked for a different song, don't override it.
-                if status.wanted_gen.compare_exchange(current, q.generation, Ordering::AcqRel, Ordering::Relaxed).is_err() {
-                    log::debug!("audio: dropping gapless generation {generation}, wanted_gen moved on");
+                if status
+                    .wanted_gen
+                    .compare_exchange(current, q.generation, Ordering::AcqRel, Ordering::Relaxed)
+                    .is_err()
+                {
+                    log::debug!(
+                        "audio: dropping gapless generation {generation}, wanted_gen moved on"
+                    );
                     clear(&mut player, &output);
                     if shared.as_ref().is_none_or(|c| !Arc::ptr_eq(c, &q.shared)) {
                         q.shared.cancel();
@@ -1268,7 +1550,12 @@ fn run(
                     current = 0;
                     continue;
                 }
-                let _ = status.staged_gen.compare_exchange(q.generation, 0, Ordering::AcqRel, Ordering::Relaxed);
+                let _ = status.staged_gen.compare_exchange(
+                    q.generation,
+                    0,
+                    Ordering::AcqRel,
+                    Ordering::Relaxed,
+                );
                 log::debug!("audio: gapless switched {current} -> {generation}");
                 if let Some(old) = shared.replace(q.shared.clone())
                     && !Arc::ptr_eq(&old, &q.shared)
@@ -1284,18 +1571,32 @@ fn run(
                 quiet_from = None;
                 ending_sent = false;
                 prepare_sent = false;
-                let dur_ms = if q.shared.duration_ms > 0 { q.shared.duration_ms } else { q.fallback_duration_ms };
+                let dur_ms = if q.shared.duration_ms > 0 {
+                    q.shared.duration_ms
+                } else {
+                    q.fallback_duration_ms
+                };
                 status.duration_ms.store(dur_ms, Ordering::Relaxed);
                 length = status.duration();
                 show_norm(&status, Some(&q.shared));
-                status.stream_ms.store(q.shared.duration_ms, Ordering::Relaxed);
+                status
+                    .stream_ms
+                    .store(q.shared.duration_ms, Ordering::Relaxed);
                 status.started_gen.store(q.generation, Ordering::Release);
                 status.set_position(song_pos(&song_ms).as_millis() as u64);
                 status.playing.store(true, Ordering::Relaxed);
-                let _ = events.send(AudioEvent::GaplessAdvanced { generation: q.generation });
+                let _ = events.send(AudioEvent::GaplessAdvanced {
+                    generation: q.generation,
+                });
                 wake();
             }
-            Ok(AudioCmd::Replace { generation, seek, decoder, at, seekable: s }) => {
+            Ok(AudioCmd::Replace {
+                generation,
+                seek,
+                decoder,
+                at,
+                seekable: s,
+            }) => {
                 if generation != current || seek != seek_seq {
                     continue;
                 }
@@ -1306,7 +1607,15 @@ fn run(
                 clear(&mut player, &output);
                 fade_out = Arc::new(AtomicU32::new(0));
                 song_ms = Arc::new(AtomicU64::new(0));
-                player.append(Meter::new(tempo(decoder, at, &song_ms), status.clone(), 0, fade_out.clone()).with_norm(norm.clone()));
+                player.append(
+                    Meter::new(
+                        tempo(decoder, at, &song_ms),
+                        status.clone(),
+                        0,
+                        fade_out.clone(),
+                    )
+                    .with_norm(norm.clone()),
+                );
                 if !paused {
                     player.play();
                 }
@@ -1325,7 +1634,11 @@ fn run(
                 // With the fade off, it's over in a few ms.
                 status.hushed.store(true, Ordering::Relaxed);
                 if !player.is_paused() && pause_at.is_none() {
-                    let after = if status.instant_pause.load(Ordering::Relaxed) { INSTANT_PAUSE_AFTER } else { PAUSE_AFTER };
+                    let after = if status.instant_pause.load(Ordering::Relaxed) {
+                        INSTANT_PAUSE_AFTER
+                    } else {
+                        PAUSE_AFTER
+                    };
                     pause_at = Some(Instant::now() + after);
                 }
                 status.playing.store(false, Ordering::Relaxed);
@@ -1361,10 +1674,17 @@ fn run(
                 clear_queued(&mut queued, &mut prepare_sent, true);
                 // Keeps playing at full volume until the next song starts (see `Start`).
                 // In real time, at the speed it's playing.
-                let left = length.map(|d| d.saturating_sub(song_pos(&song_ms)).div_f32(status.speed()));
+                let left =
+                    length.map(|d| d.saturating_sub(song_pos(&song_ms)).div_f32(status.speed()));
                 log::debug!("audio: handing off from generation {current}, {left:?} left");
                 let old = std::mem::replace(&mut player, Player::connect_new(&output.mixer));
-                fading.push(Fading { player: old, shared: shared.take(), norm: norm.clone(), out: fade_out.clone(), waiting: Some((Instant::now(), left)) });
+                fading.push(Fading {
+                    player: old,
+                    shared: shared.take(),
+                    norm: norm.clone(),
+                    out: fade_out.clone(),
+                    waiting: Some((Instant::now(), left)),
+                });
                 current = 0;
                 prepared_seek = Prepared::default();
                 status.playing.store(false, Ordering::Relaxed);
@@ -1383,8 +1703,15 @@ fn run(
                     log::debug!("audio: skipped mid-crossfade, cutting over");
                     if current != 0 && !player.is_paused() && !player.empty() {
                         fade_out.store(QUICK_FADE_MS, Ordering::Relaxed);
-                        let old = std::mem::replace(&mut player, Player::connect_new(&output.mixer));
-                        fading.push(Fading { player: old, shared: shared.take(), norm: norm.clone(), out: fade_out.clone(), waiting: None });
+                        let old =
+                            std::mem::replace(&mut player, Player::connect_new(&output.mixer));
+                        fading.push(Fading {
+                            player: old,
+                            shared: shared.take(),
+                            norm: norm.clone(),
+                            out: fade_out.clone(),
+                            waiting: None,
+                        });
                     } else {
                         clear(&mut player, &output);
                     }
@@ -1427,7 +1754,8 @@ fn run(
                 // device to take the seek, a new decoder (below) instead. Likewise for a
                 // podcast feed's file not all in memory: its seek reads at the new spot,
                 // which would wait on the download inside the device's callback.
-                let in_place = seekable && shared.as_ref().is_none_or(|s| !s.feed || s.is_complete());
+                let in_place =
+                    seekable && shared.as_ref().is_none_or(|s| !s.feed || s.is_complete());
                 if in_place && output.is_open() && player.try_seek(pos).is_ok() {
                     log::debug!("audio: seek to {pos:?} in place");
                     status.set_position(pos.as_millis() as u64);
@@ -1441,9 +1769,21 @@ fn run(
                 if let Some(s) = shared.clone() {
                     // One builder at a time, always for the latest seek: a burst of seeks
                     // (a jam catching up) mustn't pile up threads waiting on the download.
-                    *seek_job.lock().unwrap() = Some(SeekJob { shared: s, prepared: prepared_seek.clone(), pos, live, generation: current, seek: seek_seq });
+                    *seek_job.lock().unwrap() = Some(SeekJob {
+                        shared: s,
+                        prepared: prepared_seek.clone(),
+                        pos,
+                        live,
+                        generation: current,
+                        seek: seek_seq,
+                    });
                     if !seek_busy.swap(true, Ordering::AcqRel) {
-                        let (job, busy, tx, events) = (seek_job.clone(), seek_busy.clone(), tx.clone(), events.clone());
+                        let (job, busy, tx, events) = (
+                            seek_job.clone(),
+                            seek_busy.clone(),
+                            tx.clone(),
+                            events.clone(),
+                        );
                         std::thread::spawn(move || {
                             loop {
                                 let next = job.lock().unwrap().take();
@@ -1452,7 +1792,9 @@ fn run(
                                     None => {
                                         busy.store(false, Ordering::Release);
                                         // A seek that came in just now finds `busy` already false, or is taken here.
-                                        if job.lock().unwrap().is_none() || busy.swap(true, Ordering::AcqRel) {
+                                        if job.lock().unwrap().is_none()
+                                            || busy.swap(true, Ordering::AcqRel)
+                                        {
                                             break;
                                         }
                                     }
@@ -1474,7 +1816,10 @@ fn run(
                 output.open(tx.clone(), &status);
                 // The device itself went away, not a hiccup on the same one: pause, as
                 // unplugging headphones does, rather than carry on out of the speakers.
-                if output.device != was && !player.is_paused() && (current != 0 || !fading.is_empty()) {
+                if output.device != was
+                    && !player.is_paused()
+                    && (current != 0 || !fading.is_empty())
+                {
                     log::info!("audio: output device gone, pausing");
                     clear_queued(&mut queued, &mut prepare_sent, false);
                     status.hushed.store(true, Ordering::Relaxed);
@@ -1490,7 +1835,9 @@ fn run(
                 log::info!("audio: output device set to {id:?}");
                 output.preferred = id;
                 // A device let go while idle opens again with the next song.
-                if (output.is_open() || idle_since.is_none()) && (!output.is_open() || output.default_changed()) {
+                if (output.is_open() || idle_since.is_none())
+                    && (!output.is_open() || output.default_changed())
+                {
                     output.open(tx.clone(), &status);
                 }
             }
@@ -1498,17 +1845,26 @@ fn run(
                 let v = f32::from_bits(status.volume.load(Ordering::Relaxed));
                 let v = slider_gain(&status, v);
                 player.set_volume(v);
-                norm.store(norm_gain(&status, shared.as_deref()).to_bits(), Ordering::Relaxed);
+                norm.store(
+                    norm_gain(&status, shared.as_deref()).to_bits(),
+                    Ordering::Relaxed,
+                );
                 // The level may be what changed.
                 if shared.is_some() {
                     show_norm(&status, shared.as_deref());
                 }
                 if let Some(q) = &queued {
-                    q.norm.store(norm_gain(&status, Some(&q.shared)).to_bits(), Ordering::Relaxed);
+                    q.norm.store(
+                        norm_gain(&status, Some(&q.shared)).to_bits(),
+                        Ordering::Relaxed,
+                    );
                 }
                 for f in &fading {
                     f.player.set_volume(v);
-                    f.norm.store(norm_gain(&status, f.shared.as_deref()).to_bits(), Ordering::Relaxed);
+                    f.norm.store(
+                        norm_gain(&status, f.shared.as_deref()).to_bits(),
+                        Ordering::Relaxed,
+                    );
                 }
             }
             Err(crossbeam_channel::RecvTimeoutError::Timeout) => {}
@@ -1529,7 +1885,11 @@ fn run(
             let _ = tx.send(AudioCmd::DeviceLost);
         }
         // A pause has faded out (the quick way, if the fade was turned off on the way).
-        pause_at = pause_due(pause_at, status.instant_pause.load(Ordering::Relaxed), Instant::now());
+        pause_at = pause_due(
+            pause_at,
+            status.instant_pause.load(Ordering::Relaxed),
+            Instant::now(),
+        );
         if pause_at.is_some_and(|at| at <= Instant::now()) {
             pause_at = None;
             status.silence();
@@ -1549,15 +1909,23 @@ fn run(
         // Let go of the device once nothing has played for a while; playing opens it again.
         if (current != 0 || !fading.is_empty()) && !player.is_paused() {
             idle_since = None;
-        } else if idle_since.get_or_insert_with(Instant::now).elapsed() >= IDLE_CLOSE && output.is_open() {
+        } else if idle_since.get_or_insert_with(Instant::now).elapsed() >= IDLE_CLOSE
+            && output.is_open()
+        {
             log::info!("audio: nothing playing, letting go of the output device");
             output.close();
             output.device = None;
         }
         if !fading.is_empty() {
             // The next song is taking too long: don't hold this one up any longer.
-            for f in fading.iter_mut().filter(|f| f.waiting.is_some_and(|(at, _)| at.elapsed() > HANDOFF_WAIT)) {
-                log::debug!("audio: next song not ready, fading out over {} ms", f.start(status.crossfade_ms.load(Ordering::Relaxed)));
+            for f in fading
+                .iter_mut()
+                .filter(|f| f.waiting.is_some_and(|(at, _)| at.elapsed() > HANDOFF_WAIT))
+            {
+                log::debug!(
+                    "audio: next song not ready, fading out over {} ms",
+                    f.start(status.crossfade_ms.load(Ordering::Relaxed))
+                );
             }
             fading.retain(|f| !f.player.empty());
             if fading.is_empty() {
@@ -1570,7 +1938,9 @@ fn run(
             // Start the next song early, to crossfade into it. Not for songs barely
             // longer than the fade, nor while a pause fades out (it'd start the next one
             // playing). (The fade's in real time: more of the song when faster.)
-            let crossfade = Duration::from_millis(status.crossfade_ms.load(Ordering::Relaxed) as u64).mul_f32(status.speed());
+            let crossfade =
+                Duration::from_millis(status.crossfade_ms.load(Ordering::Relaxed) as u64)
+                    .mul_f32(status.speed());
             if !ending_sent
                 && !crossfade.is_zero()
                 && !status.hushed.load(Ordering::Relaxed)
@@ -1583,7 +1953,9 @@ fn run(
                 && shared.as_ref().is_some_and(|s| s.error().is_none() && !s.feed)
             {
                 ending_sent = true;
-                let _ = events.send(AudioEvent::Ending { generation: current });
+                let _ = events.send(AudioEvent::Ending {
+                    generation: current,
+                });
                 wake();
             }
             // Stage the next song's decoder ahead of the end so it chains sample-accurately.
@@ -1596,16 +1968,22 @@ fn run(
                 && !status.hushed.load(Ordering::Relaxed)
                 && let Some(d) = length
                 && pos + stage_before >= d
-                && shared.as_ref().is_some_and(|s| s.error().is_none() && !s.feed)
+                && shared
+                    .as_ref()
+                    .is_some_and(|s| s.error().is_none() && !s.feed)
             {
                 prepare_sent = true;
-                let _ = events.send(AudioEvent::PrepareNext { generation: current });
+                let _ = events.send(AudioEvent::PrepareNext {
+                    generation: current,
+                });
                 wake();
             }
             // Silence to the end (or before a hidden track): over now, as if it had ended.
             // Not once the next song chained behind it has started (the level and position
             // are still catching up to it), nor while a seek is on its way.
-            let next_started = queued.as_ref().is_some_and(|q| q.started.load(Ordering::Acquire));
+            let next_started = queued
+                .as_ref()
+                .is_some_and(|q| q.started.load(Ordering::Acquire));
             if status.skip_silence.load(Ordering::Relaxed)
                 && !status.hushed.load(Ordering::Relaxed)
                 && !next_started
@@ -1616,11 +1994,17 @@ fn run(
                     // The next song is chained behind for gapless: end only this one, and the
                     // next goes on from it without a gap, as at its real end.
                     if fade_out.load(Ordering::Relaxed) != QUICK_FADE_MS {
-                        log::info!("audio: silent from {:?} on, going on to the next song", quiet_from);
+                        log::info!(
+                            "audio: silent from {:?} on, going on to the next song",
+                            quiet_from
+                        );
                         fade_out.store(QUICK_FADE_MS, Ordering::Relaxed);
                     }
                 } else {
-                    log::info!("audio: silent from {:?} on, ending the song there", quiet_from);
+                    log::info!(
+                        "audio: silent from {:?} on, ending the song there",
+                        quiet_from
+                    );
                     clear(&mut player, &output);
                 }
             }
@@ -1630,8 +2014,14 @@ fn run(
                 clear_queued(&mut queued, &mut prepare_sent, true);
                 // A failed download ends the decoder early: that's not the song ending.
                 let event = match shared.as_ref().and_then(|s| s.failure()) {
-                    Some(failure) => AudioEvent::Interrupted { generation: current, at: song_pos(&song_ms), failure },
-                    None => AudioEvent::Finished { generation: current },
+                    Some(failure) => AudioEvent::Interrupted {
+                        generation: current,
+                        at: song_pos(&song_ms),
+                        failure,
+                    },
+                    None => AudioEvent::Finished {
+                        generation: current,
+                    },
                 };
                 let _ = events.send(event);
                 current = 0;
@@ -1652,19 +2042,31 @@ mod tests {
     fn alsa_listing() -> Vec<OutputDevice> {
         let generic = "HD-Audio Generic, ALC897 Analog";
         [
-            ("null", "Discard all samples (playback) or generate zero samples (capture)"),
-            ("samplerate", "Rate Converter Plugin Using Samplerate Library"),
+            (
+                "null",
+                "Discard all samples (playback) or generate zero samples (capture)",
+            ),
+            (
+                "samplerate",
+                "Rate Converter Plugin Using Samplerate Library",
+            ),
             ("jack", "JACK Audio Connection Kit"),
             ("pipewire", "PipeWire Sound Server"),
             ("pulse", "PulseAudio Sound Server"),
-            ("default", "Default ALSA Output (currently PipeWire Media Server)"),
+            (
+                "default",
+                "Default ALSA Output (currently PipeWire Media Server)",
+            ),
             ("hdmi:CARD=HDMI,DEV=0", "HDA ATI HDMI, DELL S2421HGF"),
             ("hdmi:CARD=HDMI,DEV=1", "HDA ATI HDMI, BenQ GW2490E"),
             ("usbstream:CARD=HDMI", "HDA ATI HDMI"),
             ("sysdefault:CARD=Generic", generic),
             ("front:CARD=Generic,DEV=0", generic),
             ("surround51:CARD=Generic,DEV=0", generic),
-            ("iec958:CARD=Generic,DEV=0", "HD-Audio Generic, ALC897 Digital"),
+            (
+                "iec958:CARD=Generic,DEV=0",
+                "HD-Audio Generic, ALC897 Digital",
+            ),
             ("hw:CARD=1,DEV=3", "HDA ATI HDMI, DELL S2421HGF"),
             ("plughw:CARD=1,DEV=3", "HDA ATI HDMI, DELL S2421HGF"),
             ("hw:CARD=2,DEV=0", generic),
@@ -1673,7 +2075,10 @@ mod tests {
             ("plughw:CARD=2,DEV=1", "HD-Audio Generic, ALC897 Digital"),
         ]
         .into_iter()
-        .map(|(pcm, name)| OutputDevice { id: format!("alsa:{pcm}"), name: name.into() })
+        .map(|(pcm, name)| OutputDevice {
+            id: format!("alsa:{pcm}"),
+            name: name.into(),
+        })
         .collect()
     }
 
@@ -1685,7 +2090,15 @@ mod tests {
     fn alsa_offers_each_output_once() {
         let offered = offered(alsa_listing(), None);
         // By name: "HD-Audio …" before "HDA …".
-        assert_eq!(ids(&offered), ["alsa:sysdefault:CARD=Generic", "alsa:iec958:CARD=Generic,DEV=0", "alsa:hdmi:CARD=HDMI,DEV=1", "alsa:hdmi:CARD=HDMI,DEV=0"]);
+        assert_eq!(
+            ids(&offered),
+            [
+                "alsa:sysdefault:CARD=Generic",
+                "alsa:iec958:CARD=Generic,DEV=0",
+                "alsa:hdmi:CARD=HDMI,DEV=1",
+                "alsa:hdmi:CARD=HDMI,DEV=0"
+            ]
+        );
         assert_eq!(offered[0].name, "HD-Audio Generic, ALC897 Analog");
     }
 
@@ -1696,16 +2109,30 @@ mod tests {
         for picked in ["alsa:hw:CARD=2,DEV=0", "alsa:pipewire"] {
             let offered = offered(alsa_listing(), Some(picked));
             assert!(ids(&offered).contains(&picked), "{picked}");
-            assert_eq!(offered.len(), if picked.contains("pipewire") { 5 } else { 4 }, "{picked}");
+            assert_eq!(
+                offered.len(),
+                if picked.contains("pipewire") { 5 } else { 4 },
+                "{picked}"
+            );
         }
     }
 
     #[test]
     fn other_systems_outputs_are_offered_as_they_are() {
-        let wasapi = |id: &str, name: &str| OutputDevice { id: id.into(), name: name.into() };
+        let wasapi = |id: &str, name: &str| OutputDevice {
+            id: id.into(),
+            name: name.into(),
+        };
         // Two of one name are two outputs, not one listed twice.
-        let all = vec![wasapi("wasapi:{b}", "Speakers (Realtek(R) Audio)"), wasapi("wasapi:{a}", "Headphones (WH-1000XM4)"), wasapi("wasapi:{c}", "Speakers (Realtek(R) Audio)")];
-        assert_eq!(ids(&offered(all, None)), ["wasapi:{a}", "wasapi:{b}", "wasapi:{c}"]);
+        let all = vec![
+            wasapi("wasapi:{b}", "Speakers (Realtek(R) Audio)"),
+            wasapi("wasapi:{a}", "Headphones (WH-1000XM4)"),
+            wasapi("wasapi:{c}", "Speakers (Realtek(R) Audio)"),
+        ];
+        assert_eq!(
+            ids(&offered(all, None)),
+            ["wasapi:{a}", "wasapi:{b}", "wasapi:{c}"]
+        );
     }
 
     #[test]
@@ -1730,16 +2157,23 @@ mod tests {
         audio.send(AudioCmd::SleepAt(None));
         let up = Instant::now();
         while !audio.tx.is_empty() {
-            assert!(up.elapsed() < Duration::from_secs(30), "the engine never started");
+            assert!(
+                up.elapsed() < Duration::from_secs(30),
+                "the engine never started"
+            );
             std::thread::sleep(Duration::from_millis(5));
         }
         // Called off: nothing happens at the time it was set for.
-        audio.send(AudioCmd::SleepAt(Some(Instant::now() + Duration::from_millis(500))));
+        audio.send(AudioCmd::SleepAt(Some(
+            Instant::now() + Duration::from_millis(500),
+        )));
         audio.send(AudioCmd::SleepAt(None));
         std::thread::sleep(Duration::from_millis(800));
         assert!(!audio.status.hushed.load(Ordering::Relaxed));
         // Idle, the engine still wakes for it.
-        audio.send(AudioCmd::SleepAt(Some(Instant::now() + Duration::from_millis(30))));
+        audio.send(AudioCmd::SleepAt(Some(
+            Instant::now() + Duration::from_millis(30),
+        )));
         std::thread::sleep(Duration::from_millis(300));
         assert!(audio.status.hushed.load(Ordering::Relaxed));
     }
@@ -1785,14 +2219,22 @@ mod tests {
     fn crossfade_ramps_mirror_each_other_and_end_the_fading_song() {
         use std::num::NonZero;
         // 1 kHz mono of full-scale samples: 1 ms = 1 sample.
-        let ones = || rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 1000]);
+        let ones = || {
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(1000).unwrap(),
+                vec![1.0; 1000],
+            )
+        };
         let status = Arc::new(AudioStatus::default());
         let out = Arc::new(AtomicU32::new(0));
         let mut incoming = Meter::new(ones(), status.clone(), 100, Arc::new(AtomicU32::new(0)));
         let mut outgoing = Meter::new(ones(), status, 0, out.clone());
         assert_eq!(outgoing.next(), Some(1.0));
         out.store(100, Ordering::Relaxed);
-        let (a, b): (Vec<f32>, Vec<f32>) = (0..100).map(|_| (incoming.next().unwrap(), outgoing.next().unwrap())).unzip();
+        let (a, b): (Vec<f32>, Vec<f32>) = (0..100)
+            .map(|_| (incoming.next().unwrap(), outgoing.next().unwrap()))
+            .unzip();
         assert_eq!(a[0], 0.0);
         assert_eq!(b[0], 1.0);
         // One comes up exactly as the other goes down.
@@ -1808,7 +2250,13 @@ mod tests {
     fn pausing_fades_out_and_playing_again_fades_back_from_there() {
         use std::num::NonZero;
         // 1 kHz mono of full-scale samples: 1 ms = 1 sample.
-        let ones = || rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 1000]);
+        let ones = || {
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(1000).unwrap(),
+                vec![1.0; 1000],
+            )
+        };
         let fade = PAUSE_FADE_MS as usize;
         let status = Arc::new(AudioStatus::default());
         let mut m = Meter::new(ones(), status.clone(), 0, Arc::new(AtomicU32::new(0)));
@@ -1818,7 +2266,10 @@ mod tests {
         assert!(down.windows(2).all(|w| w[1] < w[0]));
         assert!((down[fade / 2 - 1] - 0.5).abs() < 0.01);
         // A seek's new decoder put in now carries on from there.
-        assert!((Meter::new(ones(), status.clone(), 0, Arc::new(AtomicU32::new(0))).pause - 0.5).abs() < 0.01);
+        assert!(
+            (Meter::new(ones(), status.clone(), 0, Arc::new(AtomicU32::new(0))).pause - 0.5).abs()
+                < 0.01
+        );
         // Played again half way down: back up from there, not from silence or full.
         status.hushed.store(false, Ordering::Relaxed);
         let up: Vec<f32> = m.by_ref().take(fade / 2).collect();
@@ -1844,7 +2295,13 @@ mod tests {
     fn with_the_fade_off_pausing_and_playing_again_take_a_few_ms() {
         use std::num::NonZero;
         // 1 kHz mono of full-scale samples: 1 ms = 1 sample.
-        let ones = || rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 1000]);
+        let ones = || {
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(1000).unwrap(),
+                vec![1.0; 1000],
+            )
+        };
         let quick = INSTANT_FADE_MS as usize;
         let status = Arc::new(AudioStatus::default());
         status.instant_pause.store(true, Ordering::Relaxed);
@@ -1873,7 +2330,13 @@ mod tests {
     #[test]
     fn turning_the_fade_off_mid_pause_finishes_it_the_quick_way() {
         use std::num::NonZero;
-        let ones = || rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 1000]);
+        let ones = || {
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(1000).unwrap(),
+                vec![1.0; 1000],
+            )
+        };
         let status = Arc::new(AudioStatus::default());
         let mut m = Meter::new(ones(), status.clone(), 0, Arc::new(AtomicU32::new(0)));
         status.hushed.store(true, Ordering::Relaxed);
@@ -1899,14 +2362,24 @@ mod tests {
     #[test]
     fn a_pause_in_a_crossfade_fades_both_songs_and_keeps_the_crossfade() {
         use std::num::NonZero;
-        let ones = || rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(1000).unwrap(), vec![1.0; 2000]);
+        let ones = || {
+            rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(1000).unwrap(),
+                vec![1.0; 2000],
+            )
+        };
         let fade = PAUSE_FADE_MS as usize;
         let status = Arc::new(AudioStatus::default());
         let out = Arc::new(AtomicU32::new(0));
         let mut incoming = Meter::new(ones(), status.clone(), 1000, Arc::new(AtomicU32::new(0)));
         let mut outgoing = Meter::new(ones(), status.clone(), 0, out.clone());
         out.store(1000, Ordering::Relaxed);
-        let mut both = |n: usize| (0..n).map(|_| (incoming.next().unwrap(), outgoing.next().unwrap())).last();
+        let mut both = |n: usize| {
+            (0..n)
+                .map(|_| (incoming.next().unwrap(), outgoing.next().unwrap()))
+                .last()
+        };
         both(100);
         status.hushed.store(true, Ordering::Relaxed);
         assert_eq!(both(fade + 1), Some((0.0, 0.0)));
@@ -1921,37 +2394,69 @@ mod tests {
     #[test]
     fn emptying_the_player_doesnt_wait_on_a_device_let_go() {
         use std::num::NonZero;
-        let (mixer, source) = rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
+        let (mixer, source) =
+            rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
         // Let go of while paused: nothing pulls the mixer.
-        let output = Output { mixer, slot: Arc::new(std::sync::Mutex::new(Some(source))), sink: None, device: None, preferred: None, lost: Default::default(), checked: Instant::now() };
+        let output = Output {
+            mixer,
+            slot: Arc::new(std::sync::Mutex::new(Some(source))),
+            sink: None,
+            device: None,
+            preferred: None,
+            lost: Default::default(),
+            checked: Instant::now(),
+        };
         let mut player = Player::connect_new(&output.mixer);
         player.set_volume(0.5);
-        player.append(rodio::buffer::SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap(), vec![0.0; 96_000]));
+        player.append(rodio::buffer::SamplesBuffer::new(
+            NonZero::new(2).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            vec![0.0; 96_000],
+        ));
         player.pause();
         let (done, finished) = crossbeam_channel::bounded(1);
         std::thread::spawn(move || {
             clear(&mut player, &output);
             let _ = done.send((player.empty(), player.is_paused(), player.volume()));
         });
-        assert_eq!(finished.recv_timeout(Duration::from_secs(2)).ok(), Some((true, true, 0.5)));
+        assert_eq!(
+            finished.recv_timeout(Duration::from_secs(2)).ok(),
+            Some((true, true, 0.5))
+        );
     }
 
     #[test]
     fn emptying_the_player_doesnt_wait_on_a_stalled_device() {
         use std::num::NonZero;
-        let (mixer, source) = rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
+        let (mixer, source) =
+            rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
         // Playing, through a device that stopped pulling before it reported itself gone.
-        let output = Output { mixer, slot: Arc::new(std::sync::Mutex::new(None)), sink: None, device: None, preferred: None, lost: Default::default(), checked: Instant::now() };
+        let output = Output {
+            mixer,
+            slot: Arc::new(std::sync::Mutex::new(None)),
+            sink: None,
+            device: None,
+            preferred: None,
+            lost: Default::default(),
+            checked: Instant::now(),
+        };
         let mut player = Player::connect_new(&output.mixer);
         player.set_volume(0.25);
-        player.append(rodio::buffer::SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap(), vec![0.5; 96_000]));
+        player.append(rodio::buffer::SamplesBuffer::new(
+            NonZero::new(2).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            vec![0.5; 96_000],
+        ));
         player.play();
         let (done, finished) = crossbeam_channel::bounded(1);
         std::thread::spawn(move || {
             clear(&mut player, &output);
             let _ = done.send((player.empty(), player.is_paused(), player.volume()));
         });
-        assert_eq!(finished.recv_timeout(Duration::from_secs(2)).ok(), Some((true, true, 0.25)));
+        assert_eq!(
+            finished.recv_timeout(Duration::from_secs(2)).ok(),
+            Some((true, true, 0.25))
+        );
         // Once the device pulls again, the old song is gone within rodio's 5 ms check.
         let mut source = source;
         let tail: Vec<f32> = source.by_ref().take(9_600).skip(4_800).collect();
@@ -1964,15 +2469,45 @@ mod tests {
         let status = AudioStatus::default();
         status.eq.set(true, &eq::PRESETS[1].1, true);
         status.limit.store(true, Ordering::Relaxed);
-        let samples: Vec<f32> = (0..9_600).map(|k| (k as f32 * 0.03).sin() * if k % 2 == 0 { 1.2 } else { 0.4 }).collect();
-        let (mixer, source) = rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
-        mixer.add(rodio::buffer::SamplesBuffer::new(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap(), samples.clone()));
+        let samples: Vec<f32> = (0..9_600)
+            .map(|k| (k as f32 * 0.03).sin() * if k % 2 == 0 { 1.2 } else { 0.4 })
+            .collect();
+        let (mixer, source) =
+            rodio::mixer::mixer(NonZero::new(2).unwrap(), NonZero::new(48_000).unwrap());
+        mixer.add(rodio::buffer::SamplesBuffer::new(
+            NonZero::new(2).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            samples.clone(),
+        ));
         let slot = Arc::new(std::sync::Mutex::new(None));
-        let (eq, stereo, limiter) = (eq::Eq::new(status.eq.clone(), 48_000, 2), Some(stereo::Stereo::new(status.stereo.clone(), 48_000)), limiter::Limiter::new(status.limit.clone(), 48_000, 2));
-        let bridge = Bridge { inner: Some(source), slot: slot.clone(), frame: vec![0.0; 2], at: 0, eq, stereo, limiter };
-        let (mut eq, mut limiter) = (eq::Eq::new(status.eq.clone(), 48_000, 2), limiter::Limiter::new(status.limit.clone(), 48_000, 2));
-        let want = samples.iter().enumerate().map(|(n, s)| limiter.process(eq.process(*s, n % 2), n % 2));
-        assert!(bridge.take(samples.len()).map(f32::to_bits).eq(want.map(f32::to_bits)));
+        let (eq, stereo, limiter) = (
+            eq::Eq::new(status.eq.clone(), 48_000, 2),
+            Some(stereo::Stereo::new(status.stereo.clone(), 48_000)),
+            limiter::Limiter::new(status.limit.clone(), 48_000, 2),
+        );
+        let bridge = Bridge {
+            inner: Some(source),
+            slot: slot.clone(),
+            frame: vec![0.0; 2],
+            at: 0,
+            eq,
+            stereo,
+            limiter,
+        };
+        let (mut eq, mut limiter) = (
+            eq::Eq::new(status.eq.clone(), 48_000, 2),
+            limiter::Limiter::new(status.limit.clone(), 48_000, 2),
+        );
+        let want = samples
+            .iter()
+            .enumerate()
+            .map(|(n, s)| limiter.process(eq.process(*s, n % 2), n % 2));
+        assert!(
+            bridge
+                .take(samples.len())
+                .map(f32::to_bits)
+                .eq(want.map(f32::to_bits))
+        );
         // Given back once dropped.
         assert!(slot.lock().unwrap().is_some());
     }
@@ -1980,7 +2515,10 @@ mod tests {
     #[test]
     fn normalization_brings_loud_and_quiet_songs_to_the_level() {
         let (tx, _rx) = crossbeam_channel::unbounded();
-        let audio = AudioHandle { tx, status: Arc::new(AudioStatus::default()) };
+        let audio = AudioHandle {
+            tx,
+            status: Arc::new(AudioStatus::default()),
+        };
         let status = &audio.status;
         let loud = Shared::new(1, 0, Some(7.29), false, false);
         let quiet = Shared::new(1, 0, Some(-4.0), false, false);
@@ -2020,7 +2558,10 @@ mod tests {
     #[test]
     fn log_volume_keeps_loudness_when_switched() {
         let (tx, _rx) = crossbeam_channel::unbounded();
-        let audio = AudioHandle { tx, status: Arc::new(AudioStatus::default()) };
+        let audio = AudioHandle {
+            tx,
+            status: Arc::new(AudioStatus::default()),
+        };
         audio.set_volume(0.125);
         audio.set_log_volume(true);
         assert!((audio.volume() - 0.5).abs() < 1e-6);
@@ -2034,15 +2575,27 @@ mod tests {
     #[test]
     fn gapless_chains_without_a_silent_sample_and_glides_normalization_smoothly() {
         use std::num::NonZero;
-        let (mixer, mut source) = rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap());
+        let (mixer, mut source) =
+            rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap());
         let player = Player::connect_new(&mixer);
         player.set_volume(1.0);
         let status = Arc::new(AudioStatus::default());
         let (tx, rx) = unbounded();
         let started = Arc::new(AtomicBool::new(false));
-        let first = rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap(), vec![1.0; 128]);
-        let second = rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap(), vec![1.0; 2400]);
-        player.append(Meter::new(first, status.clone(), 0, Arc::new(AtomicU32::new(0))).with_norm(Arc::new(AtomicU32::new(0.5f32.to_bits()))));
+        let first = rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            vec![1.0; 128],
+        );
+        let second = rodio::buffer::SamplesBuffer::new(
+            NonZero::new(1).unwrap(),
+            NonZero::new(48_000).unwrap(),
+            vec![1.0; 2400],
+        );
+        player.append(
+            Meter::new(first, status.clone(), 0, Arc::new(AtomicU32::new(0)))
+                .with_norm(Arc::new(AtomicU32::new(0.5f32.to_bits()))),
+        );
         player.append(
             Meter::new(second, status.clone(), 0, Arc::new(AtomicU32::new(0)))
                 .with_norm(Arc::new(AtomicU32::new(0.25f32.to_bits())))
@@ -2060,7 +2613,12 @@ mod tests {
         // First 128 samples at 0.5; zero silent samples at the boundary; normalization glides
         // smoothly from 0.5 down to 0.25 without a step click.
         assert!(out[..128].iter().all(|&s| (s - 0.5).abs() < 1e-5));
-        assert!((out[128] - out[127]).abs() < 0.005, "step click at boundary: {} -> {}", out[127], out[128]);
+        assert!(
+            (out[128] - out[127]).abs() < 0.005,
+            "step click at boundary: {} -> {}",
+            out[127],
+            out[128]
+        );
         assert!(out[128..].iter().all(|s| (0.249..=0.501).contains(s)));
         assert!((out.last().copied().unwrap() - 0.25).abs() < 1e-4);
         assert!(started.load(Ordering::Acquire));
@@ -2071,22 +2629,40 @@ mod tests {
     fn cancelled_or_failed_gapless_track_plays_nothing() {
         use std::num::NonZero;
         for (cancel, fail) in [(true, false), (false, true)] {
-            let (mixer, mut source) = rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap());
+            let (mixer, mut source) =
+                rodio::mixer::mixer(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap());
             let player = Player::connect_new(&mixer);
             player.set_volume(1.0);
             let status = Arc::new(AudioStatus::default());
             let (tx, rx) = unbounded();
             let started = Arc::new(AtomicBool::new(false));
-            let first = rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap(), vec![0.8; 64]);
-            let second = rodio::buffer::SamplesBuffer::new(NonZero::new(1).unwrap(), NonZero::new(48_000).unwrap(), vec![0.4; 64]);
-            player.append(Meter::new(first, status.clone(), 0, Arc::new(AtomicU32::new(0))));
-            player.append(Meter::new(second, status.clone(), 0, Arc::new(AtomicU32::new(0))).with_gate(GaplessGate {
-                generation: 2,
-                cancelled: Arc::new(AtomicBool::new(cancel)),
-                prev_failed: Arc::new(AtomicBool::new(fail)),
-                started: started.clone(),
-                tx,
-            }));
+            let first = rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(48_000).unwrap(),
+                vec![0.8; 64],
+            );
+            let second = rodio::buffer::SamplesBuffer::new(
+                NonZero::new(1).unwrap(),
+                NonZero::new(48_000).unwrap(),
+                vec![0.4; 64],
+            );
+            player.append(Meter::new(
+                first,
+                status.clone(),
+                0,
+                Arc::new(AtomicU32::new(0)),
+            ));
+            player.append(
+                Meter::new(second, status.clone(), 0, Arc::new(AtomicU32::new(0))).with_gate(
+                    GaplessGate {
+                        generation: 2,
+                        cancelled: Arc::new(AtomicBool::new(cancel)),
+                        prev_failed: Arc::new(AtomicBool::new(fail)),
+                        started: started.clone(),
+                        tx,
+                    },
+                ),
+            );
             player.play();
             let out: Vec<f32> = source.by_ref().take(128).collect();
             assert!(out[..64].iter().all(|&s| (s - 0.8).abs() < 1e-5));

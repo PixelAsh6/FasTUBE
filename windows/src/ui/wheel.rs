@@ -74,7 +74,13 @@ impl Glide {
     /// Rewrites one frame's `events`, at frame time `time` (seconds). `predicted_dt` paces
     /// a wheel glide, as it always has. Returns whether a glide is still going, which
     /// needs another frame.
-    pub(super) fn filter(&mut self, events: &mut Vec<Event>, time: f64, predicted_dt: f32, viewport_h: f32) -> bool {
+    pub(super) fn filter(
+        &mut self,
+        events: &mut Vec<Event>,
+        time: f64,
+        predicted_dt: f32,
+        viewport_h: f32,
+    ) -> bool {
         // How long this frame's events took to come in. A swipe's first frame is woken by
         // its first event, so however long the window sat idle before, it counts one frame.
         let gap = ((time - self.last_time) as f32).clamp(0.001, SPEED_WINDOW as f32);
@@ -86,10 +92,20 @@ impl Glide {
                 if !(modifiers.command || modifiers.ctrl))
         });
         for e in std::mem::take(events) {
-            let Event::MouseWheel { unit, delta, phase, modifiers, source } = e else {
+            let Event::MouseWheel {
+                unit,
+                delta,
+                phase,
+                modifiers,
+                source,
+            } = e
+            else {
                 // A click or a key press stops a coast. On Wayland, fingers resting on the
                 // touchpad send nothing, so that's the other way to stop one.
-                if matches!(e, Event::PointerButton { pressed: true, .. } | Event::Key { pressed: true, .. }) {
+                if matches!(
+                    e,
+                    Event::PointerButton { pressed: true, .. } | Event::Key { pressed: true, .. }
+                ) {
                     self.stop_coast();
                 }
                 events.push(e);
@@ -118,7 +134,13 @@ impl Glide {
                         TouchPhase::End => {}
                         TouchPhase::Start => {
                             events.push(e);
-                            events.push(Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers, source });
+                            events.push(Event::MouseWheel {
+                                unit,
+                                delta,
+                                phase: TouchPhase::Move,
+                                modifiers,
+                                source,
+                            });
                         }
                         _ => events.push(e),
                     }
@@ -126,7 +148,13 @@ impl Glide {
                 }
                 MouseWheelUnit::Point => {
                     let delta = delta * TOUCHPAD_SCALE;
-                    let e = Event::MouseWheel { unit, delta, phase, modifiers, source };
+                    let e = Event::MouseWheel {
+                        unit,
+                        delta,
+                        phase,
+                        modifiers,
+                        source,
+                    };
                     match phase {
                         TouchPhase::Start => {
                             // Fingers on the touchpad stop a coast (a wheel glide plays
@@ -136,7 +164,13 @@ impl Glide {
                             self.swipe.clear();
                             self.swipe.push((time, first_gap, delta));
                             events.push(e);
-                            events.push(Event::MouseWheel { unit, delta, phase: TouchPhase::Move, modifiers, source });
+                            events.push(Event::MouseWheel {
+                                unit,
+                                delta,
+                                phase: TouchPhase::Move,
+                                modifiers,
+                                source,
+                            });
                         }
                         TouchPhase::Move => {
                             // A swipe after a mouse-wheel notch comes without a Start, and
@@ -146,7 +180,13 @@ impl Glide {
                             self.swipe.retain(|(t, ..)| *t > time - SPEED_WINDOW);
                             let gap = if self.swipe.is_empty() {
                                 self.stop_coast();
-                                events.push(Event::MouseWheel { unit, delta: Vec2::ZERO, phase: TouchPhase::Start, modifiers, source });
+                                events.push(Event::MouseWheel {
+                                    unit,
+                                    delta: Vec2::ZERO,
+                                    phase: TouchPhase::Start,
+                                    modifiers,
+                                    source,
+                                });
                                 first_gap
                             } else {
                                 gap
@@ -193,7 +233,11 @@ impl Glide {
             return false;
         }
         // A coast slows down in real time, however fast the frames come.
-        let dt = if self.coasting { gap.min(0.05) } else { predicted_dt.clamp(0.001, 0.05) };
+        let dt = if self.coasting {
+            gap.min(0.05)
+        } else {
+            predicted_dt.clamp(0.001, 0.05)
+        };
         let step = self.pending * (1.0 - (-dt / self.tau).exp());
         self.pending -= step;
         events.push(Event::MouseWheel {
@@ -219,10 +263,17 @@ impl Glide {
 /// they took to come in (the oldest one over the frame gap before it). `swipe` is in time
 /// order.
 fn lift_off_speed(swipe: &[(f64, f32, Vec2)], time: f64) -> Vec2 {
-    let Some(i) = swipe.iter().position(|(t, ..)| *t > time - SPEED_WINDOW) else { return Vec2::ZERO };
+    let Some(i) = swipe.iter().position(|(t, ..)| *t > time - SPEED_WINDOW) else {
+        return Vec2::ZERO;
+    };
     let (first, gap, _) = swipe[i];
-    let speed = swipe[i..].iter().fold(Vec2::ZERO, |sum, (.., d)| sum + *d) / ((time - first) as f32 + gap);
-    if speed.length() > MAX_SPEED { speed * (MAX_SPEED / speed.length()) } else { speed }
+    let speed =
+        swipe[i..].iter().fold(Vec2::ZERO, |sum, (.., d)| sum + *d) / ((time - first) as f32 + gap);
+    if speed.length() > MAX_SPEED {
+        speed * (MAX_SPEED / speed.length())
+    } else {
+        speed
+    }
 }
 
 #[cfg(test)]
@@ -233,7 +284,13 @@ mod tests {
     const FRAME: f32 = 1.0 / 60.0;
 
     fn wheel(unit: MouseWheelUnit, phase: TouchPhase, y: f32) -> Event {
-        Event::MouseWheel { unit, delta: vec2(0.0, y), phase, modifiers: Modifiers::NONE, source: MouseWheelSource::Unknown }
+        Event::MouseWheel {
+            unit,
+            delta: vec2(0.0, y),
+            phase,
+            modifiers: Modifiers::NONE,
+            source: MouseWheelSource::Unknown,
+        }
     }
 
     fn pad(phase: TouchPhase, y: f32) -> Event {
@@ -242,7 +299,10 @@ mod tests {
 
     /// A glide that coasts, with a frame already drawn at time 0.
     fn glide() -> Glide {
-        let mut g = Glide { kinetic: true, ..Glide::default() };
+        let mut g = Glide {
+            kinetic: true,
+            ..Glide::default()
+        };
         g.filter(&mut Vec::new(), 0.0, FRAME, 800.0);
         g
     }
@@ -251,10 +311,17 @@ mod tests {
     /// the delta a Start carries as egui does (not at all).
     fn frame(g: &mut Glide, mut events: Vec<Event>, time: f64) -> f32 {
         g.filter(&mut events, time, FRAME, 800.0);
-        events.iter().map(|e| match e {
-            Event::MouseWheel { delta, phase: TouchPhase::Move, .. } => delta.y,
-            _ => 0.0,
-        }).sum()
+        events
+            .iter()
+            .map(|e| match e {
+                Event::MouseWheel {
+                    delta,
+                    phase: TouchPhase::Move,
+                    ..
+                } => delta.y,
+                _ => 0.0,
+            })
+            .sum()
     }
 
     /// Runs frames until the glide stops (at most 10 s of them); returns the distance.
@@ -266,7 +333,16 @@ mod tests {
             if !g.filter(&mut events, time, FRAME, 800.0) {
                 break;
             }
-            total += events.iter().map(|e| if let Event::MouseWheel { delta, .. } = e { delta.y } else { 0.0 }).sum::<f32>();
+            total += events
+                .iter()
+                .map(|e| {
+                    if let Event::MouseWheel { delta, .. } = e {
+                        delta.y
+                    } else {
+                        0.0
+                    }
+                })
+                .sum::<f32>();
         }
         total
     }
@@ -274,7 +350,11 @@ mod tests {
     #[test]
     fn a_wheel_notch_glides_its_whole_distance() {
         let mut g = glide();
-        let first = frame(&mut g, vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)], 1.0);
+        let first = frame(
+            &mut g,
+            vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)],
+            1.0,
+        );
         // The first step is a frame's share, as before: predicted_dt paces a wheel glide.
         let share = NOTCH_PX * (1.0 - (-FRAME / GLIDE).exp());
         assert!((first + share).abs() < 0.01, "{first}");
@@ -303,16 +383,25 @@ mod tests {
     fn a_touchpad_swipe_scrolls_every_move_then_coasts() {
         let (touching, coast) = swipe(0.0);
         // Every move counts, scaled up, the Start's too: egui would drop that one.
-        assert!((touching + 120.0 * TOUCHPAD_SCALE).abs() < 0.5, "{touching}");
+        assert!(
+            (touching + 120.0 * TOUCHPAD_SCALE).abs() < 0.5,
+            "{touching}"
+        );
         // Then the swipe's speed × COAST more, in the same direction: the idle second
         // before the swipe doesn't slow it.
-        assert!((coast + 1200.0 * TOUCHPAD_SCALE * COAST).abs() < 50.0, "{coast}");
+        assert!(
+            (coast + 1200.0 * TOUCHPAD_SCALE * COAST).abs() < 50.0,
+            "{coast}"
+        );
     }
 
     #[test]
     fn fingers_that_stop_before_lifting_dont_coast() {
         let (touching, coast) = swipe(0.5);
-        assert!((touching + 120.0 * TOUCHPAD_SCALE).abs() < 0.5, "{touching}");
+        assert!(
+            (touching + 120.0 * TOUCHPAD_SCALE).abs() < 0.5,
+            "{touching}"
+        );
         assert_eq!(coast, 0.0);
     }
 
@@ -322,7 +411,10 @@ mod tests {
         // 150 px over 120 ms and a frame, not 125 px per 1/60 s.
         let mut g = glide();
         let mut moved = frame(&mut g, vec![pad(TouchPhase::Start, -25.0)], 1.0);
-        let rest = (0..5).map(|_| pad(TouchPhase::Move, -25.0)).chain([pad(TouchPhase::End, 0.0)]).collect();
+        let rest = (0..5)
+            .map(|_| pad(TouchPhase::Move, -25.0))
+            .chain([pad(TouchPhase::End, 0.0)])
+            .collect();
         moved += frame(&mut g, rest, 1.12);
         // Past the fingers' 150 px, the coast (which starts in the slow frame).
         let coast = moved + settle(&mut g, 1.12) + 150.0 * TOUCHPAD_SCALE;
@@ -334,7 +426,11 @@ mod tests {
     fn a_whole_swipe_in_one_frame_coasts_no_faster_than_a_hard_flick() {
         // It can't tell how long the swipe took, so it counts a frame: the cap holds it.
         let mut g = glide();
-        let swipe = [pad(TouchPhase::Start, -25.0)].into_iter().chain((0..5).map(|_| pad(TouchPhase::Move, -25.0))).chain([pad(TouchPhase::End, 0.0)]).collect();
+        let swipe = [pad(TouchPhase::Start, -25.0)]
+            .into_iter()
+            .chain((0..5).map(|_| pad(TouchPhase::Move, -25.0)))
+            .chain([pad(TouchPhase::End, 0.0)])
+            .collect();
         let coast = frame(&mut g, swipe, 1.0) + 150.0 * TOUCHPAD_SCALE + settle(&mut g, 1.0);
         assert!((coast + MAX_SPEED * COAST).abs() < 50.0, "{coast}");
     }
@@ -363,8 +459,19 @@ mod tests {
 
     #[test]
     fn a_click_or_a_key_press_stops_a_coast() {
-        let click = Event::PointerButton { pos: egui::pos2(10.0, 10.0), button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE };
-        let key = Event::Key { key: egui::Key::ArrowDown, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
+        let click = Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: Modifiers::NONE,
+        };
+        let key = Event::Key {
+            key: egui::Key::ArrowDown,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
         for e in [click, key] {
             let mut g = coasting();
             let mut out = vec![e.clone()];
@@ -374,16 +481,33 @@ mod tests {
         }
         // Letting go of a button doesn't: the press already did, or there was no coast.
         let mut g = coasting();
-        let release = Event::PointerButton { pos: egui::pos2(10.0, 10.0), button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE };
+        let release = Event::PointerButton {
+            pos: egui::pos2(10.0, 10.0),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: Modifiers::NONE,
+        };
         assert!(g.filter(&mut vec![release], 0.15, FRAME, 800.0));
     }
 
     #[test]
     fn a_click_or_a_key_press_leaves_a_wheel_glide_alone() {
         let mut g = glide();
-        let first = frame(&mut g, vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)], 1.0);
-        let key = Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE };
-        let total = first + frame(&mut g, vec![key], 1.0 + f64::from(FRAME)) + settle(&mut g, 1.0 + f64::from(FRAME));
+        let first = frame(
+            &mut g,
+            vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)],
+            1.0,
+        );
+        let key = Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let total = first
+            + frame(&mut g, vec![key], 1.0 + f64::from(FRAME))
+            + settle(&mut g, 1.0 + f64::from(FRAME));
         assert!((total + NOTCH_PX).abs() < 0.5, "{total}");
     }
 
@@ -392,13 +516,20 @@ mod tests {
         // A notch, then a swipe starting while it glides: both scroll their whole way, the
         // swipe scaled as a touchpad's (it starts, so it isn't the wheel's).
         let mut g = glide();
-        let mut total = frame(&mut g, vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)], 1.0);
+        let mut total = frame(
+            &mut g,
+            vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)],
+            1.0,
+        );
         let t = 1.0 + f64::from(FRAME);
         total += frame(&mut g, vec![pad(TouchPhase::Start, -10.0)], t);
         // The fingers stop a while before lifting, so the swipe itself doesn't coast.
         total += frame(&mut g, vec![pad(TouchPhase::End, 0.0)], t + 0.5);
         total += settle(&mut g, t + 0.5);
-        assert!((total + NOTCH_PX + 10.0 * TOUCHPAD_SCALE).abs() < 0.5, "{total}");
+        assert!(
+            (total + NOTCH_PX + 10.0 * TOUCHPAD_SCALE).abs() < 0.5,
+            "{total}"
+        );
     }
 
     #[test]
@@ -406,7 +537,16 @@ mod tests {
         let mut g = glide();
         let mut events = vec![pad(TouchPhase::Move, -5.0)];
         g.filter(&mut events, 1.0, FRAME, 800.0);
-        let phases: Vec<_> = events.iter().map(|e| if let Event::MouseWheel { phase, .. } = e { *phase } else { unreachable!() }).collect();
+        let phases: Vec<_> = events
+            .iter()
+            .map(|e| {
+                if let Event::MouseWheel { phase, .. } = e {
+                    *phase
+                } else {
+                    unreachable!()
+                }
+            })
+            .collect();
         assert_eq!(phases, [TouchPhase::Start, TouchPhase::Move]);
         // Once it's going, a move is just a move.
         let mut events = vec![pad(TouchPhase::Move, -5.0)];
@@ -417,7 +557,11 @@ mod tests {
     #[test]
     fn a_wheel_notch_stops_a_coast_and_glides_alone() {
         let mut g = coasting();
-        let total = frame(&mut g, vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)], 0.15) + settle(&mut g, 0.15);
+        let total = frame(
+            &mut g,
+            vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)],
+            0.15,
+        ) + settle(&mut g, 0.15);
         assert!((total + NOTCH_PX).abs() < 0.5, "{total}");
     }
 
@@ -425,7 +569,10 @@ mod tests {
     fn a_high_res_wheels_part_notches_scroll_unscaled() {
         let mut g = glide();
         // A part notch ahead of the notch in its frame, then one later in the spin.
-        let spin = vec![pad(TouchPhase::Move, -1.25), wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)];
+        let spin = vec![
+            pad(TouchPhase::Move, -1.25),
+            wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0),
+        ];
         let mut out = spin.clone();
         g.filter(&mut out, 1.0, FRAME, 800.0);
         assert_eq!(out[0], spin[0]);
@@ -435,14 +582,20 @@ mod tests {
         assert_eq!(out[0], part[0]);
         // A touchpad after a pause scales up again, with or without a Start.
         settle(&mut g, 1.1);
-        assert!((frame(&mut g, vec![pad(TouchPhase::Move, -4.0)], 3.0) + 4.0 * TOUCHPAD_SCALE).abs() < 0.01);
+        assert!(
+            (frame(&mut g, vec![pad(TouchPhase::Move, -4.0)], 3.0) + 4.0 * TOUCHPAD_SCALE).abs()
+                < 0.01
+        );
     }
 
     #[test]
     fn a_high_res_wheels_first_part_notch_scrolls_too() {
         // A wheel's first event comes as a Start, here with its first notch in one frame.
         let mut g = glide();
-        let spin = vec![pad(TouchPhase::Start, -1.25), wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)];
+        let spin = vec![
+            pad(TouchPhase::Start, -1.25),
+            wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0),
+        ];
         let total = frame(&mut g, spin, 1.0) + settle(&mut g, 1.0);
         assert!((total + 1.25 + NOTCH_PX).abs() < 0.5, "{total}");
     }
@@ -451,13 +604,23 @@ mod tests {
     /// scrolls in each.
     fn egui_scroll(g: &mut Glide, frames: Vec<(f64, Vec<Event>)>) -> Vec<f32> {
         let ctx = egui::Context::default();
-        frames.into_iter().map(|(time, mut events)| {
-            g.filter(&mut events, time, FRAME, 800.0);
-            let raw = egui::RawInput { time: Some(time), predicted_dt: FRAME, events, ..Default::default() };
-            let mut scrolled = 0.0;
-            ctx.run_pass(raw, |ctx| scrolled = ctx.input(|i| i.smooth_scroll_delta.y)).textures_delta.clear();
-            scrolled
-        }).collect()
+        frames
+            .into_iter()
+            .map(|(time, mut events)| {
+                g.filter(&mut events, time, FRAME, 800.0);
+                let raw = egui::RawInput {
+                    time: Some(time),
+                    predicted_dt: FRAME,
+                    events,
+                    ..Default::default()
+                };
+                let mut scrolled = 0.0;
+                ctx.run_pass(raw, |ctx| scrolled = ctx.input(|i| i.smooth_scroll_delta.y))
+                    .textures_delta
+                    .clear();
+                scrolled
+            })
+            .collect()
     }
 
     #[test]
@@ -466,7 +629,14 @@ mod tests {
         // egui doesn't smooth it like a wheel's.
         let mut g = glide();
         let f = f64::from(FRAME);
-        let s = egui_scroll(&mut g, vec![(1.0, vec![pad(TouchPhase::Start, -10.0)]), (1.0 + f, vec![pad(TouchPhase::Move, -10.0)]), (1.3, vec![pad(TouchPhase::Move, -10.0)])]);
+        let s = egui_scroll(
+            &mut g,
+            vec![
+                (1.0, vec![pad(TouchPhase::Start, -10.0)]),
+                (1.0 + f, vec![pad(TouchPhase::Move, -10.0)]),
+                (1.3, vec![pad(TouchPhase::Move, -10.0)]),
+            ],
+        );
         assert!((s[2] + 10.0 * TOUCHPAD_SCALE).abs() < 0.01, "{s:?}");
     }
 
@@ -474,16 +644,37 @@ mod tests {
     fn a_swipe_taken_for_the_wheels_keeps_its_last_moves() {
         // A touchpad right after a notch: its moves pass as the wheel's, and its End
         // stays out of egui, which would drop the moves in its frame.
-        let notch = (1.0, vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)]);
+        let notch = (
+            1.0,
+            vec![wheel(MouseWheelUnit::Line, TouchPhase::Move, -1.0)],
+        );
         let glide_alone = egui_scroll(&mut glide(), vec![notch.clone(), (1.05, vec![])]);
-        let with_swipe = egui_scroll(&mut glide(), vec![notch, (1.05, vec![pad(TouchPhase::Move, -4.0), pad(TouchPhase::End, 0.0)])]);
-        assert!((with_swipe[1] - glide_alone[1] + 4.0).abs() < 0.01, "{with_swipe:?} vs {glide_alone:?}");
+        let with_swipe = egui_scroll(
+            &mut glide(),
+            vec![
+                notch,
+                (
+                    1.05,
+                    vec![pad(TouchPhase::Move, -4.0), pad(TouchPhase::End, 0.0)],
+                ),
+            ],
+        );
+        assert!(
+            (with_swipe[1] - glide_alone[1] + 4.0).abs() < 0.01,
+            "{with_swipe:?} vs {glide_alone:?}"
+        );
     }
 
     #[test]
     fn zooming_stops_a_coast_and_passes_untouched() {
         let mut g = coasting();
-        let zoom = vec![Event::MouseWheel { unit: MouseWheelUnit::Line, delta: vec2(0.0, 1.0), phase: TouchPhase::Move, modifiers: Modifiers::CTRL, source: MouseWheelSource::Wheel }];
+        let zoom = vec![Event::MouseWheel {
+            unit: MouseWheelUnit::Line,
+            delta: vec2(0.0, 1.0),
+            phase: TouchPhase::Move,
+            modifiers: Modifiers::CTRL,
+            source: MouseWheelSource::Wheel,
+        }];
         let mut out = zoom.clone();
         assert!(!g.filter(&mut out, 0.15, FRAME, 800.0));
         assert_eq!(out, zoom);
@@ -491,8 +682,15 @@ mod tests {
 
     #[test]
     fn without_kinetic_touchpad_events_pass_untouched() {
-        let mut g = Glide { kinetic: false, ..Glide::default() };
-        let events = vec![pad(TouchPhase::Start, -5.0), pad(TouchPhase::Move, -5.0), pad(TouchPhase::End, 0.0)];
+        let mut g = Glide {
+            kinetic: false,
+            ..Glide::default()
+        };
+        let events = vec![
+            pad(TouchPhase::Start, -5.0),
+            pad(TouchPhase::Move, -5.0),
+            pad(TouchPhase::End, 0.0),
+        ];
         let mut out = events.clone();
         assert!(!g.filter(&mut out, 0.0, FRAME, 800.0));
         assert_eq!(out, events);

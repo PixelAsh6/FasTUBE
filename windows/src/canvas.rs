@@ -23,17 +23,36 @@ const DAY: u64 = 86_400;
 fn normalize(s: &str) -> String {
     use unicode_normalization::UnicodeNormalization;
     use unicode_normalization::char::is_combining_mark;
-    let plain: String = s.nfd().filter(|c| !is_combining_mark(*c)).flat_map(char::to_lowercase).map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+    let plain: String = s
+        .nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .map(|c| if c.is_alphanumeric() { c } else { ' ' })
+        .collect();
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// The artists credited in one line ("A, B & C feat. D").
 fn split_artists(line: &str) -> Vec<String> {
     let mut s = format!(" {} ", line.to_lowercase());
-    for sep in [",", "&", " × ", " x ", " feat. ", " feat ", " ft. ", " ft ", " featuring ", " with "] {
+    for sep in [
+        ",",
+        "&",
+        " × ",
+        " x ",
+        " feat. ",
+        " feat ",
+        " ft. ",
+        " ft ",
+        " featuring ",
+        " with ",
+    ] {
         s = s.replace(sep, "\u{1}");
     }
-    s.split('\u{1}').map(normalize).filter(|a| !a.is_empty()).collect()
+    s.split('\u{1}')
+        .map(normalize)
+        .filter(|a| !a.is_empty())
+        .collect()
 }
 
 /// The title without "(feat. …)", "[Live]", " - Remastered 2011" and the like.
@@ -50,7 +69,11 @@ fn clean_title(title: &str) -> String {
         }
     }
     let out = out.trim();
-    if out.is_empty() { title.to_owned() } else { out.to_owned() }
+    if out.is_empty() {
+        title.to_owned()
+    } else {
+        out.to_owned()
+    }
 }
 
 /// The same song, give or take what [`clean_title`] leaves out. Not a prefix: "Love" isn't
@@ -68,7 +91,17 @@ fn same_artists(wanted: &[String], credited: &str) -> bool {
 
 fn compilation(album: &str) -> bool {
     let a = album.to_lowercase();
-    ["playlist", "essentials", "dj mix", "mixed", "apple music", "today's hits", "set list"].iter().any(|w| a.contains(w))
+    [
+        "playlist",
+        "essentials",
+        "dj mix",
+        "mixed",
+        "apple music",
+        "today's hits",
+        "set list",
+    ]
+    .iter()
+    .any(|w| a.contains(w))
 }
 
 // ---------------------------------------------------------------------------- Apple Music
@@ -79,11 +112,17 @@ struct Token {
     retry_after: u64,
 }
 
-static TOKEN: Mutex<Token> = Mutex::new(Token { jwt: None, expires: 0, retry_after: 0 });
+static TOKEN: Mutex<Token> = Mutex::new(Token {
+    jwt: None,
+    expires: 0,
+    retry_after: 0,
+});
 
 /// The JWT in `jwt`'s payload: when it expires (s), if it reads.
 fn jwt_expiry(jwt: &str) -> Option<u64> {
-    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(jwt.split('.').nth(1)?.trim_end_matches('=')).ok()?;
+    let payload = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(jwt.split('.').nth(1)?.trim_end_matches('='))
+        .ok()?;
     serde_json::from_slice::<serde_json::Value>(&payload).ok()?["exp"].as_u64()
 }
 
@@ -100,13 +139,39 @@ async fn apple_token(http: &reqwest::Client) -> Option<String> {
         }
     }
     let found = async {
-        let html = http.get("https://music.apple.com/us/browse").header("User-Agent", UA).send().await.ok()?.text().await.ok()?;
-        let mut scripts: Vec<&str> = html.match_indices("/assets/index").filter_map(|(at, _)| html[at..].split(['"', '\'']).next()).filter(|p| p.ends_with(".js")).collect();
+        let html = http
+            .get("https://music.apple.com/us/browse")
+            .header("User-Agent", UA)
+            .send()
+            .await
+            .ok()?
+            .text()
+            .await
+            .ok()?;
+        let mut scripts: Vec<&str> = html
+            .match_indices("/assets/index")
+            .filter_map(|(at, _)| html[at..].split(['"', '\'']).next())
+            .filter(|p| p.ends_with(".js"))
+            .collect();
         scripts.dedup();
         for path in scripts {
-            let Ok(js) = async { http.get(format!("https://music.apple.com{path}")).header("User-Agent", UA).send().await?.text().await }.await else { continue };
+            let Ok(js) = async {
+                http.get(format!("https://music.apple.com{path}"))
+                    .header("User-Agent", UA)
+                    .send()
+                    .await?
+                    .text()
+                    .await
+            }
+            .await
+            else {
+                continue;
+            };
             let pick = js.match_indices("eyJ").find_map(|(at, _)| {
-                let jwt: String = js[at..].chars().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.')).collect();
+                let jwt: String = js[at..]
+                    .chars()
+                    .take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    .collect();
                 (jwt.split('.').count() == 3).then_some(())?;
                 jwt_expiry(&jwt).filter(|e| *e > now).map(|e| (jwt, e))
             });
@@ -120,7 +185,11 @@ async fn apple_token(http: &reqwest::Client) -> Option<String> {
     let mut t = TOKEN.lock().unwrap();
     match found {
         Some((jwt, expires)) => {
-            *t = Token { jwt: Some(jwt.clone()), expires, retry_after: 0 };
+            *t = Token {
+                jwt: Some(jwt.clone()),
+                expires,
+                retry_after: 0,
+            };
             Some(jwt)
         }
         None => {
@@ -132,13 +201,32 @@ async fn apple_token(http: &reqwest::Client) -> Option<String> {
 
 /// The square clip in an `editorialVideo`, else the tall one.
 fn motion(video: &serde_json::Value) -> Option<String> {
-    let link = |k: &str| ["video", "videoUrl", "hlsUrl", "url"].iter().find_map(|f| video[k][f].as_str()).filter(|u| !u.is_empty()).map(str::to_owned);
-    ["motionDetailSquare", "motionSquareVideo1x1", "motionDetailTall", "motionTallVideo3x4"].iter().find_map(|k| link(k))
+    let link = |k: &str| {
+        ["video", "videoUrl", "hlsUrl", "url"]
+            .iter()
+            .find_map(|f| video[k][f].as_str())
+            .filter(|u| !u.is_empty())
+            .map(str::to_owned)
+    };
+    [
+        "motionDetailSquare",
+        "motionSquareVideo1x1",
+        "motionDetailTall",
+        "motionTallVideo3x4",
+    ]
+    .iter()
+    .find_map(|k| link(k))
 }
 
 /// The album's id in a song's web address: `…/album/<name>/<id>?i=<song>`.
 fn album_id(url: &str) -> Option<String> {
-    let id = url.split("/album/").nth(1)?.split('?').next()?.rsplit('/').next()?;
+    let id = url
+        .split("/album/")
+        .nth(1)?
+        .split('?')
+        .next()?
+        .rsplit('/')
+        .next()?;
     (!id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())).then(|| id.to_owned())
 }
 
@@ -147,21 +235,50 @@ async fn apple(http: &reqwest::Client, track: &Track) -> Option<String> {
     let title = clean_title(&track.title);
     let artist = track.artists.first()?.name.clone();
     let wanted = split_artists(&artist);
-    let album = track.album.as_ref().map(|a| a.name.as_str()).filter(|a| !a.is_empty() && !title.to_lowercase().contains(&a.to_lowercase()));
-    let term = [Some(artist.as_str()), Some(title.as_str()), album].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    let album = track
+        .album
+        .as_ref()
+        .map(|a| a.name.as_str())
+        .filter(|a| !a.is_empty() && !title.to_lowercase().contains(&a.to_lowercase()));
+    let term = [Some(artist.as_str()), Some(title.as_str()), album]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ");
     let get = |url: String| {
         let token = token.clone();
         async move {
-            let r = http.get(url).header("User-Agent", UA).header("Authorization", format!("Bearer {token}")).header("Origin", "https://music.apple.com").header("Referer", "https://music.apple.com/").timeout(Duration::from_secs(15)).send().await.ok()?;
-            r.error_for_status().ok()?.json::<serde_json::Value>().await.ok()
+            let r = http
+                .get(url)
+                .header("User-Agent", UA)
+                .header("Authorization", format!("Bearer {token}"))
+                .header("Origin", "https://music.apple.com")
+                .header("Referer", "https://music.apple.com/")
+                .timeout(Duration::from_secs(15))
+                .send()
+                .await
+                .ok()?;
+            r.error_for_status()
+                .ok()?
+                .json::<serde_json::Value>()
+                .await
+                .ok()
         }
     };
     let mut url = url::Url::parse("https://amp-api.music.apple.com/v1/catalog/us/search").ok()?;
-    url.query_pairs_mut().append_pair("term", &term).append_pair("types", "songs").append_pair("limit", "10").append_pair("extend", "editorialVideo").append_pair("include", "albums");
+    url.query_pairs_mut()
+        .append_pair("term", &term)
+        .append_pair("types", "songs")
+        .append_pair("limit", "10")
+        .append_pair("extend", "editorialVideo")
+        .append_pair("include", "albums");
     let found = get(url.into()).await?;
     for hit in found["results"]["songs"]["data"].as_array()? {
         let a = &hit["attributes"];
-        if compilation(a["albumName"].as_str().unwrap_or("")) || !same_artists(&wanted, a["artistName"].as_str().unwrap_or("")) || !same_title(a["name"].as_str().unwrap_or(""), &title) {
+        if compilation(a["albumName"].as_str().unwrap_or(""))
+            || !same_artists(&wanted, a["artistName"].as_str().unwrap_or(""))
+            || !same_title(a["name"].as_str().unwrap_or(""), &title)
+        {
             continue;
         }
         if let Some(clip) = motion(&a["editorialVideo"]) {
@@ -169,8 +286,20 @@ async fn apple(http: &reqwest::Client, track: &Track) -> Option<String> {
         }
         // The song's album has the clip, more often than the song itself. Search results
         // seldom carry the album's link: its id is also in the song's own web address.
-        let Some(id) = hit["relationships"]["albums"]["data"][0]["id"].as_str().map(str::to_owned).or_else(|| album_id(a["url"].as_str()?)) else { continue };
-        let Some(album) = get(format!("https://amp-api.music.apple.com/v1/catalog/us/albums/{id}?extend=editorialVideo")).await else { continue };
+        let Some(id) = hit["relationships"]["albums"]["data"][0]["id"]
+            .as_str()
+            .map(str::to_owned)
+            .or_else(|| album_id(a["url"].as_str()?))
+        else {
+            continue;
+        };
+        let Some(album) = get(format!(
+            "https://amp-api.music.apple.com/v1/catalog/us/albums/{id}?extend=editorialVideo"
+        ))
+        .await
+        else {
+            continue;
+        };
         if let Some(clip) = motion(&album["data"][0]["attributes"]["editorialVideo"]) {
             return Some(clip);
         }
@@ -190,7 +319,12 @@ struct Entry {
 impl Entry {
     /// Found clips are trusted for a month (links do move), misses for a few days.
     fn fresh(&self, now: u64) -> bool {
-        now.saturating_sub(self.at) < if self.clip.is_some() { 30 * DAY } else { 3 * DAY }
+        now.saturating_sub(self.at)
+            < if self.clip.is_some() {
+                30 * DAY
+            } else {
+                3 * DAY
+            }
     }
 }
 
@@ -207,7 +341,10 @@ fn with_index<R>(data_dir: &Path, f: impl FnOnce(&mut Index) -> R) -> R {
     let mut g = INDEX.lock().unwrap();
     let index = g.get_or_insert_with(|| {
         let path = data_dir.join("animated_covers.json");
-        let songs = std::fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let songs = std::fs::read(&path)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         Index { path, songs }
     });
     f(index)
@@ -220,24 +357,39 @@ pub async fn find(http: &reqwest::Client, data_dir: &Path, track: &Track) -> Opt
         return Some(url);
     }
     let now = crate::unix_secs();
-    if let Some(e) = with_index(data_dir, |i| i.songs.get(&track.id).filter(|e| e.fresh(now)).cloned()) {
+    if let Some(e) = with_index(data_dir, |i| {
+        i.songs.get(&track.id).filter(|e| e.fresh(now)).cloned()
+    }) {
         return e.clip;
     }
     let clip = apple(http, track).await;
-    log::info!("animated cover of {}: {}", track.id, if clip.is_some() { "found" } else { "none" });
+    log::info!(
+        "animated cover of {}: {}",
+        track.id,
+        if clip.is_some() { "found" } else { "none" }
+    );
     let snapshot = with_index(data_dir, |i| {
         // Offline or a hiccup: the clip already known stays.
         if clip.is_some() || i.songs.get(&track.id).is_none_or(|e| e.clip.is_none()) {
-            i.songs.insert(track.id.clone(), Entry { clip: clip.clone(), at: now });
+            i.songs.insert(
+                track.id.clone(),
+                Entry {
+                    clip: clip.clone(),
+                    at: now,
+                },
+            );
         }
         if i.songs.len() > MAX_ENTRIES {
-            let mut by_age: Vec<(u64, String)> = i.songs.iter().map(|(k, e)| (e.at, k.clone())).collect();
+            let mut by_age: Vec<(u64, String)> =
+                i.songs.iter().map(|(k, e)| (e.at, k.clone())).collect();
             by_age.sort();
             for (_, k) in by_age.into_iter().take(i.songs.len() - MAX_ENTRIES) {
                 i.songs.remove(&k);
             }
         }
-        serde_json::to_vec(&i.songs).ok().map(|b| (i.path.clone(), b))
+        serde_json::to_vec(&i.songs)
+            .ok()
+            .map(|b| (i.path.clone(), b))
     });
     if let Some((path, bytes)) = snapshot {
         let tmp = path.with_extension("json.tmp");
@@ -245,7 +397,11 @@ pub async fn find(http: &reqwest::Client, data_dir: &Path, track: &Track) -> Opt
             let _ = std::fs::rename(&tmp, &path);
         }
     }
-    clip.or_else(|| with_index(data_dir, |i| i.songs.get(&track.id).and_then(|e| e.clip.clone())))
+    clip.or_else(|| {
+        with_index(data_dir, |i| {
+            i.songs.get(&track.id).and_then(|e| e.clip.clone())
+        })
+    })
 }
 
 // ---------------------------------------------------------------------------- the clip
@@ -271,7 +427,9 @@ fn attr<'a>(line: &'a str, key: &str) -> Option<&'a str> {
     while let Some(at) = rest.find(key) {
         let before = rest[..at].chars().last();
         let after = &rest[at + key.len()..];
-        if matches!(before, None | Some(',' | ':')) && let Some(v) = after.strip_prefix('=') {
+        if matches!(before, None | Some(',' | ':'))
+            && let Some(v) = after.strip_prefix('=')
+        {
             return Some(match v.strip_prefix('"') {
                 Some(q) => q.split('"').next().unwrap_or(""),
                 None => v.split(',').next().unwrap_or(""),
@@ -286,11 +444,25 @@ fn variants(master: &str) -> Vec<Variant> {
     let mut out = Vec::new();
     let mut lines = master.lines().map(str::trim);
     while let Some(line) = lines.next() {
-        let Some(info) = line.strip_prefix("#EXT-X-STREAM-INF:") else { continue };
-        let Some(uri) = lines.find(|l| !l.is_empty() && !l.starts_with('#')) else { break };
-        let side = attr(info, "RESOLUTION").and_then(|r| r.split_once('x')).and_then(|(w, h)| Some(w.parse::<u32>().ok()?.min(h.parse().ok()?))).unwrap_or(0);
+        let Some(info) = line.strip_prefix("#EXT-X-STREAM-INF:") else {
+            continue;
+        };
+        let Some(uri) = lines.find(|l| !l.is_empty() && !l.starts_with('#')) else {
+            break;
+        };
+        let side = attr(info, "RESOLUTION")
+            .and_then(|r| r.split_once('x'))
+            .and_then(|(w, h)| Some(w.parse::<u32>().ok()?.min(h.parse().ok()?)))
+            .unwrap_or(0);
         let h264 = attr(info, "CODECS").is_none_or(|c| c.contains("avc1"));
-        out.push(Variant { uri: uri.to_owned(), side, bandwidth: attr(info, "BANDWIDTH").and_then(|b| b.parse().ok()).unwrap_or(0), h264 });
+        out.push(Variant {
+            uri: uri.to_owned(),
+            side,
+            bandwidth: attr(info, "BANDWIDTH")
+                .and_then(|b| b.parse().ok())
+                .unwrap_or(0),
+            h264,
+        });
     }
     out
 }
@@ -300,16 +472,27 @@ fn variants(master: &str) -> Vec<Variant> {
 /// with size, and the cover shows no more.
 fn pick(variants: &[Variant], side: u32) -> Option<&Variant> {
     let avc = variants.iter().filter(|v| v.h264);
-    let fits = avc.clone().filter(|v| v.side >= side).min_by_key(|v| (v.side, std::cmp::Reverse(v.bandwidth)));
+    let fits = avc
+        .clone()
+        .filter(|v| v.side >= side)
+        .min_by_key(|v| (v.side, std::cmp::Reverse(v.bandwidth)));
     fits.or_else(|| avc.max_by_key(|v| (v.side, v.bandwidth)))
 }
 
 /// A media playlist's init segment and media files. Apple's give every segment as a byte
 /// range of one file: each file is listed once, whole, which holds those segments in order.
 fn media(playlist: &str) -> Option<(String, Vec<String>)> {
-    let init = playlist.lines().find_map(|l| l.trim().strip_prefix("#EXT-X-MAP:")).and_then(|m| attr(m, "URI"))?.to_owned();
+    let init = playlist
+        .lines()
+        .find_map(|l| l.trim().strip_prefix("#EXT-X-MAP:"))
+        .and_then(|m| attr(m, "URI"))?
+        .to_owned();
     let mut files: Vec<String> = Vec::new();
-    for line in playlist.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for line in playlist
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         if !files.iter().any(|f| f == line) {
             files.push(line.to_owned());
         }
@@ -320,7 +503,10 @@ fn media(playlist: &str) -> Option<(String, Vec<String>)> {
 /// Bytes of an MP4 up to the end of its `moov`, the part a decoder sets up from.
 fn head_len(file: &[u8]) -> usize {
     let mut at = 0;
-    while let Some(size) = file.get(at..at + 8).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize) {
+    while let Some(size) = file
+        .get(at..at + 8)
+        .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
+    {
         if size < 8 || at + size > file.len() {
             break;
         }
@@ -337,18 +523,50 @@ static LAST: Mutex<Option<(String, u32, Arc<Clip>)>> = Mutex::new(None);
 
 /// Fetches the clip at `url` (an HLS playlist), in the rendition for `side` px.
 pub async fn load(http: &reqwest::Client, url: &str, side: u32) -> anyhow::Result<Arc<Clip>> {
-    if let Some((_, _, clip)) = LAST.lock().unwrap().as_ref().filter(|(u, s, _)| u == url && *s == side) {
+    if let Some((_, _, clip)) = LAST
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(u, s, _)| u == url && *s == side)
+    {
         return Ok(clip.clone());
     }
     let base = url::Url::parse(url)?;
-    let text = |u: url::Url| async move { anyhow::Ok(http.get(u).header("User-Agent", UA).timeout(Duration::from_secs(20)).send().await?.error_for_status()?.text().await?) };
-    let bytes = |u: url::Url| async move { anyhow::Ok(http.get(u).header("User-Agent", UA).timeout(Duration::from_secs(30)).send().await?.error_for_status()?.bytes().await?.to_vec()) };
+    let text = |u: url::Url| async move {
+        anyhow::Ok(
+            http.get(u)
+                .header("User-Agent", UA)
+                .timeout(Duration::from_secs(20))
+                .send()
+                .await?
+                .error_for_status()?
+                .text()
+                .await?,
+        )
+    };
+    let bytes = |u: url::Url| async move {
+        anyhow::Ok(
+            http.get(u)
+                .header("User-Agent", UA)
+                .timeout(Duration::from_secs(30))
+                .send()
+                .await?
+                .error_for_status()?
+                .bytes()
+                .await?
+                .to_vec(),
+        )
+    };
     let mut playlist_url = base.clone();
     let mut playlist = text(base.clone()).await?;
     let all = variants(&playlist);
     if !all.is_empty() {
         let v = pick(&all, side).ok_or_else(|| anyhow::anyhow!("no H.264 rendition"))?;
-        log::info!("animated cover: {}px rendition of {} for {side}px", v.side, all.len());
+        log::info!(
+            "animated cover: {}px rendition of {} for {side}px",
+            v.side,
+            all.len()
+        );
         playlist_url = base.join(&v.uri)?;
         playlist = text(playlist_url.clone()).await?;
     }
@@ -362,8 +580,15 @@ pub async fn load(http: &reqwest::Client, url: &str, side: u32) -> anyhow::Resul
         Some(i) => out[i][..head_len(&out[i])].to_vec(),
         None => bytes(playlist_url.join(&init)?).await?,
     };
-    log::info!("animated cover: {} file(s), {} KB", files.len(), out.iter().map(Vec::len).sum::<usize>() / 1024);
-    let clip = Arc::new(Clip { init, segments: out });
+    log::info!(
+        "animated cover: {} file(s), {} KB",
+        files.len(),
+        out.iter().map(Vec::len).sum::<usize>() / 1024
+    );
+    let clip = Arc::new(Clip {
+        init,
+        segments: out,
+    });
     *LAST.lock().unwrap() = Some((url.to_owned(), side, clip.clone()));
     Ok(clip)
 }
@@ -383,7 +608,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let songs = [
             ("Espresso", "Sabrina Carpenter", "Short n' Sweet"),
-            ("BIRDS OF A FEATHER", "Billie Eilish", "HIT ME HARD AND SOFT"),
+            (
+                "BIRDS OF A FEATHER",
+                "Billie Eilish",
+                "HIT ME HARD AND SOFT",
+            ),
             ("Blinding Lights", "The Weeknd", "After Hours"),
             ("APT.", "ROSÉ", "rosie"),
             ("Not Like Us", "Kendrick Lamar", "Not Like Us"),
@@ -400,22 +629,39 @@ mod tests {
             ("Vampire", "Olivia Rodrigo", "GUTS"),
         ];
         let t0 = std::time::Instant::now();
-        println!("token: {}", if apple_token(&http).await.is_some() { "ok" } else { "NONE" });
+        println!(
+            "token: {}",
+            if apple_token(&http).await.is_some() {
+                "ok"
+            } else {
+                "NONE"
+            }
+        );
         println!("token took {} ms", t0.elapsed().as_millis());
         let mut found = 0;
         for (i, (title, artist, album)) in songs.iter().enumerate() {
             let track = Track {
                 id: format!("live{i}"),
                 title: (*title).into(),
-                artists: vec![crate::model::Link { name: (*artist).into(), id: None }],
-                album: Some(crate::model::Link { name: (*album).into(), id: None }),
+                artists: vec![crate::model::Link {
+                    name: (*artist).into(),
+                    id: None,
+                }],
+                album: Some(crate::model::Link {
+                    name: (*album).into(),
+                    id: None,
+                }),
                 ..Default::default()
             };
             let t = std::time::Instant::now();
             let clip = find(&http, &dir, &track).await;
             let ms = t.elapsed().as_millis();
             let cached = std::time::Instant::now();
-            assert_eq!(find(&http, &dir, &track).await, clip, "the second ask comes from the index");
+            assert_eq!(
+                find(&http, &dir, &track).await,
+                clip,
+                "the second ask comes from the index"
+            );
             let again = cached.elapsed().as_micros();
             print!("{title:22} {artist:18} {ms:>5} ms (again {again} µs)  ");
             let Some(url) = clip else {
@@ -423,9 +669,27 @@ mod tests {
                 continue;
             };
             found += 1;
-            let master = http.get(&url).header("User-Agent", UA).send().await.unwrap().text().await.unwrap();
+            let master = http
+                .get(&url)
+                .header("User-Agent", UA)
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
             let v = variants(&master);
-            let list: Vec<String> = v.iter().map(|v| format!("{}{}@{}k", v.side, if v.h264 { "" } else { "(hevc)" }, v.bandwidth / 1000)).collect();
+            let list: Vec<String> = v
+                .iter()
+                .map(|v| {
+                    format!(
+                        "{}{}@{}k",
+                        v.side,
+                        if v.h264 { "" } else { "(hevc)" },
+                        v.bandwidth / 1000
+                    )
+                })
+                .collect();
             println!("{} renditions: {}", v.len(), list.join(" "));
         }
         println!("{found} of {} have a clip", songs.len());
@@ -435,16 +699,28 @@ mod tests {
     #[test]
     fn titles_and_artists_match_across_scripts_and_credits() {
         assert!(same_title("Espresso", "espresso"));
-        assert!(same_title("Bohemian Rhapsody (Remastered 2011)", "Bohemian Rhapsody"));
+        assert!(same_title(
+            "Bohemian Rhapsody (Remastered 2011)",
+            "Bohemian Rhapsody"
+        ));
         assert!(same_title("Café", "Cafe"));
-        assert!(same_title("Stairway to Heaven - Remaster", "Stairway to Heaven"));
+        assert!(same_title(
+            "Stairway to Heaven - Remaster",
+            "Stairway to Heaven"
+        ));
         assert!(!same_title("Love Is Lonely", "Love"));
         // Non-Latin titles keep their letters, so they can't come out empty and match anything.
         assert!(same_title("Звезда", "звезда"));
         assert!(!same_title("Звезда", "Ночь"));
-        assert_eq!(clean_title("Die With A Smile (feat. Bruno Mars)"), "Die With A Smile");
+        assert_eq!(
+            clean_title("Die With A Smile (feat. Bruno Mars)"),
+            "Die With A Smile"
+        );
         assert!(same_artists(&split_artists("ROSÉ"), "ROSÉ & Bruno Mars"));
-        assert!(same_artists(&split_artists("Lady Gaga"), "Lady Gaga, Bruno Mars"));
+        assert!(same_artists(
+            &split_artists("Lady Gaga"),
+            "Lady Gaga, Bruno Mars"
+        ));
         assert!(!same_artists(&split_artists("Bruno"), "Bruno Mars"));
         assert!(!same_artists(&[], "Anyone"));
     }
@@ -462,11 +738,13 @@ mod tests {
         assert_eq!(pick(&v, 600).unwrap().uri, "h720.m3u8");
         assert_eq!(pick(&v, 400).unwrap().uri, "h480.m3u8");
         // Apple has several bitrates of one size: the best of them.
-        let ladder = variants("#EXT-X-STREAM-INF:BANDWIDTH=937000,CODECS=\"avc1.640020\",RESOLUTION=486x486
+        let ladder = variants(
+            "#EXT-X-STREAM-INF:BANDWIDTH=937000,CODECS=\"avc1.640020\",RESOLUTION=486x486
 lo.m3u8
 #EXT-X-STREAM-INF:BANDWIDTH=1819000,CODECS=\"avc1.640020\",RESOLUTION=486x486
 hi.m3u8
-");
+",
+        );
         assert_eq!(pick(&ladder, 470).unwrap().uri, "hi.m3u8");
         // Bigger than any: the biggest H.264, not the HEVC.
         assert_eq!(pick(&v, 2000).unwrap().uri, "h1080.m3u8");
@@ -475,17 +753,46 @@ hi.m3u8
     #[test]
     fn a_media_playlist_gives_its_init_and_segments() {
         let p = "#EXTM3U\n#EXT-X-VERSION:7\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.0,\nseg0.m4s\n#EXTINF:4.0,\nseg1.m4s\n#EXT-X-ENDLIST\n";
-        assert_eq!(media(p), Some(("init.mp4".to_owned(), vec!["seg0.m4s".to_owned(), "seg1.m4s".to_owned()])));
+        assert_eq!(
+            media(p),
+            Some((
+                "init.mp4".to_owned(),
+                vec!["seg0.m4s".to_owned(), "seg1.m4s".to_owned()]
+            ))
+        );
         assert_eq!(media("#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n"), None);
         // Byte ranges of one file: the file once.
         let ranged = "#EXTM3U\n#EXT-X-MAP:URI=\"clip.mp4\",BYTERANGE=\"900@0\"\n#EXT-X-BYTERANGE:5000@900\n#EXTINF:4.0,\nclip.mp4\n#EXT-X-BYTERANGE:5000@5900\n#EXTINF:4.0,\nclip.mp4\n";
-        assert_eq!(media(ranged), Some(("clip.mp4".to_owned(), vec!["clip.mp4".to_owned()])));
-        let file = [&[0, 0, 0, 12][..], b"ftyp", &[1, 2, 3, 4], &[0, 0, 0, 9], b"moov", &[5], &[0, 0, 0, 8], b"moof"].concat();
+        assert_eq!(
+            media(ranged),
+            Some(("clip.mp4".to_owned(), vec!["clip.mp4".to_owned()]))
+        );
+        let file = [
+            &[0, 0, 0, 12][..],
+            b"ftyp",
+            &[1, 2, 3, 4],
+            &[0, 0, 0, 9],
+            b"moov",
+            &[5],
+            &[0, 0, 0, 8],
+            b"moof",
+        ]
+        .concat();
         assert_eq!(head_len(&file), 21);
         assert_eq!(head_len(&file[..12]), 12);
-        assert_eq!(attr("BANDWIDTH=1,AVERAGE-BANDWIDTH=2", "BANDWIDTH"), Some("1"));
+        assert_eq!(
+            attr("BANDWIDTH=1,AVERAGE-BANDWIDTH=2", "BANDWIDTH"),
+            Some("1")
+        );
         assert_eq!(attr("AVERAGE-BANDWIDTH=2", "BANDWIDTH"), None);
-        assert_eq!(album_id("https://music.apple.com/us/album/espresso/1739079974?i=1739079976").as_deref(), Some("1739079974"));
-        assert_eq!(album_id("https://music.apple.com/us/song/espresso/1739079976"), None);
+        assert_eq!(
+            album_id("https://music.apple.com/us/album/espresso/1739079974?i=1739079976")
+                .as_deref(),
+            Some("1739079974")
+        );
+        assert_eq!(
+            album_id("https://music.apple.com/us/song/espresso/1739079976"),
+            None
+        );
     }
 }

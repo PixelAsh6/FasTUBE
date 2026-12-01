@@ -60,7 +60,9 @@ fn query_param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
 
 /// The first jam link among the process arguments.
 pub fn from_args() -> Option<String> {
-    std::env::args_os().skip(1).find_map(|a| parse(&a.to_string_lossy()))
+    std::env::args_os()
+        .skip(1)
+        .find_map(|a| parse(&a.to_string_lossy()))
 }
 
 /// Queue a code for the UI (e.g. from the launch arguments).
@@ -103,7 +105,13 @@ fn pipe_name() -> String {
     let user: String = std::env::var("USERNAME")
         .unwrap_or_default()
         .chars()
-        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     format!(r"\\.\pipe\fastube-jam-{user}{}", profile_suffix())
 }
@@ -126,7 +134,11 @@ fn profile_suffix() -> String {
 /// temp dir. Empty or relative counts as unset: either would put the socket in the
 /// working directory. (`has_root` is the same as absolute on Linux, and testable on Windows.)
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn runtime_dir(xdg: Option<std::ffi::OsString>, tmp: &std::path::Path, uid: u32) -> std::path::PathBuf {
+fn runtime_dir(
+    xdg: Option<std::ffi::OsString>,
+    tmp: &std::path::Path,
+    uid: u32,
+) -> std::path::PathBuf {
     match xdg.map(std::path::PathBuf::from) {
         Some(dir) if dir.has_root() => dir,
         _ => tmp.join(format!("fastube-{uid}")),
@@ -165,7 +177,11 @@ mod unix {
     /// jam codes), and the app would never open.
     fn dir() -> Option<PathBuf> {
         let uid = unsafe { libc::getuid() };
-        let dir = super::runtime_dir(std::env::var_os("XDG_RUNTIME_DIR"), &std::env::temp_dir(), uid);
+        let dir = super::runtime_dir(
+            std::env::var_os("XDG_RUNTIME_DIR"),
+            &std::env::temp_dir(),
+            uid,
+        );
         // The temp-dir fallback may not exist yet. If it does, the check below decides.
         let _ = std::fs::DirBuilder::new().mode(0o700).create(&dir);
         match private_dir(&dir, uid) {
@@ -181,7 +197,9 @@ mod unix {
     pub(super) fn private_dir(dir: &Path, uid: u32) -> std::io::Result<()> {
         let meta = std::fs::symlink_metadata(dir)?;
         if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-            return Err(std::io::Error::other("not a private directory of this user"));
+            return Err(std::io::Error::other(
+                "not a private directory of this user",
+            ));
         }
         Ok(())
     }
@@ -189,7 +207,10 @@ mod unix {
     /// The socket and its lock file in `dir`.
     pub(super) fn paths(dir: &Path) -> (PathBuf, PathBuf) {
         let name = format!("fastube-jam{}", super::profile_suffix());
-        (dir.join(format!("{name}.sock")), dir.join(format!("{name}.lock")))
+        (
+            dir.join(format!("{name}.sock")),
+            dir.join(format!("{name}.lock")),
+        )
     }
 
     /// Hand `code` to a running instance. True if one took it.
@@ -199,7 +220,10 @@ mod unix {
 
     pub(super) fn forward_at(dir: &Path, code: &str) -> bool {
         match UnixStream::connect(paths(dir).0) {
-            Ok(mut stream) => stream.write_all(format!("{code}\n").as_bytes()).and_then(|()| stream.flush()).is_ok(),
+            Ok(mut stream) => stream
+                .write_all(format!("{code}\n").as_bytes())
+                .and_then(|()| stream.flush())
+                .is_ok(),
             // Nobody is listening: no running copy, or a socket a crash left behind.
             Err(_) => false,
         }
@@ -219,7 +243,13 @@ mod unix {
         // The lock, not the socket file, says who serves, and it goes with the process.
         // So a socket left by a crash is stale, and a copy started alongside a live one
         // leaves that one's socket alone.
-        let lock = match std::fs::OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(&lock) {
+        let lock = match std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .mode(0o600)
+            .open(&lock)
+        {
             Ok(lock) => lock,
             Err(e) => {
                 log::warn!("single-instance lock: {e}");
@@ -238,10 +268,12 @@ mod unix {
                 return false;
             }
         };
-        let spawned = std::thread::Builder::new().name("deeplink".into()).spawn(move || {
-            let _lock = lock;
-            serve(listener, wake)
-        });
+        let spawned = std::thread::Builder::new()
+            .name("deeplink".into())
+            .spawn(move || {
+                let _lock = lock;
+                serve(listener, wake)
+            });
         if let Err(e) = spawned {
             log::warn!("single-instance listener: {e}");
             return false;
@@ -291,10 +323,12 @@ mod win {
     use std::io::Write;
 
     use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE};
-    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile};
+    use windows::Win32::Storage::FileSystem::{
+        FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile,
+    };
     use windows::Win32::System::Pipes::{
-        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE,
-        PIPE_WAIT,
+        ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE,
+        PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
     };
     use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
     use windows::core::HSTRING;
@@ -308,10 +342,15 @@ mod win {
         for _ in 0..20 {
             match std::fs::OpenOptions::new().write(true).open(&name) {
                 Ok(mut pipe) => {
-                    return pipe.write_all(format!("{code}\n").as_bytes()).and_then(|_| pipe.flush()).is_ok();
+                    return pipe
+                        .write_all(format!("{code}\n").as_bytes())
+                        .and_then(|_| pipe.flush())
+                        .is_ok();
                 }
                 // ERROR_PIPE_BUSY: another client is mid-handoff.
-                Err(e) if e.raw_os_error() == Some(231) => std::thread::sleep(std::time::Duration::from_millis(50)),
+                Err(e) if e.raw_os_error() == Some(231) => {
+                    std::thread::sleep(std::time::Duration::from_millis(50))
+                }
                 // No server (ERROR_FILE_NOT_FOUND) or anything else: nobody to hand to.
                 Err(_) => return false,
             }
@@ -349,11 +388,16 @@ mod win {
         };
         if handle.is_invalid() {
             // ERROR_ACCESS_DENIED here means another instance already serves it.
-            log::info!("jam link pipe not served by this instance: {}", windows::core::Error::from_thread());
+            log::info!(
+                "jam link pipe not served by this instance: {}",
+                windows::core::Error::from_thread()
+            );
             return;
         }
         let pipe = Pipe(handle);
-        let spawned = std::thread::Builder::new().name("deeplink".into()).spawn(move || serve(pipe, wake));
+        let spawned = std::thread::Builder::new()
+            .name("deeplink".into())
+            .spawn(move || serve(pipe, wake));
         if let Err(e) = spawned {
             log::warn!("jam link listener: {e}");
         }
@@ -408,7 +452,11 @@ mod win {
     pub fn register_protocol() {
         match std::env::current_exe() {
             Ok(exe) => {
-                if let Err(e) = register_at(HKEY_CURRENT_USER, r"Software\Classes\fastube", &exe.to_string_lossy()) {
+                if let Err(e) = register_at(
+                    HKEY_CURRENT_USER,
+                    r"Software\Classes\fastube",
+                    &exe.to_string_lossy(),
+                ) {
                     log::warn!("registering the fastube: protocol: {e}");
                 }
             }
@@ -418,14 +466,22 @@ mod win {
 
     pub(super) fn register_at(root: HKEY, key: &str, exe: &str) -> windows::core::Result<()> {
         let set = |sub: &str, name: &str, value: &str| -> windows::core::Result<()> {
-            let path = if sub.is_empty() { key.to_string() } else { format!(r"{key}\{sub}") };
+            let path = if sub.is_empty() {
+                key.to_string()
+            } else {
+                format!(r"{key}\{sub}")
+            };
             let data: Vec<u16> = value.encode_utf16().chain(Some(0)).collect();
             let name = HSTRING::from(name);
             unsafe {
                 RegSetKeyValueW(
                     root,
                     &HSTRING::from(path),
-                    if name.is_empty() { windows::core::PCWSTR::null() } else { windows::core::PCWSTR(name.as_ptr()) },
+                    if name.is_empty() {
+                        windows::core::PCWSTR::null()
+                    } else {
+                        windows::core::PCWSTR(name.as_ptr())
+                    },
                     REG_SZ.0,
                     Some(data.as_ptr().cast()),
                     (data.len() * 2) as u32,
@@ -455,11 +511,27 @@ mod tests {
 
     #[test]
     fn share_link() {
-        assert_eq!(parse("https://grapedjuice.github.io/ytm-rs/jam/?c=ABC234").as_deref(), Some("ABC234"));
-        assert_eq!(parse("https://grapedjuice.github.io/ytm-rs/jam?c=abc234").as_deref(), Some("ABC234"));
-        assert_eq!(parse("https://grapedjuice.github.io/ytm-rs/jam/index.html?x=1&c=abc234#top").as_deref(), Some("ABC234"));
-        assert_eq!(parse("https://pixelash6.github.io/FasTUBE/jam/?c=ABC234").as_deref(), Some("ABC234"));
-        assert_eq!(parse("https://pixelash6.github.io/fastube/jam?c=abc234").as_deref(), Some("ABC234"));
+        assert_eq!(
+            parse("https://grapedjuice.github.io/ytm-rs/jam/?c=ABC234").as_deref(),
+            Some("ABC234")
+        );
+        assert_eq!(
+            parse("https://grapedjuice.github.io/ytm-rs/jam?c=abc234").as_deref(),
+            Some("ABC234")
+        );
+        assert_eq!(
+            parse("https://grapedjuice.github.io/ytm-rs/jam/index.html?x=1&c=abc234#top")
+                .as_deref(),
+            Some("ABC234")
+        );
+        assert_eq!(
+            parse("https://pixelash6.github.io/FasTUBE/jam/?c=ABC234").as_deref(),
+            Some("ABC234")
+        );
+        assert_eq!(
+            parse("https://pixelash6.github.io/fastube/jam?c=abc234").as_deref(),
+            Some("ABC234")
+        );
     }
 
     #[test]
@@ -494,10 +566,16 @@ mod tests {
     #[test]
     fn socket_dir() {
         let tmp = std::path::Path::new("/tmp");
-        assert_eq!(runtime_dir(Some("/run/user/1000".into()), tmp, 1000), std::path::Path::new("/run/user/1000"));
+        assert_eq!(
+            runtime_dir(Some("/run/user/1000".into()), tmp, 1000),
+            std::path::Path::new("/run/user/1000")
+        );
         // Unset, empty or relative: our own directory in the temp dir, never the working one.
         for xdg in [None, Some("".into()), Some("run".into())] {
-            assert_eq!(runtime_dir(xdg, tmp, 1000), std::path::Path::new("/tmp/fastube-1000"));
+            assert_eq!(
+                runtime_dir(xdg, tmp, 1000),
+                std::path::Path::new("/tmp/fastube-1000")
+            );
         }
     }
 
@@ -537,7 +615,8 @@ mod tests {
         // A client that connects and says nothing doesn't hold up the next launch.
         let _silent = UnixStream::connect(&sock).unwrap();
         assert!(unix::forward_at(&dir, SHOW_MSG));
-        rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the launch got through");
+        rx.recv_timeout(std::time::Duration::from_secs(10))
+            .expect("the launch got through");
         assert!(take_show());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -545,14 +624,20 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn register_under_scratch_key() {
-        use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegDeleteTreeW, RegGetValueW};
+        use windows::Win32::System::Registry::{
+            HKEY_CURRENT_USER, RRF_RT_REG_SZ, RegDeleteTreeW, RegGetValueW,
+        };
         use windows::core::HSTRING;
         let key = format!(r"Software\ytm-rs-deeplink-test-{}", std::process::id());
         win::register_at(HKEY_CURRENT_USER, &key, r"C:\x\ytm-rs.exe").unwrap();
         let read = |sub: &str, name: &str| -> String {
             let mut buf = [0u16; 256];
             let mut len = (buf.len() * 2) as u32;
-            let path = if sub.is_empty() { key.clone() } else { format!(r"{key}\{sub}") };
+            let path = if sub.is_empty() {
+                key.clone()
+            } else {
+                format!(r"{key}\{sub}")
+            };
             let r = unsafe {
                 RegGetValueW(
                     HKEY_CURRENT_USER,
@@ -567,10 +652,18 @@ mod tests {
             assert!(r.is_ok(), "{sub}\\{name}: {r:?}");
             String::from_utf16_lossy(&buf[..(len as usize / 2).saturating_sub(1)])
         };
-        let results = (read("", ""), read("", "URL Protocol"), read("DefaultIcon", ""), read(r"shell\open\command", ""));
+        let results = (
+            read("", ""),
+            read("", "URL Protocol"),
+            read("DefaultIcon", ""),
+            read(r"shell\open\command", ""),
+        );
         unsafe {
             let _ = RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(key.as_str()));
-            let _ = windows::Win32::System::Registry::RegDeleteKeyW(HKEY_CURRENT_USER, &HSTRING::from(key.as_str()));
+            let _ = windows::Win32::System::Registry::RegDeleteKeyW(
+                HKEY_CURRENT_USER,
+                &HSTRING::from(key.as_str()),
+            );
         }
         assert_eq!(results.0, "URL:fastube Protocol");
         assert_eq!(results.1, "");

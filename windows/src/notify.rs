@@ -27,9 +27,11 @@ pub fn available() -> bool {
 /// the UI up later (it takes a few hundred ms).
 pub fn look_up() {
     #[cfg(windows)]
-    let _ = std::thread::Builder::new().name("notify-lookup".into()).spawn(|| {
-        os::start_menu_id();
-    });
+    let _ = std::thread::Builder::new()
+        .name("notify-lookup".into())
+        .spawn(|| {
+            os::start_menu_id();
+        });
 }
 
 #[derive(Clone, Debug, Default)]
@@ -54,8 +56,14 @@ impl Notifier {
             return None;
         }
         let (tx, rx) = crossbeam_channel::unbounded();
-        std::thread::Builder::new().name("notify".into()).spawn(move || run(rx)).ok()?;
-        Some(Self { tx, latest: Arc::new(AtomicU64::new(u64::MAX)) })
+        std::thread::Builder::new()
+            .name("notify".into())
+            .spawn(move || run(rx))
+            .ok()?;
+        Some(Self {
+            tx,
+            latest: Arc::new(AtomicU64::new(u64::MAX)),
+        })
     }
 
     /// Generation `generation` is the song to show next.
@@ -110,13 +118,26 @@ fn xml_escape(s: &str) -> String {
 fn toast_xml(song: &Song, launch: Option<&str>) -> String {
     let mut xml = String::from("<toast");
     if let Some(l) = launch {
-        xml.push_str(&format!(" launch=\"{}\" activationType=\"protocol\"", xml_escape(l)));
+        xml.push_str(&format!(
+            " launch=\"{}\" activationType=\"protocol\"",
+            xml_escape(l)
+        ));
     }
     xml.push_str("><visual><binding template=\"ToastGeneric\">");
-    xml.push_str(&format!("<text hint-maxLines=\"1\">{}</text>", xml_escape(&song.title)));
+    xml.push_str(&format!(
+        "<text hint-maxLines=\"1\">{}</text>",
+        xml_escape(&song.title)
+    ));
     xml.push_str(&format!("<text>{}</text>", xml_escape(&song.artist)));
-    if let Some(uri) = song.cover.as_deref().and_then(|p| url::Url::from_file_path(p).ok()) {
-        xml.push_str(&format!("<image placement=\"appLogoOverride\" src=\"{}\"/>", xml_escape(uri.as_str())));
+    if let Some(uri) = song
+        .cover
+        .as_deref()
+        .and_then(|p| url::Url::from_file_path(p).ok())
+    {
+        xml.push_str(&format!(
+            "<image placement=\"appLogoOverride\" src=\"{}\"/>",
+            xml_escape(uri.as_str())
+        ));
     }
     xml.push_str("</binding></visual><audio silent=\"true\"/></toast>");
     xml
@@ -130,7 +151,10 @@ mod os {
     use windows::Data::Xml::Dom::XmlDocument;
     use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
     use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree};
-    use windows::Win32::UI::Shell::{BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT, SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN_PARENTRELATIVEPARSING};
+    use windows::Win32::UI::Shell::{
+        BHID_EnumItems, FOLDERID_AppsFolder, IEnumShellItems, IShellItem, KF_FLAG_DEFAULT,
+        SHGetKnownFolderItem, SHGetKnownFolderPath, SIGDN_PARENTRELATIVEPARSING,
+    };
     use windows::core::{GUID, HSTRING, PWSTR, h};
 
     use super::Song;
@@ -142,8 +166,16 @@ mod os {
         static ID: OnceLock<Option<String>> = OnceLock::new();
         ID.get_or_init(|| {
             let t = std::time::Instant::now();
-            let id = std::env::current_exe().ok().and_then(|exe| find(&exe).inspect_err(|e| log::warn!("song notifications: {e}")).ok().flatten());
-            log::info!("song notifications: start menu id {id:?} ({:?})", t.elapsed());
+            let id = std::env::current_exe().ok().and_then(|exe| {
+                find(&exe)
+                    .inspect_err(|e| log::warn!("song notifications: {e}"))
+                    .ok()
+                    .flatten()
+            });
+            log::info!(
+                "song notifications: start menu id {id:?} ({:?})",
+                t.elapsed()
+            );
             id
         })
         .as_deref()
@@ -152,7 +184,8 @@ mod os {
     fn find(exe: &Path) -> windows::core::Result<Option<String>> {
         // SAFETY: COM for the shell items below; already set up on this thread is fine too.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let apps: IShellItem = unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }?;
+        let apps: IShellItem =
+            unsafe { SHGetKnownFolderItem(&FOLDERID_AppsFolder, KF_FLAG_DEFAULT, None) }?;
         let items: IEnumShellItems = unsafe { apps.BindToHandler(None, &BHID_EnumItems) }?;
         loop {
             let mut got = [None];
@@ -160,10 +193,18 @@ mod os {
             if unsafe { items.Next(&mut got, Some(&mut n)) }.is_err() || n == 0 {
                 return Ok(None);
             }
-            let Some(item) = got[0].take() else { return Ok(None) };
-            let Ok(name) = (unsafe { item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) }) else { continue };
+            let Some(item) = got[0].take() else {
+                return Ok(None);
+            };
+            let Ok(name) = (unsafe { item.GetDisplayName(SIGDN_PARENTRELATIVEPARSING) }) else {
+                continue;
+            };
             let id = take(name);
-            if id.as_deref().and_then(path_of).is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(exe.as_os_str())) {
+            if id
+                .as_deref()
+                .and_then(path_of)
+                .is_some_and(|p| p.as_os_str().eq_ignore_ascii_case(exe.as_os_str()))
+            {
                 return Ok(id);
             }
         }
@@ -197,13 +238,17 @@ mod os {
     impl Default for Os {
         fn default() -> Self {
             let linked = crate::update::installed() && !cfg!(debug_assertions);
-            Self { launch: linked.then_some("fastube://show") }
+            Self {
+                launch: linked.then_some("fastube://show"),
+            }
         }
     }
 
     impl Os {
         pub fn show(&mut self, song: &Song) -> windows::core::Result<()> {
-            let Some(id) = start_menu_id() else { return Ok(()) };
+            let Some(id) = start_menu_id() else {
+                return Ok(());
+            };
             let doc = XmlDocument::new()?;
             doc.LoadXml(&HSTRING::from(super::toast_xml(song, self.launch)))?;
             let toast = ToastNotification::CreateToastNotification(&doc)?;
@@ -240,23 +285,51 @@ mod os {
         pub fn show(&mut self, song: &Song) -> Result<(), dbus::Error> {
             if self.bus.is_none() {
                 let bus = Connection::new_session()?;
-                let caps: Result<(Vec<String>,), _> = bus.with_proxy(DEST, PATH, Duration::from_secs(5)).method_call(DEST, "GetCapabilities", ());
+                let caps: Result<(Vec<String>,), _> = bus
+                    .with_proxy(DEST, PATH, Duration::from_secs(5))
+                    .method_call(DEST, "GetCapabilities", ());
                 self.markup = caps.is_ok_and(|(c,)| c.iter().any(|c| c == "body-markup"));
                 self.bus = Some(bus);
             }
             let bus = self.bus.as_ref().expect("connected above");
-            let body = if self.markup { super::xml_escape(&song.artist) } else { song.artist.clone() };
+            let body = if self.markup {
+                super::xml_escape(&song.artist)
+            } else {
+                song.artist.clone()
+            };
             let mut hints = PropMap::new();
             // Its icon and name, and a click on it opens the app.
-            hints.insert("desktop-entry".into(), Variant(Box::new("ytm-rs".to_owned())));
+            hints.insert(
+                "desktop-entry".into(),
+                Variant(Box::new("ytm-rs".to_owned())),
+            );
             hints.insert("suppress-sound".into(), Variant(Box::new(true)));
             hints.insert("urgency".into(), Variant(Box::new(0u8)));
-            hints.insert("category".into(), Variant(Box::new("x-gnome.music".to_owned())));
+            hints.insert(
+                "category".into(),
+                Variant(Box::new("x-gnome.music".to_owned())),
+            );
             if let Some(cover) = &song.cover {
-                hints.insert("image-path".into(), Variant(Box::new(cover.to_string_lossy().into_owned())));
+                hints.insert(
+                    "image-path".into(),
+                    Variant(Box::new(cover.to_string_lossy().into_owned())),
+                );
             }
             let proxy = bus.with_proxy(DEST, PATH, Duration::from_secs(5));
-            let res: Result<(u32,), _> = proxy.method_call(DEST, "Notify", ("ytm-rs", self.last, "ytm-rs", song.title.as_str(), body.as_str(), Vec::<String>::new(), hints, -1i32));
+            let res: Result<(u32,), _> = proxy.method_call(
+                DEST,
+                "Notify",
+                (
+                    "ytm-rs",
+                    self.last,
+                    "ytm-rs",
+                    song.title.as_str(),
+                    body.as_str(),
+                    Vec::<String>::new(),
+                    hints,
+                    -1i32,
+                ),
+            );
             match res {
                 Ok((id,)) => {
                     self.last = id;
@@ -278,10 +351,20 @@ mod tests {
 
     #[test]
     fn toast_text_is_escaped() {
-        let song = Song { title: "Rock & <Roll>".into(), artist: "\"A\" & 'B'\u{1}".into(), cover: None };
+        let song = Song {
+            title: "Rock & <Roll>".into(),
+            artist: "\"A\" & 'B'\u{1}".into(),
+            cover: None,
+        };
         let xml = toast_xml(&song, None);
-        assert!(xml.contains("<text hint-maxLines=\"1\">Rock &amp; &lt;Roll&gt;</text>"), "{xml}");
-        assert!(xml.contains("<text>&quot;A&quot; &amp; &apos;B&apos;</text>"), "{xml}");
+        assert!(
+            xml.contains("<text hint-maxLines=\"1\">Rock &amp; &lt;Roll&gt;</text>"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("<text>&quot;A&quot; &amp; &apos;B&apos;</text>"),
+            "{xml}"
+        );
         assert_eq!(xml.matches("<text").count(), 2, "{xml}");
         assert!(xml.contains("<audio silent=\"true\"/>"));
         assert!(!xml.contains("<image"));
@@ -291,10 +374,20 @@ mod tests {
     #[test]
     fn toast_links_back_and_shows_the_cover() {
         let cover = std::env::temp_dir().join("cover art.jpg");
-        let song = Song { title: "T".into(), artist: "A".into(), cover: Some(cover) };
+        let song = Song {
+            title: "T".into(),
+            artist: "A".into(),
+            cover: Some(cover),
+        };
         let xml = toast_xml(&song, Some("fastube://show"));
-        assert!(xml.starts_with("<toast launch=\"fastube://show\" activationType=\"protocol\">"), "{xml}");
-        assert!(xml.contains("placement=\"appLogoOverride\" src=\"file:///"), "{xml}");
+        assert!(
+            xml.starts_with("<toast launch=\"fastube://show\" activationType=\"protocol\">"),
+            "{xml}"
+        );
+        assert!(
+            xml.contains("placement=\"appLogoOverride\" src=\"file:///"),
+            "{xml}"
+        );
         assert!(xml.contains("cover%20art.jpg"), "{xml}");
     }
 
@@ -306,18 +399,43 @@ mod tests {
     fn notifies_on_the_session_bus() {
         let mut os = os::Os::default();
         let cover = std::env::temp_dir().join("cover.jpg");
-        os.show(&Song { title: "First".into(), artist: "<A> & B".into(), cover: Some(cover) }).unwrap();
-        os.show(&Song { title: "Second".into(), artist: "C".into(), cover: None }).unwrap();
+        os.show(&Song {
+            title: "First".into(),
+            artist: "<A> & B".into(),
+            cover: Some(cover),
+        })
+        .unwrap();
+        os.show(&Song {
+            title: "Second".into(),
+            artist: "C".into(),
+            cover: None,
+        })
+        .unwrap();
     }
 
     #[test]
     fn a_newer_song_drops_the_older() {
         let (tx, rx) = crossbeam_channel::unbounded();
-        let n = Notifier { tx, latest: Arc::new(AtomicU64::new(u64::MAX)) };
+        let n = Notifier {
+            tx,
+            latest: Arc::new(AtomicU64::new(u64::MAX)),
+        };
         n.expect(1);
         n.expect(2);
-        n.show(1, Song { title: "old".into(), ..Default::default() });
-        n.show(2, Song { title: "new".into(), ..Default::default() });
+        n.show(
+            1,
+            Song {
+                title: "old".into(),
+                ..Default::default()
+            },
+        );
+        n.show(
+            2,
+            Song {
+                title: "new".into(),
+                ..Default::default()
+            },
+        );
         let got: Vec<String> = rx.try_iter().map(|s| s.title).collect();
         assert_eq!(got, ["new"]);
     }

@@ -10,7 +10,10 @@ fn flatten(d: &str) -> Vec<Vec<[f32; 2]>> {
 
 /// `close_ends`: a path that closes ends on its first point, for a stroke to go all the way round.
 fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
-    let mut tokens = Tokens { s: d.as_bytes(), i: 0 };
+    let mut tokens = Tokens {
+        s: d.as_bytes(),
+        i: 0,
+    };
     let mut polys: Vec<Vec<[f32; 2]>> = Vec::new();
     let mut cur: Vec<[f32; 2]> = Vec::new();
     let (mut x, mut y) = (0.0f32, 0.0f32);
@@ -41,7 +44,9 @@ fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
                 y = start_y;
             }
             b'M' => {
-                let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else { break };
+                let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else {
+                    break;
+                };
                 if !cur.is_empty() {
                     polys.push(std::mem::take(&mut cur));
                 }
@@ -54,7 +59,9 @@ fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
                 cmd = if rel { b'l' } else { b'L' };
             }
             b'L' => {
-                let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else { break };
+                let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else {
+                    break;
+                };
                 x = a + ox;
                 y = b + oy;
                 cur.push([x, y]);
@@ -72,17 +79,39 @@ fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
             b'C' | b'S' => {
                 let smooth = cmd.eq_ignore_ascii_case(&b'S');
                 let (x1, y1) = if smooth {
-                    if matches!(last.to_ascii_uppercase(), b'C' | b'S') { (2.0 * x - cx, 2.0 * y - cy) } else { (x, y) }
+                    if matches!(last.to_ascii_uppercase(), b'C' | b'S') {
+                        (2.0 * x - cx, 2.0 * y - cy)
+                    } else {
+                        (x, y)
+                    }
                 } else {
-                    let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else { break };
+                    let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else {
+                        break;
+                    };
                     (a + ox, b + oy)
                 };
-                let (Some(a), Some(b), Some(e), Some(f)) = (tokens.number(), tokens.number(), tokens.number(), tokens.number()) else { break };
+                let (Some(a), Some(b), Some(e), Some(f)) = (
+                    tokens.number(),
+                    tokens.number(),
+                    tokens.number(),
+                    tokens.number(),
+                ) else {
+                    break;
+                };
                 let (x2, y2, ex, ey) = (a + ox, b + oy, e + ox, f + oy);
                 for k in 1..=12 {
                     let t = k as f32 / 12.0;
                     let u = 1.0 - t;
-                    cur.push([u * u * u * x + 3.0 * u * u * t * x1 + 3.0 * u * t * t * x2 + t * t * t * ex, u * u * u * y + 3.0 * u * u * t * y1 + 3.0 * u * t * t * y2 + t * t * t * ey]);
+                    cur.push([
+                        u * u * u * x
+                            + 3.0 * u * u * t * x1
+                            + 3.0 * u * t * t * x2
+                            + t * t * t * ex,
+                        u * u * u * y
+                            + 3.0 * u * u * t * y1
+                            + 3.0 * u * t * t * y2
+                            + t * t * t * ey,
+                    ]);
                 }
                 cx = x2;
                 cy = y2;
@@ -92,17 +121,28 @@ fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
             b'Q' | b'T' => {
                 let smooth = cmd.eq_ignore_ascii_case(&b'T');
                 let (x1, y1) = if smooth {
-                    if matches!(last.to_ascii_uppercase(), b'Q' | b'T') { (2.0 * x - cx, 2.0 * y - cy) } else { (x, y) }
+                    if matches!(last.to_ascii_uppercase(), b'Q' | b'T') {
+                        (2.0 * x - cx, 2.0 * y - cy)
+                    } else {
+                        (x, y)
+                    }
                 } else {
-                    let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else { break };
+                    let (Some(a), Some(b)) = (tokens.number(), tokens.number()) else {
+                        break;
+                    };
                     (a + ox, b + oy)
                 };
-                let (Some(e), Some(f)) = (tokens.number(), tokens.number()) else { break };
+                let (Some(e), Some(f)) = (tokens.number(), tokens.number()) else {
+                    break;
+                };
                 let (ex, ey) = (e + ox, f + oy);
                 for k in 1..=10 {
                     let t = k as f32 / 10.0;
                     let u = 1.0 - t;
-                    cur.push([u * u * x + 2.0 * u * t * x1 + t * t * ex, u * u * y + 2.0 * u * t * y1 + t * t * ey]);
+                    cur.push([
+                        u * u * x + 2.0 * u * t * x1 + t * t * ex,
+                        u * u * y + 2.0 * u * t * y1 + t * t * ey,
+                    ]);
                 }
                 cx = x1;
                 cy = y1;
@@ -110,7 +150,17 @@ fn flatten_paths(d: &str, close_ends: bool) -> Vec<Vec<[f32; 2]>> {
                 y = ey;
             }
             b'A' => {
-                let (Some(rx), Some(ry), Some(rot), Some(large), Some(sweep), Some(e), Some(f)) = (tokens.number(), tokens.number(), tokens.number(), tokens.flag(), tokens.flag(), tokens.number(), tokens.number()) else { break };
+                let (Some(rx), Some(ry), Some(rot), Some(large), Some(sweep), Some(e), Some(f)) = (
+                    tokens.number(),
+                    tokens.number(),
+                    tokens.number(),
+                    tokens.flag(),
+                    tokens.flag(),
+                    tokens.number(),
+                    tokens.number(),
+                ) else {
+                    break;
+                };
                 let (ex, ey) = (e + ox, f + oy);
                 arc(&mut cur, [x, y], [ex, ey], rx, ry, rot, large, sweep);
                 x = ex;
@@ -133,7 +183,9 @@ struct Tokens<'a> {
 
 impl Tokens<'_> {
     fn skip(&mut self) {
-        while self.i < self.s.len() && (self.s[self.i].is_ascii_whitespace() || self.s[self.i] == b',') {
+        while self.i < self.s.len()
+            && (self.s[self.i].is_ascii_whitespace() || self.s[self.i] == b',')
+        {
             self.i += 1;
         }
     }
@@ -170,13 +222,25 @@ impl Tokens<'_> {
             }
             self.i += 1;
         }
-        std::str::from_utf8(&self.s[begin..self.i]).ok()?.parse().ok()
+        std::str::from_utf8(&self.s[begin..self.i])
+            .ok()?
+            .parse()
+            .ok()
     }
 }
 
 /// An elliptical arc as line segments (the SVG spec's endpoint-to-centre conversion).
 #[allow(clippy::too_many_arguments)]
-fn arc(out: &mut Vec<[f32; 2]>, from: [f32; 2], to: [f32; 2], rx: f32, ry: f32, rot: f32, large: bool, sweep: bool) {
+fn arc(
+    out: &mut Vec<[f32; 2]>,
+    from: [f32; 2],
+    to: [f32; 2],
+    rx: f32,
+    ry: f32,
+    rot: f32,
+    large: bool,
+    sweep: bool,
+) {
     let (mut rx, mut ry) = (rx.abs(), ry.abs());
     if rx == 0.0 || ry == 0.0 || from == to {
         out.push(to);
@@ -194,7 +258,10 @@ fn arc(out: &mut Vec<[f32; 2]>, from: [f32; 2], to: [f32; 2], rx: f32, ry: f32, 
     let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
     let co = (num / den).sqrt() * if large == sweep { -1.0 } else { 1.0 };
     let (cxp, cyp) = (co * rx * y1 / ry, -co * ry * x1 / rx);
-    let (cx, cy) = (cos * cxp - sin * cyp + (from[0] + to[0]) / 2.0, sin * cxp + cos * cyp + (from[1] + to[1]) / 2.0);
+    let (cx, cy) = (
+        cos * cxp - sin * cyp + (from[0] + to[0]) / 2.0,
+        sin * cxp + cos * cyp + (from[1] + to[1]) / 2.0,
+    );
     let a0 = ((y1 - cyp) / ry).atan2((x1 - cxp) / rx);
     let a1 = ((-y1 - cyp) / ry).atan2((-x1 - cxp) / rx);
     let mut delta = a1 - a0;
@@ -207,7 +274,10 @@ fn arc(out: &mut Vec<[f32; 2]>, from: [f32; 2], to: [f32; 2], rx: f32, ry: f32, 
     for i in 1..=steps {
         let a = a0 + delta * i as f32 / steps as f32;
         let (s, c) = a.sin_cos();
-        out.push([cos * rx * c - sin * ry * s + cx, sin * rx * c + cos * ry * s + cy]);
+        out.push([
+            cos * rx * c - sin * ry * s + cx,
+            sin * rx * c + cos * ry * s + cy,
+        ]);
     }
 }
 
@@ -219,16 +289,25 @@ fn stroke_outline(lines: &[Vec<[f32; 2]>], width: f32) -> Vec<Vec<[f32; 2]>> {
     let mut out = Vec::new();
     for line in lines {
         for (i, a) in line.iter().enumerate() {
-            out.push((0..ROUND).map(|k| {
-                let (s, c) = (-(k as f32) / ROUND as f32 * std::f32::consts::TAU).sin_cos();
-                [a[0] + c * r, a[1] + s * r]
-            }).collect());
+            out.push(
+                (0..ROUND)
+                    .map(|k| {
+                        let (s, c) = (-(k as f32) / ROUND as f32 * std::f32::consts::TAU).sin_cos();
+                        [a[0] + c * r, a[1] + s * r]
+                    })
+                    .collect(),
+            );
             let Some(b) = line.get(i + 1) else { continue };
             let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
             let len = dx.hypot(dy);
             if len > 0.0 {
                 let (nx, ny) = (-dy / len * r, dx / len * r);
-                out.push(vec![[a[0] + nx, a[1] + ny], [b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny], [a[0] - nx, a[1] - ny]]);
+                out.push(vec![
+                    [a[0] + nx, a[1] + ny],
+                    [b[0] + nx, b[1] + ny],
+                    [b[0] - nx, b[1] - ny],
+                    [a[0] - nx, a[1] - ny],
+                ]);
             }
         }
     }
@@ -247,7 +326,10 @@ fn coverage(polys: &[Vec<[f32; 2]>], w: usize, h: usize) -> Vec<f32> {
             for (i, a) in poly.iter().enumerate() {
                 let b = &poly[(i + 1) % poly.len()];
                 if (a[1] <= y) != (b[1] <= y) {
-                    crossings.push((a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]), if b[1] > a[1] { 1 } else { -1 }));
+                    crossings.push((
+                        a[0] + (y - a[1]) / (b[1] - a[1]) * (b[0] - a[0]),
+                        if b[1] > a[1] { 1 } else { -1 },
+                    ));
                 }
             }
         }
@@ -263,7 +345,12 @@ fn coverage(polys: &[Vec<[f32; 2]>], w: usize, h: usize) -> Vec<f32> {
             if to <= from {
                 continue;
             }
-            for (x, c) in line.iter_mut().enumerate().take(to.ceil() as usize).skip(from.floor() as usize) {
+            for (x, c) in line
+                .iter_mut()
+                .enumerate()
+                .take(to.ceil() as usize)
+                .skip(from.floor() as usize)
+            {
                 let span = (x as f32 + 1.0).min(to) - (x as f32).max(from);
                 *c += span.max(0.0) / LINES as f32;
             }
@@ -277,7 +364,10 @@ fn rasterize(icon: &crate::preset::VectorIcon, px: usize) -> ColorImage {
     let [vw, vh] = icon.view;
     let [ox, oy] = icon.origin;
     let scale = px as f32 / vw.max(vh).max(1.0);
-    let (dx, dy) = ((px as f32 - vw * scale) / 2.0 - ox * scale, (px as f32 - vh * scale) / 2.0 - oy * scale);
+    let (dx, dy) = (
+        (px as f32 - vw * scale) / 2.0 - ox * scale,
+        (px as f32 - vh * scale) / 2.0 - oy * scale,
+    );
     let mut polys = flatten_paths(&icon.d, icon.stroke > 0.0);
     for p in polys.iter_mut().flatten() {
         let x = p[0] * scale + dx;
@@ -287,13 +377,22 @@ fn rasterize(icon: &crate::preset::VectorIcon, px: usize) -> ColorImage {
         polys = stroke_outline(&polys, icon.stroke * scale);
     }
     let cover = coverage(&polys, px, px);
-    let pixels = cover.iter().map(|c| Color32::from_white_alpha((c.clamp(0.0, 1.0) * 255.0) as u8)).collect();
-    ColorImage { size: [px, px], source_size: Vec2::splat(px as f32), pixels }
+    let pixels = cover
+        .iter()
+        .map(|c| Color32::from_white_alpha((c.clamp(0.0, 1.0) * 255.0) as u8))
+        .collect();
+    ColorImage {
+        size: [px, px],
+        source_size: Vec2::splat(px as f32),
+        pixels,
+    }
 }
 
 /// Draws the theme's own icon by this name, if it has one.
 pub fn paint(ui: &Ui, name: &str, center: Pos2, size: f32, color: Color32) -> bool {
-    let Some(icon) = crate::preset::active().app.icons.get(name) else { return false };
+    let Some(icon) = crate::preset::active().app.icons.get(name) else {
+        return false;
+    };
     paint_icon(ui, name, icon, center, size, color);
     true
 }
@@ -309,7 +408,13 @@ pub fn dislike(ui: &Ui, center: Pos2, size: f32, filled: bool, color: Color32) {
 
     static OUTLINE: OnceLock<crate::preset::VectorIcon> = OnceLock::new();
     static FILL: OnceLock<crate::preset::VectorIcon> = OnceLock::new();
-    let icon = |d: String, stroke| crate::preset::VectorIcon { view: [24.0, 24.0], origin: [0.0, 0.0], d, flip: false, stroke };
+    let icon = |d: String, stroke| crate::preset::VectorIcon {
+        view: [24.0, 24.0],
+        origin: [0.0, 0.0],
+        d,
+        flip: false,
+        stroke,
+    };
     if filled {
         let fill = FILL.get_or_init(|| icon(DISLIKE_HAND.to_owned(), 0.0));
         paint_icon(ui, "thumbs-down-fill", fill, center, size, color);
@@ -318,16 +423,30 @@ pub fn dislike(ui: &Ui, center: Pos2, size: f32, filled: bool, color: Color32) {
     paint_icon(ui, "thumbs-down", outline, center, size, color);
 }
 
-fn paint_icon(ui: &Ui, name: &str, icon: &crate::preset::VectorIcon, center: Pos2, size: f32, color: Color32) {
+fn paint_icon(
+    ui: &Ui,
+    name: &str,
+    icon: &crate::preset::VectorIcon,
+    center: Pos2,
+    size: f32,
+    color: Color32,
+) {
     let ppp = ui.ctx().pixels_per_point();
     // Sizes in steps of two pixels, so a growing icon doesn't make a texture every frame.
     let px = (((size * ppp) as usize + 1) & !1).clamp(8, 256);
     let key = egui::Id::unique(("vector-icon", icon.d.as_ptr() as usize, icon.d.len(), px));
-    let tex = ui.ctx().data_mut(|d| d.get_temp::<TextureHandle>(key)).unwrap_or_else(|| {
-        let tex = ui.ctx().load_texture(format!("icon-{name}-{px}"), rasterize(icon, px), TextureOptions::LINEAR);
-        ui.ctx().data_mut(|d| d.insert_temp(key, tex.clone()));
-        tex
-    });
+    let tex = ui
+        .ctx()
+        .data_mut(|d| d.get_temp::<TextureHandle>(key))
+        .unwrap_or_else(|| {
+            let tex = ui.ctx().load_texture(
+                format!("icon-{name}-{px}"),
+                rasterize(icon, px),
+                TextureOptions::LINEAR,
+            );
+            ui.ctx().data_mut(|d| d.insert_temp(key, tex.clone()));
+            tex
+        });
     let rect = Rect::from_center_size(center, vec2(size, size));
     let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
     ui.painter().image(tex.id(), rect, uv, color);
@@ -353,7 +472,13 @@ mod tests {
     use super::*;
 
     fn icon(d: &str) -> crate::preset::VectorIcon {
-        crate::preset::VectorIcon { view: [10.0, 10.0], origin: [0.0, 0.0], d: d.into(), flip: false, stroke: 0.0 }
+        crate::preset::VectorIcon {
+            view: [10.0, 10.0],
+            origin: [0.0, 0.0],
+            d: d.into(),
+            flip: false,
+            stroke: 0.0,
+        }
     }
 
     #[test]
@@ -367,12 +492,35 @@ mod tests {
     #[test]
     fn the_thumbs_down_fills_its_box_like_the_heart_beside_it() {
         let points: Vec<[f32; 2]> = flatten(DISLIKE_HAND).into_iter().flatten().collect();
-        let (min_x, max_x) = points.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
-        let (min_y, max_y) = points.iter().fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
+        let (min_x, max_x) = points
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[0]), b.max(p[0])));
+        let (min_y, max_y) = points
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(a, b), p| (a.min(p[1]), b.max(p[1])));
         // Lucide's 24-unit box with its 2-unit margin, the shape centred in it.
-        assert!((2.0..2.5).contains(&min_x) && (21.9..22.1).contains(&max_x), "x {min_x}..{max_x}");
-        assert!((1.9..2.1).contains(&min_y) && (21.9..22.1).contains(&max_y), "y {min_y}..{max_y}");
-        let cover: f32 = rasterize(&crate::preset::VectorIcon { view: [24.0, 24.0], origin: [0.0, 0.0], d: DISLIKE_HAND.into(), flip: false, stroke: 0.0 }, 24).pixels.iter().map(|p| f32::from(p.a()) / 255.0).sum();
+        assert!(
+            (2.0..2.5).contains(&min_x) && (21.9..22.1).contains(&max_x),
+            "x {min_x}..{max_x}"
+        );
+        assert!(
+            (1.9..2.1).contains(&min_y) && (21.9..22.1).contains(&max_y),
+            "y {min_y}..{max_y}"
+        );
+        let cover: f32 = rasterize(
+            &crate::preset::VectorIcon {
+                view: [24.0, 24.0],
+                origin: [0.0, 0.0],
+                d: DISLIKE_HAND.into(),
+                flip: false,
+                stroke: 0.0,
+            },
+            24,
+        )
+        .pixels
+        .iter()
+        .map(|p| f32::from(p.a()) / 255.0)
+        .sum();
         // A hand, not a sliver or the whole box.
         assert!((150.0..300.0).contains(&cover), "covers {cover} of 576 px");
     }
@@ -396,7 +544,13 @@ mod tests {
 
     #[test]
     fn a_stroke_draws_the_line_and_keeps_its_overlaps() {
-        let img = rasterize(&crate::preset::VectorIcon { stroke: 2.0, ..icon("M2 5H8M5 2V8") }, 10);
+        let img = rasterize(
+            &crate::preset::VectorIcon {
+                stroke: 2.0,
+                ..icon("M2 5H8M5 2V8")
+            },
+            10,
+        );
         // On each line, and where they cross (the windings add, they don't cancel).
         assert_eq!(img.pixels[5 * 10 + 3].a(), 255);
         assert_eq!(img.pixels[3 * 10 + 5].a(), 255);
@@ -408,7 +562,13 @@ mod tests {
 
     #[test]
     fn a_stroke_goes_all_the_way_round_a_closed_path() {
-        let img = rasterize(&crate::preset::VectorIcon { stroke: 1.0, ..icon("M2 2H8V8H2Z") }, 10);
+        let img = rasterize(
+            &crate::preset::VectorIcon {
+                stroke: 1.0,
+                ..icon("M2 2H8V8H2Z")
+            },
+            10,
+        );
         // The closing side, and the inside stays empty.
         assert!(img.pixels[5 * 10 + 2].a() > 100);
         assert_eq!(img.pixels[5 * 10 + 5].a(), 0);

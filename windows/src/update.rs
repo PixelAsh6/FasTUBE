@@ -77,15 +77,26 @@ pub enum State {
     Idle,
     Checking,
     UpToDate,
-    Downloading { version: String, percent: u8 },
+    Downloading {
+        version: String,
+        percent: u8,
+    },
     /// `installer` is the setup exe, or for the portable build the new fastube.exe.
-    Ready { version: String, installer: PathBuf },
+    Ready {
+        version: String,
+        installer: PathBuf,
+    },
     /// A newer version is out, for a copy that can't install it itself (the .deb, the
     /// Arch package, a Flatpak): `url` is its package (for a Flatpak, the release's page,
     /// unused).
-    Available { version: String, url: String },
+    Available {
+        version: String,
+        url: String,
+    },
     /// GitHub's API turned the check down for its rate limit, until then.
-    RateLimited { until: Instant },
+    RateLimited {
+        until: Instant,
+    },
     Failed(String),
 }
 
@@ -128,11 +139,17 @@ pub fn installed() -> bool {
     if std::env::var_os("YTM_UPDATE_FORCE").is_some() {
         return true;
     }
-    let Ok(exe) = std::env::current_exe() else { return false };
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
     if cfg!(target_os = "macos") {
         return bundle_of(&exe).is_some() && portable_dir().is_none();
     }
-    let marker = if cfg!(windows) { "unins000.exe" } else { "install.txt" };
+    let marker = if cfg!(windows) {
+        "unins000.exe"
+    } else {
+        "install.txt"
+    };
     exe.parent().is_some_and(|d| d.join(marker).exists())
 }
 
@@ -140,7 +157,13 @@ pub fn installed() -> bool {
 /// the binary. Apt owns it, so it never replaces itself.
 pub fn deb() -> bool {
     static DEB: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *DEB.get_or_init(|| cfg!(target_os = "linux") && std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("deb.txt").exists())).unwrap_or(false))
+    *DEB.get_or_init(|| {
+        cfg!(target_os = "linux")
+            && std::env::current_exe()
+                .ok()
+                .and_then(|e| Some(e.parent()?.join("deb.txt").exists()))
+                .unwrap_or(false)
+    })
 }
 
 /// Whether this copy was installed from the Arch package, which marks it with
@@ -148,14 +171,26 @@ pub fn deb() -> bool {
 /// itself.
 pub fn pacman() -> bool {
     static PACMAN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *PACMAN.get_or_init(|| cfg!(target_os = "linux") && std::env::current_exe().ok().and_then(|e| Some(e.parent()?.join("pacman.txt").exists())).unwrap_or(false))
+    *PACMAN.get_or_init(|| {
+        cfg!(target_os = "linux")
+            && std::env::current_exe()
+                .ok()
+                .and_then(|e| Some(e.parent()?.join("pacman.txt").exists()))
+                .unwrap_or(false)
+    })
 }
 
 /// Whether this copy runs as a Flatpak. Flatpak owns it, so like the .deb it never
 /// replaces itself, and there's no package to download either: Flatpak updates it.
 pub fn flatpak() -> bool {
     static FLATPAK: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *FLATPAK.get_or_init(|| cfg!(target_os = "linux") && in_flatpak(Path::new("/.flatpak-info"), std::env::var_os("YTM_UPDATE_FLATPAK").is_some()))
+    *FLATPAK.get_or_init(|| {
+        cfg!(target_os = "linux")
+            && in_flatpak(
+                Path::new("/.flatpak-info"),
+                std::env::var_os("YTM_UPDATE_FLATPAK").is_some(),
+            )
+    })
 }
 
 /// Every Flatpak sandbox has `/.flatpak-info` (`info`), outside one nothing does.
@@ -193,13 +228,17 @@ pub fn other_copy() -> Option<(&'static str, &'static str)> {
     }
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     if packaged() {
-        home.join(".local/lib/fastube/install.txt").exists().then_some(("install.sh", "~/.local/lib/fastube/install.sh --uninstall"))
+        home.join(".local/lib/fastube/install.txt")
+            .exists()
+            .then_some(("install.sh", "~/.local/lib/fastube/install.sh --uninstall"))
     } else if !installed() {
         None
     } else if Path::new("/usr/lib/fastube/deb.txt").exists() {
         Some(("the .deb", "sudo apt remove fastube"))
     } else {
-        Path::new("/usr/lib/fastube/pacman.txt").exists().then_some(("the Arch package", "sudo pacman -R fastube"))
+        Path::new("/usr/lib/fastube/pacman.txt")
+            .exists()
+            .then_some(("the Arch package", "sudo pacman -R fastube"))
     }
 }
 
@@ -218,7 +257,9 @@ fn pacman_package(version: &str, arch: &str) -> String {
 
 /// The `.app` bundle a binary is in (`X.app/Contents/MacOS/fastube`).
 fn bundle_of(exe: &Path) -> Option<&Path> {
-    exe.ancestors().nth(3).filter(|a| a.extension().is_some_and(|x| x == "app"))
+    exe.ancestors()
+        .nth(3)
+        .filter(|a| a.extension().is_some_and(|x| x == "app"))
 }
 
 /// The release asset this copy updates from.
@@ -229,7 +270,13 @@ fn asset_name(version: &str) -> String {
         return pacman_package(version, arch);
     }
     if cfg!(target_os = "linux") && deb() {
-        let arch = if arch == "x86_64" { "amd64" } else if arch == "aarch64" { "arm64" } else { arch };
+        let arch = if arch == "x86_64" {
+            "amd64"
+        } else if arch == "aarch64" {
+            "arm64"
+        } else {
+            arch
+        };
         return format!("fastube_{}_{arch}.deb", deb_version(version));
     }
     if cfg!(target_os = "linux") {
@@ -240,9 +287,21 @@ fn asset_name(version: &str) -> String {
     let (suffix, setup) = if cfg!(target_os = "macos") {
         (format!("-macos-{arch}"), "dmg")
     } else {
-        (if cfg!(target_arch = "aarch64") { "-arm64" } else { "" }.to_owned(), "exe")
+        (
+            if cfg!(target_arch = "aarch64") {
+                "-arm64"
+            } else {
+                ""
+            }
+            .to_owned(),
+            "exe",
+        )
     };
-    if portable { format!("fastube-portable-{version}{suffix}.zip") } else { format!("fastube-setup-{version}{suffix}.{setup}") }
+    if portable {
+        format!("fastube-portable-{version}{suffix}.zip")
+    } else {
+        format!("fastube-setup-{version}{suffix}.{setup}")
+    }
 }
 
 /// The portable build's folder: the download ships a `portable.txt` beside the exe
@@ -279,7 +338,9 @@ pub fn clean_portable() {
 /// A relaunch (`--after=<pid>`) waits for the copy that started it to exit, so the two
 /// never run at once. Before anything else, even the single-instance handoff.
 pub fn wait_for_predecessor() {
-    let pid = std::env::args_os().skip(1).find_map(|a| a.to_str()?.strip_prefix(AFTER_FLAG)?.parse().ok());
+    let pid = std::env::args_os()
+        .skip(1)
+        .find_map(|a| a.to_str()?.strip_prefix(AFTER_FLAG)?.parse().ok());
     if let Some(pid) = pid {
         wait_for_exit(pid);
     }
@@ -297,7 +358,14 @@ pub fn start_after_exit_with_args(exe: &Path, args: &[&str]) -> bool {
     #[cfg(target_os = "macos")]
     if let Some(app) = bundle_of(exe) {
         // Through Launch Services; `-n` starts a new copy while this one is still up.
-        return spawn(Command::new("open").arg("-n").arg(app).arg("--args").arg(&after).args(args));
+        return spawn(
+            Command::new("open")
+                .arg("-n")
+                .arg(app)
+                .arg("--args")
+                .arg(&after)
+                .args(args),
+        );
     }
     spawn(Command::new(exe).arg(after).args(args))
 }
@@ -308,7 +376,8 @@ pub fn start_after_exit_with_args(exe: &Path, args: &[&str]) -> bool {
 fn wait_for_exit(pid: u32) {
     use windows::Win32::Foundation::{CloseHandle, FILETIME, HANDLE};
     use windows::Win32::System::Threading::{
-        GetCurrentProcess, GetProcessTimes, INFINITE, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
+        GetCurrentProcess, GetProcessTimes, INFINITE, OpenProcess,
+        PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
     // SAFETY: out-params of the right types, and a handle opened, waited on and closed
     // here. One that can't be opened belongs to a process that has already exited.
@@ -318,7 +387,11 @@ fn wait_for_exit(pid: u32) {
             let _ = GetProcessTimes(h, &mut created, &mut exited, &mut kernel, &mut user);
             (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime)
         };
-        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) {
+        if let Ok(h) = OpenProcess(
+            PROCESS_SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            pid,
+        ) {
             // One started after this process has the id only because ours has exited.
             if started(h) <= started(GetCurrentProcess()) {
                 let _ = WaitForSingleObject(h, INFINITE);
@@ -335,7 +408,13 @@ fn wait_for_exit(pid: u32) {
     // it's gone once `kill` can't find it.
     let child = cfg!(not(target_os = "macos")) || std::os::unix::process::parent_id() == pid;
     // SAFETY: signal 0 only checks that the process exists.
-    let alive = || if child { std::os::unix::process::parent_id() == pid } else { unsafe { libc::kill(pid as libc::pid_t, 0) == 0 } };
+    let alive = || {
+        if child {
+            std::os::unix::process::parent_id() == pid
+        } else {
+            unsafe { libc::kill(pid as libc::pid_t, 0) == 0 }
+        }
+    };
     while alive() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
@@ -393,14 +472,25 @@ fn spawn(cmd: &mut Command) -> bool {
         // Its own process group, so it isn't taken down with this one.
         cmd.process_group(0);
     }
-    cmd.spawn().inspect_err(|e| log::warn!("update: couldn't start {}: {e}", cmd.get_program().display())).is_ok()
+    cmd.spawn()
+        .inspect_err(|e| {
+            log::warn!(
+                "update: couldn't start {}: {e}",
+                cmd.get_program().display()
+            )
+        })
+        .is_ok()
 }
 
 /// `a` is newer than `b` (dotted numeric versions, a leading "v" ignored). A nightly
 /// (`0.2.34-nightly.20261110`) is built from main after that version's release, so it's
 /// newer than the release and older than the next one.
 pub fn newer(a: &str, b: &str) -> bool {
-    let nums = |s: &str| s.split('.').map(|p| p.parse::<u64>().unwrap_or(0)).collect::<Vec<_>>();
+    let nums = |s: &str| {
+        s.split('.')
+            .map(|p| p.parse::<u64>().unwrap_or(0))
+            .collect::<Vec<_>>()
+    };
     let parse = |v: &str| {
         let v = v.trim_start_matches('v');
         match v.split_once(NIGHTLY) {
@@ -409,7 +499,15 @@ pub fn newer(a: &str, b: &str) -> bool {
         }
     };
     let cmp = |a: &[u64], b: &[u64]| {
-        (0..a.len().max(b.len())).map(|i| a.get(i).copied().unwrap_or(0).cmp(&b.get(i).copied().unwrap_or(0))).find(|o| o.is_ne()).unwrap_or(Ordering::Equal)
+        (0..a.len().max(b.len()))
+            .map(|i| {
+                a.get(i)
+                    .copied()
+                    .unwrap_or(0)
+                    .cmp(&b.get(i).copied().unwrap_or(0))
+            })
+            .find(|o| o.is_ne())
+            .unwrap_or(Ordering::Equal)
     };
     let (a, b) = (parse(a), parse(b));
     match cmp(&a.0, &b.0) {
@@ -426,18 +524,37 @@ pub fn newer(a: &str, b: &str) -> bool {
 /// list of them, from which the newest stable one, or on the nightly channel the newest
 /// stable or nightly one. Other prereleases (test builds) are never picked.
 fn pick_release(feed: serde_json::Value, nightly: bool) -> Option<serde_json::Value> {
-    let serde_json::Value::Array(list) = feed else { return Some(feed) };
+    let serde_json::Value::Array(list) = feed else {
+        return Some(feed);
+    };
     let tag = |r: &serde_json::Value| r["tag_name"].as_str().unwrap_or_default().to_owned();
     list.into_iter()
         .filter(|r| !r["draft"].as_bool().unwrap_or(false))
-        .filter(|r| if r["prerelease"].as_bool().unwrap_or(false) { nightly && is_nightly(&tag(r)) } else { true })
-        .reduce(|best, r| if newer(&tag(&r), &tag(&best)) { r } else { best })
+        .filter(|r| {
+            if r["prerelease"].as_bool().unwrap_or(false) {
+                nightly && is_nightly(&tag(r))
+            } else {
+                true
+            }
+        })
+        .reduce(|best, r| {
+            if newer(&tag(&r), &tag(&best)) {
+                r
+            } else {
+                best
+            }
+        })
 }
 
 /// Whether `tag` is the one to install over `current`: newer, or on the stable channel,
 /// the stable release in place of a nightly build.
 fn wanted(tag: &str, current: &str, nightly: bool) -> bool {
-    newer(tag, current) || (!nightly && is_nightly(current) && !is_nightly(tag) && !tag.is_empty() && tag.trim_start_matches('v') != current)
+    newer(tag, current)
+        || (!nightly
+            && is_nightly(current)
+            && !is_nightly(tag)
+            && !tag.is_empty()
+            && tag.trim_start_matches('v') != current)
 }
 
 impl Updater {
@@ -447,7 +564,10 @@ impl Updater {
         #[cfg(windows)]
         let _ = std::fs::remove_file(dir.join(HELPER));
         if let Ok(why) = std::fs::read_to_string(dir.join(FAILED)) {
-            log::warn!("update: the last update didn't install: {why} (see {})", dir.join("install.log").display());
+            log::warn!(
+                "update: the last update didn't install: {why} (see {})",
+                dir.join("install.log").display()
+            );
             let _ = std::fs::remove_file(dir.join(FAILED));
         }
         Self {
@@ -498,10 +618,16 @@ impl Updater {
         std::thread::spawn(move || {
             let fetch = async {
                 let http = client()?;
-                let release: serde_json::Value = github_api(&http, &format!("{BY_TAG}{version}")).await?.json().await?;
+                let release: serde_json::Value = github_api(&http, &format!("{BY_TAG}{version}"))
+                    .await?
+                    .json()
+                    .await?;
                 anyhow::Ok(release["body"].as_str().map(str::to_owned))
             };
-            let body = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            let body = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
                 Ok(rt) => rt.block_on(fetch).unwrap_or_else(|e| {
                     log::warn!("update: notes for {version}: {e:#}");
                     None
@@ -533,15 +659,27 @@ impl Updater {
                 let http = client()?;
                 let mut total = 0;
                 for page in 1.. {
-                    let releases: Vec<serde_json::Value> = github_api(&http, &format!("{ALL_RELEASES}?per_page=100&page={page}")).await?.json().await?;
-                    total += releases.iter().flat_map(|r| r["assets"].as_array().into_iter().flatten()).filter_map(|a| a["download_count"].as_u64()).sum::<u64>();
+                    let releases: Vec<serde_json::Value> =
+                        github_api(&http, &format!("{ALL_RELEASES}?per_page=100&page={page}"))
+                            .await?
+                            .json()
+                            .await?;
+                    total += releases
+                        .iter()
+                        .flat_map(|r| r["assets"].as_array().into_iter().flatten())
+                        .filter_map(|a| a["download_count"].as_u64())
+                        .sum::<u64>();
                     if releases.len() < 100 {
                         break;
                     }
                 }
                 anyhow::Ok(total)
             };
-            let total = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(anyhow::Error::from).and_then(|rt| rt.block_on(fetch));
+            let total = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(anyhow::Error::from)
+                .and_then(|rt| rt.block_on(fetch));
             match total {
                 Ok(n) => {
                     *this.downloads.lock().unwrap() = Some(Some(n));
@@ -555,13 +693,19 @@ impl Updater {
 
     /// Check for a newer release and download it, in the background.
     pub fn check(&self) {
-        if matches!(self.state(), State::Checking | State::Downloading { .. } | State::Ready { .. }) {
+        if matches!(
+            self.state(),
+            State::Checking | State::Downloading { .. } | State::Ready { .. }
+        ) {
             return;
         }
         self.set(State::Checking);
         let this = self.clone();
         std::thread::spawn(move || {
-            let rt = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+            let rt = match tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+            {
                 Ok(rt) => rt,
                 Err(e) => return this.set(State::Failed(e.to_string())),
             };
@@ -576,7 +720,10 @@ impl Updater {
                     Ok(s) => this.set(s),
                     Err(e) => match e.downcast_ref::<RateLimited>() {
                         Some(&RateLimited(until)) => {
-                            log::warn!("update check: GitHub's rate limit, trying again in {}s", until.saturating_duration_since(Instant::now()).as_secs());
+                            log::warn!(
+                                "update check: GitHub's rate limit, trying again in {}s",
+                                until.saturating_duration_since(Instant::now()).as_secs()
+                            );
                             this.set(State::RateLimited { until });
                         }
                         None => {
@@ -593,16 +740,29 @@ impl Updater {
     async fn run(&self, nightly: bool) -> anyhow::Result<State> {
         let http = client()?;
         // Nightlies are prereleases, which the latest release never is: they're in the list.
-        let feed = std::env::var("YTM_UPDATE_FEED").unwrap_or_else(|_| if nightly { format!("{ALL_RELEASES}?per_page=30") } else { LATEST.to_owned() });
+        let feed = std::env::var("YTM_UPDATE_FEED").unwrap_or_else(|_| {
+            if nightly {
+                format!("{ALL_RELEASES}?per_page=30")
+            } else {
+                LATEST.to_owned()
+            }
+        });
         let feed: serde_json::Value = github_api(&http, &feed).await?.json().await?;
-        let release = pick_release(feed, nightly).ok_or_else(|| anyhow::anyhow!("no releases found"))?;
+        let release =
+            pick_release(feed, nightly).ok_or_else(|| anyhow::anyhow!("no releases found"))?;
         let tag = release["tag_name"].as_str().unwrap_or_default();
         if let Some(body) = release["body"].as_str() {
-            self.notes.lock().unwrap().insert(tag.trim_start_matches('v').to_owned(), Some(body.to_owned()));
+            self.notes.lock().unwrap().insert(
+                tag.trim_start_matches('v').to_owned(),
+                Some(body.to_owned()),
+            );
         }
         let current = current_version();
         if !wanted(tag, &current, nightly) {
-            log::info!("update: {current} is current (latest {tag}, {} channel)", if nightly { "nightly" } else { "stable" });
+            log::info!(
+                "update: {current} is current (latest {tag}, {} channel)",
+                if nightly { "nightly" } else { "stable" }
+            );
             return Ok(State::UpToDate);
         }
         let version = tag.trim_start_matches('v').to_owned();
@@ -610,27 +770,41 @@ impl Updater {
         // for every architecture it may run on): the link is to the release's page.
         if flatpak() {
             log::info!("update: {version} is out");
-            return Ok(State::Available { url: format!("{RELEASES}/tag/{tag}"), version });
+            return Ok(State::Available {
+                url: format!("{RELEASES}/tag/{tag}"),
+                version,
+            });
         }
         let portable = portable_dir().is_some();
         let want = asset_name(&version);
         // A release published before its installer was built: nothing to install
         // yet, so this isn't an error. The next check picks it up.
-        let Some(asset) = release["assets"].as_array().and_then(|a| a.iter().find(|x| x["name"] == want.as_str())) else {
+        let Some(asset) = release["assets"]
+            .as_array()
+            .and_then(|a| a.iter().find(|x| x["name"] == want.as_str()))
+        else {
             log::info!("update: release {tag} has no {want} yet");
             return Ok(State::UpToDate);
         };
-        let url = asset["browser_download_url"].as_str().ok_or_else(|| anyhow::anyhow!("asset has no URL"))?;
+        let url = asset["browser_download_url"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("asset has no URL"))?;
         if packaged() {
             log::info!("update: {version} is out");
-            return Ok(State::Available { version, url: url.to_owned() });
+            return Ok(State::Available {
+                version,
+                url: url.to_owned(),
+            });
         }
         let size = asset["size"].as_u64().unwrap_or(0);
         std::fs::create_dir_all(&self.dir)?;
         let path = self.dir.join(&want);
         if std::fs::metadata(&path).map(|m| m.len()).ok() != Some(size) || size == 0 {
             log::info!("update: downloading {version} ({size} bytes)");
-            self.set(State::Downloading { version: version.clone(), percent: 0 });
+            self.set(State::Downloading {
+                version: version.clone(),
+                percent: 0,
+            });
             let mut resp = http.get(url).send().await?.error_for_status()?;
             // Stream to a file beside, then rename, so a half-written file is never taken as ready.
             let part = path.with_extension("part");
@@ -639,10 +813,15 @@ impl Updater {
             while let Some(chunk) = resp.chunk().await? {
                 std::io::Write::write_all(&mut file, &chunk)?;
                 got += chunk.len() as u64;
-                let percent = (got * 100).checked_div(size).map_or(0, |p| p.min(100) as u8);
+                let percent = (got * 100)
+                    .checked_div(size)
+                    .map_or(0, |p| p.min(100) as u8);
                 if percent != shown {
                     shown = percent;
-                    self.set(State::Downloading { version: version.clone(), percent });
+                    self.set(State::Downloading {
+                        version: version.clone(),
+                        percent,
+                    });
                 }
             }
             std::io::Write::flush(&mut file)?;
@@ -663,14 +842,20 @@ impl Updater {
                     anyhow::bail!("{want}'s SHA-256 is {got}, not {sum}");
                 }
             }
-            None => log::warn!("update: release {tag} gives no SHA-256 for {want}, so it isn't checked"),
+            None => {
+                log::warn!("update: release {tag} gives no SHA-256 for {want}, so it isn't checked")
+            }
         }
         // Old downloads are no longer needed.
         if let Ok(rd) = std::fs::read_dir(&self.dir) {
             for e in rd.flatten() {
                 let p = e.path();
                 if p != path {
-                    let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
+                    let _ = if p.is_dir() {
+                        std::fs::remove_dir_all(&p)
+                    } else {
+                        std::fs::remove_file(&p)
+                    };
                 }
             }
         }
@@ -683,13 +868,18 @@ impl Updater {
             path
         };
         log::info!("update: {version} ready at {}", ready.display());
-        Ok(State::Ready { version, installer: ready })
+        Ok(State::Ready {
+            version,
+            installer: ready,
+        })
     }
 
     /// Run the downloaded installer silently once this process has exited, then
     /// (if `relaunch`) start the updated app.
     pub fn install(&self, relaunch: bool) {
-        let State::Ready { installer, .. } = self.state() else { return };
+        let State::Ready { installer, .. } = self.state() else {
+            return;
+        };
         let exe = std::env::current_exe().unwrap_or_default();
         if !self.apply(&installer, &exe, relaunch) && relaunch {
             // Nothing changed: start this version again.
@@ -714,12 +904,23 @@ impl Updater {
         }
         // Update the copy that's running, where it is (an all-users install asks for
         // admin rights).
-        let Some(dir) = exe.parent() else { return false };
-        let scope = if all_users(dir) { "/ALLUSERS" } else { "/CURRENTUSER" };
+        let Some(dir) = exe.parent() else {
+            return false;
+        };
+        let scope = if all_users(dir) {
+            "/ALLUSERS"
+        } else {
+            "/CURRENTUSER"
+        };
         // A copy of this exe runs it, as this one can't be replaced while it runs.
         let helper = self.dir.join(HELPER);
         let mut cmd = Command::new(&helper);
-        cmd.arg(APPLY_FLAG).arg(std::process::id().to_string()).arg(installer).arg(dir).arg(scope).arg(if relaunch { "1" } else { "0" });
+        cmd.arg(APPLY_FLAG)
+            .arg(std::process::id().to_string())
+            .arg(installer)
+            .arg(dir)
+            .arg(scope)
+            .arg(if relaunch { "1" } else { "0" });
         if std::env::var_os("YTM_UPDATE_DRYRUN").is_some() {
             log::info!("update (dry run): {cmd:?}");
             return true;
@@ -747,7 +948,9 @@ fn all_users(dir: &Path) -> bool {
     let read = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
-            w!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B7C4A-2D1F-4C8E-9B3A-7F5D1E2A9C40}_is1"),
+            w!(
+                r"Software\Microsoft\Windows\CurrentVersion\Uninstall\{6E0B7C4A-2D1F-4C8E-9B3A-7F5D1E2A9C40}_is1"
+            ),
             w!("InstallLocation"),
             RRF_RT_REG_SZ,
             None,
@@ -759,7 +962,11 @@ fn all_users(dir: &Path) -> bool {
     let recorded = String::from_utf16_lossy(&buf[..len]);
     let here = dir.to_string_lossy();
     let program_files = std::env::var_os("ProgramFiles").map(PathBuf::from);
-    (read.is_ok() && recorded.trim_end_matches('\\').eq_ignore_ascii_case(here.trim_end_matches('\\'))) || program_files.is_some_and(|p| dir.starts_with(p))
+    (read.is_ok()
+        && recorded
+            .trim_end_matches('\\')
+            .eq_ignore_ascii_case(here.trim_end_matches('\\')))
+        || program_files.is_some_and(|p| dir.starts_with(p))
 }
 
 /// The portable update: Windows lets a running exe be renamed, so move this one aside
@@ -770,7 +977,12 @@ fn all_users(dir: &Path) -> bool {
 fn swap_exe(new: &Path, exe: &Path, relaunch: bool) -> bool {
     let (old, next) = (exe.with_extension("exe.old"), exe.with_extension("exe.new"));
     if std::env::var_os("YTM_UPDATE_DRYRUN").is_some() {
-        log::info!("update (dry run): {} aside to {}, {} in its place", exe.display(), old.display(), new.display());
+        log::info!(
+            "update (dry run): {} aside to {}, {} in its place",
+            exe.display(),
+            old.display(),
+            new.display()
+        );
         return true;
     }
     let _ = std::fs::remove_file(&old);
@@ -828,18 +1040,33 @@ fn replace_binary(new: &Path, exe: &Path, relaunch: bool) -> bool {
 #[cfg(target_os = "macos")]
 fn replace_bundle(new: &Path, app: &Path, relaunch: bool) -> bool {
     let parent = app.parent().unwrap_or(Path::new("/"));
-    let (tmp, old) = (parent.join(".fastube.app.new"), parent.join(".fastube.app.old"));
+    let (tmp, old) = (
+        parent.join(".fastube.app.new"),
+        parent.join(".fastube.app.old"),
+    );
     if std::env::var_os("YTM_UPDATE_DRYRUN").is_some() {
-        log::info!("update (dry run): {} in place of {}", new.display(), app.display());
+        log::info!(
+            "update (dry run): {} in place of {}",
+            new.display(),
+            app.display()
+        );
         return true;
     }
     let _ = std::fs::remove_dir_all(&tmp);
     let _ = std::fs::remove_dir_all(&old);
     // ditto copies a bundle whole: symlinks, permissions, signature.
-    let copied = std::process::Command::new("ditto").arg(new).arg(&tmp).status().is_ok_and(|s| s.success());
+    let copied = std::process::Command::new("ditto")
+        .arg(new)
+        .arg(&tmp)
+        .status()
+        .is_ok_and(|s| s.success());
     if !copied {
         let _ = std::fs::remove_dir_all(&tmp);
-        log::warn!("update: couldn't copy {} beside {}", new.display(), app.display());
+        log::warn!(
+            "update: couldn't copy {} beside {}",
+            new.display(),
+            app.display()
+        );
         return false;
     }
     if let Err(e) = std::fs::rename(app, &old) {
@@ -866,12 +1093,33 @@ fn open_dmg(dmg: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
     let _ = std::fs::remove_dir_all(dir);
     let mnt = dir.join("mnt");
     std::fs::create_dir_all(&mnt)?;
-    let attached = std::process::Command::new("hdiutil").args(["attach", "-nobrowse", "-readonly", "-noautoopen", "-quiet", "-mountpoint"]).arg(&mnt).arg(dmg).status()?;
+    let attached = std::process::Command::new("hdiutil")
+        .args([
+            "attach",
+            "-nobrowse",
+            "-readonly",
+            "-noautoopen",
+            "-quiet",
+            "-mountpoint",
+        ])
+        .arg(&mnt)
+        .arg(dmg)
+        .status()?;
     anyhow::ensure!(attached.success(), "couldn't open {}", dmg.display());
-    let copied = std::process::Command::new("ditto").arg(mnt.join("fastube.app")).arg(dir.join("fastube.app")).status();
-    let _ = std::process::Command::new("hdiutil").args(["detach", "-quiet"]).arg(&mnt).status();
+    let copied = std::process::Command::new("ditto")
+        .arg(mnt.join("fastube.app"))
+        .arg(dir.join("fastube.app"))
+        .status();
+    let _ = std::process::Command::new("hdiutil")
+        .args(["detach", "-quiet"])
+        .arg(&mnt)
+        .status();
     let exe = dir.join("fastube.app/Contents/MacOS/fastube");
-    anyhow::ensure!(copied.is_ok_and(|s| s.success()) && exe.exists(), "couldn't copy the app out of {}", dmg.display());
+    anyhow::ensure!(
+        copied.is_ok_and(|s| s.success()) && exe.exists(),
+        "couldn't copy the app out of {}",
+        dmg.display()
+    );
     Ok(exe)
 }
 
@@ -882,7 +1130,8 @@ fn unzip_exe(zip: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
     std::fs::create_dir_all(dir)?;
     #[cfg(windows)]
     let mut cmd = {
-        let system = std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+        let system = std::env::var_os("SystemRoot")
+            .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
         std::process::Command::new(system.join(r"System32\tar.exe"))
     };
     #[cfg(not(windows))]
@@ -901,17 +1150,29 @@ fn unzip_exe(zip: &Path, dir: &Path) -> anyhow::Result<PathBuf> {
     #[cfg(not(windows))]
     let exe = std::fs::read_dir(dir)?
         .flatten()
-        .flat_map(|e| [e.path().join("fastube"), e.path().join("fastube.app/Contents/MacOS/fastube")])
+        .flat_map(|e| {
+            [
+                e.path().join("fastube"),
+                e.path().join("fastube.app/Contents/MacOS/fastube"),
+            ]
+        })
         .find(|p| p.is_file())
         .unwrap_or_else(|| dir.join("fastube"));
-    anyhow::ensure!(status.success() && exe.exists(), "couldn't unpack {}", zip.display());
+    anyhow::ensure!(
+        status.success() && exe.exists(),
+        "couldn't unpack {}",
+        zip.display()
+    );
     Ok(exe)
 }
 
 /// A release asset's SHA-256 as GitHub's API gives it (`"digest": "sha256:<hex>"`), in
 /// lowercase hex.
 pub(crate) fn asset_sha256(asset: &serde_json::Value) -> Option<String> {
-    asset["digest"].as_str()?.strip_prefix("sha256:").map(str::to_ascii_lowercase)
+    asset["digest"]
+        .as_str()?
+        .strip_prefix("sha256:")
+        .map(str::to_ascii_lowercase)
 }
 
 fn file_sha256(path: &Path) -> std::io::Result<String> {
@@ -938,8 +1199,14 @@ const TOKEN_VAR: &str = "YTM_GITHUB_TOKEN";
 
 /// GET `url`, with the token in `YTM_GITHUB_TOKEN` if it's for GitHub's API (never for a
 /// download or another feed). A refusal for the rate limit is a [`RateLimited`] error.
-pub(crate) async fn github_api(http: &reqwest::Client, url: &str) -> anyhow::Result<reqwest::Response> {
-    let token = std::env::var(TOKEN_VAR).ok().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty() && url.starts_with("https://api.github.com/"));
+pub(crate) async fn github_api(
+    http: &reqwest::Client,
+    url: &str,
+) -> anyhow::Result<reqwest::Response> {
+    let token = std::env::var(TOKEN_VAR)
+        .ok()
+        .map(|t| t.trim().to_owned())
+        .filter(|t| !t.is_empty() && url.starts_with("https://api.github.com/"));
     let mut req = http.get(url).timeout(Duration::from_secs(60));
     if let Some(t) = &token {
         req = req.bearer_auth(t);
@@ -965,7 +1232,11 @@ pub(crate) async fn github_api(http: &reqwest::Client, url: &str) -> anyhow::Res
 /// How long until a refusal for GitHub's rate limit ends, if this is one: `retry-after`
 /// for a secondary limit, else `x-ratelimit-reset` once `x-ratelimit-remaining` is 0,
 /// else a minute for a 429. Between a minute and an hour, whatever the clocks say.
-fn rate_limit_wait(status: reqwest::StatusCode, headers: &reqwest::header::HeaderMap, now: SystemTime) -> Option<Duration> {
+fn rate_limit_wait(
+    status: reqwest::StatusCode,
+    headers: &reqwest::header::HeaderMap,
+    now: SystemTime,
+) -> Option<Duration> {
     if !matches!(status.as_u16(), 403 | 429) {
         return None;
     }
@@ -973,7 +1244,9 @@ fn rate_limit_wait(status: reqwest::StatusCode, headers: &reqwest::header::Heade
     let wait = match num("retry-after") {
         Some(secs) => secs,
         None if num("x-ratelimit-remaining") == Some(0) => {
-            num("x-ratelimit-reset").map_or(3600, |reset| reset.saturating_sub(now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs()))
+            num("x-ratelimit-reset").map_or(3600, |reset| {
+                reset.saturating_sub(now.duration_since(UNIX_EPOCH).unwrap_or_default().as_secs())
+            })
         }
         None if status == reqwest::StatusCode::TOO_MANY_REQUESTS => 60,
         None => return None,
@@ -982,12 +1255,19 @@ fn rate_limit_wait(status: reqwest::StatusCode, headers: &reqwest::header::Heade
 }
 
 fn client() -> anyhow::Result<reqwest::Client> {
-    Ok(crate::proxy::apply(reqwest::Client::builder()).user_agent(concat!("fastube/", env!("CARGO_PKG_VERSION"))).connect_timeout(std::time::Duration::from_secs(10)).read_timeout(std::time::Duration::from_secs(30)).build()?)
+    Ok(crate::proxy::apply(reqwest::Client::builder())
+        .user_agent(concat!("fastube/", env!("CARGO_PKG_VERSION")))
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .read_timeout(std::time::Duration::from_secs(30))
+        .build()?)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{asset_sha256, deb_version, file_sha256, in_flatpak, newer, pacman_package, pick_release, rate_limit_wait, wanted};
+    use super::{
+        asset_sha256, deb_version, file_sha256, in_flatpak, newer, pacman_package, pick_release,
+        rate_limit_wait, wanted,
+    };
     use reqwest::{StatusCode, header::HeaderMap};
     use serde_json::json;
     use std::time::{Duration, UNIX_EPOCH};
@@ -995,25 +1275,61 @@ mod tests {
     #[test]
     fn a_rate_limit_ends_when_github_says() {
         let now = UNIX_EPOCH + Duration::from_secs(1_000_000);
-        let headers = |pairs: &[(&'static str, &str)]| pairs.iter().map(|(k, v)| (reqwest::header::HeaderName::from_static(k), v.parse().unwrap())).collect::<HeaderMap>();
-        let end = |status, pairs: &[(&'static str, &str)]| rate_limit_wait(status, &headers(pairs), now).map(|d| d.as_secs());
-        let spent = [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1000600")];
+        let headers = |pairs: &[(&'static str, &str)]| {
+            pairs
+                .iter()
+                .map(|(k, v)| {
+                    (
+                        reqwest::header::HeaderName::from_static(k),
+                        v.parse().unwrap(),
+                    )
+                })
+                .collect::<HeaderMap>()
+        };
+        let end = |status, pairs: &[(&'static str, &str)]| {
+            rate_limit_wait(status, &headers(pairs), now).map(|d| d.as_secs())
+        };
+        let spent = [
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "1000600"),
+        ];
         assert_eq!(end(StatusCode::FORBIDDEN, &spent), Some(600));
-        assert_eq!(end(StatusCode::TOO_MANY_REQUESTS, &[("retry-after", "120")]), Some(120));
+        assert_eq!(
+            end(StatusCode::TOO_MANY_REQUESTS, &[("retry-after", "120")]),
+            Some(120)
+        );
         assert_eq!(end(StatusCode::TOO_MANY_REQUESTS, &[]), Some(60));
         // A reset already past (a clock off), or far off, stays between a minute and an hour.
-        assert_eq!(end(StatusCode::FORBIDDEN, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "999000")]), Some(60));
-        assert_eq!(end(StatusCode::FORBIDDEN, &[("retry-after", "90000")]), Some(3600));
+        assert_eq!(
+            end(
+                StatusCode::FORBIDDEN,
+                &[
+                    ("x-ratelimit-remaining", "0"),
+                    ("x-ratelimit-reset", "999000")
+                ]
+            ),
+            Some(60)
+        );
+        assert_eq!(
+            end(StatusCode::FORBIDDEN, &[("retry-after", "90000")]),
+            Some(3600)
+        );
         // Another 403, or requests left: not by the headers (the body may still say so).
         assert_eq!(end(StatusCode::FORBIDDEN, &[]), None);
-        assert_eq!(end(StatusCode::FORBIDDEN, &[("x-ratelimit-remaining", "12")]), None);
+        assert_eq!(
+            end(StatusCode::FORBIDDEN, &[("x-ratelimit-remaining", "12")]),
+            None
+        );
         assert_eq!(end(StatusCode::NOT_FOUND, &spent), None);
     }
 
     #[test]
     fn a_download_is_checked_against_the_assets_hash() {
         let abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        assert_eq!(asset_sha256(&json!({ "digest": format!("sha256:{}", abc.to_uppercase()) })).as_deref(), Some(abc));
+        assert_eq!(
+            asset_sha256(&json!({ "digest": format!("sha256:{}", abc.to_uppercase()) })).as_deref(),
+            Some(abc)
+        );
         // Releases from before GitHub hashed assets, and another kind of hash.
         assert_eq!(asset_sha256(&json!({ "digest": null })), None);
         assert_eq!(asset_sha256(&json!({ "digest": "sha512:00" })), None);
@@ -1030,9 +1346,13 @@ mod tests {
         let info = dir.join(".flatpak-info");
         assert!(!in_flatpak(&info, false));
         assert!(in_flatpak(&info, true));
-        std::fs::write(&info, "[Application]
+        std::fs::write(
+            &info,
+            "[Application]
 name=io.github.PixelAsh6.fastube
-").unwrap();
+",
+        )
+        .unwrap();
         assert!(in_flatpak(&info, false));
         // A folder by that name isn't the file.
         std::fs::remove_file(&info).unwrap();
@@ -1044,16 +1364,31 @@ name=io.github.PixelAsh6.fastube
     #[test]
     fn deb_versions() {
         assert_eq!(deb_version("0.3.0"), "0.3.0");
-        assert_eq!(deb_version("0.3.0-nightly.20261111"), "0.3.0+nightly.20261111");
-        assert_eq!(deb_version("0.3.0-nightly.20261111.2"), "0.3.0+nightly.20261111.2");
+        assert_eq!(
+            deb_version("0.3.0-nightly.20261111"),
+            "0.3.0+nightly.20261111"
+        );
+        assert_eq!(
+            deb_version("0.3.0-nightly.20261111.2"),
+            "0.3.0+nightly.20261111.2"
+        );
     }
 
     /// The names makepkg gives linux/arch.sh's package, which the Arch copy looks for.
     #[test]
     fn pacman_packages() {
-        assert_eq!(pacman_package("0.3.0", "x86_64"), "fastube-0.3.0-1-x86_64.pkg.tar.zst");
-        assert_eq!(pacman_package("0.3.0-nightly.20261111", "x86_64"), "fastube-0.3.0.nightly.20261111-1-x86_64.pkg.tar.zst");
-        assert_eq!(pacman_package("0.3.0-nightly.20261111.2", "x86_64"), "fastube-0.3.0.nightly.20261111.2-1-x86_64.pkg.tar.zst");
+        assert_eq!(
+            pacman_package("0.3.0", "x86_64"),
+            "fastube-0.3.0-1-x86_64.pkg.tar.zst"
+        );
+        assert_eq!(
+            pacman_package("0.3.0-nightly.20261111", "x86_64"),
+            "fastube-0.3.0.nightly.20261111-1-x86_64.pkg.tar.zst"
+        );
+        assert_eq!(
+            pacman_package("0.3.0-nightly.20261111.2", "x86_64"),
+            "fastube-0.3.0.nightly.20261111.2-1-x86_64.pkg.tar.zst"
+        );
     }
 
     #[test]
@@ -1075,16 +1410,33 @@ name=io.github.PixelAsh6.fastube
         assert!(!newer("v0.2.34-nightly.20261110", "0.2.35"));
         // By build, then a second build the same day.
         assert!(newer("v0.2.34-nightly.20261111", "0.2.34-nightly.20261110"));
-        assert!(newer("v0.2.34-nightly.20261110.2", "0.2.34-nightly.20261110"));
-        assert!(!newer("v0.2.34-nightly.20261110", "0.2.34-nightly.20261110"));
+        assert!(newer(
+            "v0.2.34-nightly.20261110.2",
+            "0.2.34-nightly.20261110"
+        ));
+        assert!(!newer(
+            "v0.2.34-nightly.20261110",
+            "0.2.34-nightly.20261110"
+        ));
         assert!(newer("v0.2.35-nightly.20261101", "0.2.34-nightly.20261130"));
     }
 
     #[test]
     fn channels() {
-        let r = |tag: &str, pre: bool| json!({ "tag_name": tag, "prerelease": pre, "draft": false });
-        let list = json!([r("test-wayland-tray-1", true), r("v0.2.34-nightly.20261110", true), r("v0.2.34", false), r("v0.2.33", false)]);
-        let tag = |nightly| pick_release(list.clone(), nightly).unwrap()["tag_name"].as_str().unwrap().to_owned();
+        let r =
+            |tag: &str, pre: bool| json!({ "tag_name": tag, "prerelease": pre, "draft": false });
+        let list = json!([
+            r("test-wayland-tray-1", true),
+            r("v0.2.34-nightly.20261110", true),
+            r("v0.2.34", false),
+            r("v0.2.33", false)
+        ]);
+        let tag = |nightly| {
+            pick_release(list.clone(), nightly).unwrap()["tag_name"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
         assert_eq!(tag(false), "v0.2.34");
         assert_eq!(tag(true), "v0.2.34-nightly.20261110");
         // A stable release after the nightly wins on the nightly channel too.
@@ -1094,6 +1446,10 @@ name=io.github.PixelAsh6.fastube
         assert!(wanted("v0.2.34", "0.2.34-nightly.20261110", false));
         assert!(!wanted("v0.2.34", "0.2.34-nightly.20261110", true));
         assert!(!wanted("v0.2.34", "0.2.34", false));
-        assert!(wanted("v0.2.34-nightly.20261111", "0.2.34-nightly.20261110", true));
+        assert!(wanted(
+            "v0.2.34-nightly.20261111",
+            "0.2.34-nightly.20261110",
+            true
+        ));
     }
 }

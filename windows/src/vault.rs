@@ -15,7 +15,8 @@ const SERVICE: &str = "fastube";
 /// default one (`YTM_DATA_DIR` dev profiles, tests), so those never share or touch
 /// the real sign-ins.
 fn key(name: &str, data_dir: &Path) -> String {
-    let default = directories::ProjectDirs::from("", "", "fastube").map(|d| d.data_dir().to_path_buf());
+    let default =
+        directories::ProjectDirs::from("", "", "fastube").map(|d| d.data_dir().to_path_buf());
     if default.as_deref() == Some(data_dir) {
         name.to_owned()
     } else {
@@ -46,7 +47,11 @@ mod store {
     }
 
     fn entry(key: &str, part: usize) -> keyring::Result<keyring::Entry> {
-        let user = if part == 0 { key.to_owned() } else { format!("{key} #{}", part + 1) };
+        let user = if part == 0 {
+            key.to_owned()
+        } else {
+            format!("{key} #{}", part + 1)
+        };
         keyring::Entry::new(super::SERVICE, &user)
     }
 
@@ -110,7 +115,10 @@ mod file {
 
     /// No store here: the secret is a file named after its key, in the data folder.
     fn path(key: &str, dir: &Path) -> PathBuf {
-        let safe: String = key.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
+        let safe: String = key
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+            .collect();
         dir.join(format!("{safe}.secret"))
     }
 
@@ -125,7 +133,12 @@ mod file {
     pub fn set(key: &str, dir: &Path, secret: &[u8]) -> anyhow::Result<()> {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path(key, dir))?;
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(path(key, dir))?;
         Ok(f.write_all(secret)?)
     }
 
@@ -230,7 +243,11 @@ mod tests {
         for len in [0, 10, 2560, 2561, 6000, 100] {
             let secret: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
             super::store::set(key, &secret).unwrap();
-            assert_eq!(super::store::get(key).unwrap().unwrap(), secret, "{len} bytes");
+            assert_eq!(
+                super::store::get(key).unwrap().unwrap(),
+                secret,
+                "{len} bytes"
+            );
         }
         super::store::delete(key).unwrap();
         assert!(super::store::get(key).unwrap().is_none());
@@ -250,10 +267,20 @@ mod stress {
                         let key = format!("ytm-rs stress {pid} {t}");
                         super::store::set(&key, &vec![7u8; 6000]).unwrap();
                         super::store::set(&key, &[7u8; 100]).unwrap();
-                        assert_eq!(super::store::get(&key).unwrap().unwrap().len(), 100, "round {round}");
+                        assert_eq!(
+                            super::store::get(&key).unwrap().unwrap().len(),
+                            100,
+                            "round {round}"
+                        );
                         super::store::delete(&key).unwrap();
                         for part in 0..3 {
-                            assert!(matches!(super::store::tests_entry(&key, part).get_secret(), Err(keyring::Error::NoEntry)), "thread {t} round {round} part {part} left");
+                            assert!(
+                                matches!(
+                                    super::store::tests_entry(&key, part).get_secret(),
+                                    Err(keyring::Error::NoEntry)
+                                ),
+                                "thread {t} round {round} part {part} left"
+                            );
                         }
                     }
                 })
@@ -276,17 +303,34 @@ mod unix_tests {
             super::set("test", &dir, &secret).unwrap();
             assert_eq!(super::get("test", &dir).unwrap(), secret, "{len} bytes");
         }
-        let in_keyring = super::either::use_store() && super::store::get(&super::key("test", &dir)).ok().flatten().is_some();
-        let files: Vec<_> = std::fs::read_dir(&dir).unwrap().filter_map(|e| e.ok()).collect();
+        let in_keyring = super::either::use_store()
+            && super::store::get(&super::key("test", &dir))
+                .ok()
+                .flatten()
+                .is_some();
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .collect();
         // Exactly one copy: in the keyring, or in an owner-only file.
         if in_keyring {
             assert!(files.is_empty(), "keyring secret also left in a file");
         } else {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(files.len(), 1);
-            assert_eq!(files[0].metadata().unwrap().permissions().mode() & 0o777, 0o600);
+            assert_eq!(
+                files[0].metadata().unwrap().permissions().mode() & 0o777,
+                0o600
+            );
         }
-        eprintln!("stored in {}", if in_keyring { "the credential store" } else { "a file" });
+        eprintln!(
+            "stored in {}",
+            if in_keyring {
+                "the credential store"
+            } else {
+                "a file"
+            }
+        );
         super::delete("test", &dir);
         assert!(super::get("test", &dir).is_none());
         let _ = std::fs::remove_dir_all(&dir);
@@ -314,7 +358,10 @@ mod unix_tests {
         let new = vec![7u8; 3000];
         super::store::set(key, &new).unwrap();
         assert_eq!(super::store::get(key).unwrap().unwrap(), new);
-        assert!(matches!(part(1).get_secret(), Err(keyring::Error::NoEntry)), "old second part left");
+        assert!(
+            matches!(part(1).get_secret(), Err(keyring::Error::NoEntry)),
+            "old second part left"
+        );
         super::store::delete(key).unwrap();
         assert!(super::store::get(key).unwrap().is_none());
     }

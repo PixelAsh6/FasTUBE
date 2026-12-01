@@ -26,7 +26,10 @@ const COOL_DOWN: Duration = Duration::from_secs(60);
 
 /// `None` when Shazam knows no song like it.
 pub async fn identify(http: &reqwest::Client, sig: &Signature) -> Result<Option<Heard>, Problem> {
-    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
+    let now = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64;
     let body = json!({
         "geolocation": { "altitude": 300, "latitude": 45, "longitude": 2 },
         "signature": { "samplems": sig.duration_ms(), "timestamp": now, "uri": sig.to_uri() },
@@ -40,7 +43,11 @@ pub async fn identify(http: &reqwest::Client, sig: &Signature) -> Result<Option<
     );
     let failed = |e: reqwest::Error| {
         log::warn!("recognize: Shazam: {e:#}");
-        if e.is_connect() { Problem::Offline } else { Problem::NoAnswer }
+        if e.is_connect() {
+            Problem::Offline
+        } else {
+            Problem::NoAnswer
+        }
     };
     let res = http
         .post(url)
@@ -53,17 +60,29 @@ pub async fn identify(http: &reqwest::Client, sig: &Signature) -> Result<Option<
         .map_err(failed)?;
     if res.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
         // Within reason: it's untrusted.
-        let wait = res.headers().get(reqwest::header::RETRY_AFTER).and_then(|v| v.to_str().ok()?.parse().ok()).map_or(COOL_DOWN, |s: u64| Duration::from_secs(s.min(3600)));
+        let wait = res
+            .headers()
+            .get(reqwest::header::RETRY_AFTER)
+            .and_then(|v| v.to_str().ok()?.parse().ok())
+            .map_or(COOL_DOWN, |s: u64| Duration::from_secs(s.min(3600)));
         log::warn!("recognize: Shazam says too many, for {wait:?}");
         return Err(Problem::RateLimited(Instant::now() + wait));
     }
-    let v: Value = res.error_for_status().map_err(failed)?.json().await.map_err(failed)?;
+    let v: Value = res
+        .error_for_status()
+        .map_err(failed)?
+        .json()
+        .await
+        .map_err(failed)?;
     Ok(heard(&v))
 }
 
 fn heard(v: &Value) -> Option<Heard> {
     let t = &v["track"];
-    Some(Heard { title: t["title"].as_str()?.to_owned(), artist: t["subtitle"].as_str().unwrap_or_default().to_owned() })
+    Some(Heard {
+        title: t["title"].as_str()?.to_owned(),
+        artist: t["subtitle"].as_str().unwrap_or_default().to_owned(),
+    })
 }
 
 #[cfg(test)]
@@ -72,9 +91,13 @@ mod tests {
 
     #[test]
     fn reads_the_track_or_none() {
-        let v = json!({"matches": [{}], "track": {"title": "Glue Song", "subtitle": "beabadoobee"}});
+        let v =
+            json!({"matches": [{}], "track": {"title": "Glue Song", "subtitle": "beabadoobee"}});
         let h = heard(&v).unwrap();
-        assert_eq!((h.title.as_str(), h.artist.as_str()), ("Glue Song", "beabadoobee"));
+        assert_eq!(
+            (h.title.as_str(), h.artist.as_str()),
+            ("Glue Song", "beabadoobee")
+        );
         assert!(heard(&json!({"matches": [], "retryms": 6000})).is_none());
     }
 }

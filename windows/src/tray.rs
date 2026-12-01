@@ -73,13 +73,21 @@ struct Icon {
 
 impl Tray {
     /// `wake` is called (from the UI thread's message loop) after each click.
-    pub fn new(icon: &crate::appicon::Variant, wake: impl Fn() + Send + Sync + Clone + 'static) -> anyhow::Result<Self> {
+    pub fn new(
+        icon: &crate::appicon::Variant,
+        wake: impl Fn() + Send + Sync + Clone + 'static,
+    ) -> anyhow::Result<Self> {
         // The handlers are process-wide and can only be set once.
         static HANDLERS: Once = Once::new();
         HANDLERS.call_once(|| {
             let w = wake.clone();
             TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-                if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                if let TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                } = e
+                {
                     push(Cmd::Show, &w);
                 }
             }));
@@ -94,13 +102,22 @@ impl Tray {
             }));
         });
 
-        let png = icon.rgba(32).ok_or_else(|| anyhow::anyhow!("icon doesn't decode"))?;
+        let png = icon
+            .rgba(32)
+            .ok_or_else(|| anyhow::anyhow!("icon doesn't decode"))?;
         #[cfg(not(target_os = "linux"))]
-        return Ok(Self { icon: build(png)?, shown: false, now: Now::default() });
+        return Ok(Self {
+            icon: build(png)?,
+            shown: false,
+            now: Now::default(),
+        });
         #[cfg(target_os = "linux")]
         {
             gtk_thread::show(png)?;
-            Ok(Self { shown: false, now: Now::default() })
+            Ok(Self {
+                shown: false,
+                now: Now::default(),
+            })
         }
     }
 
@@ -118,7 +135,13 @@ impl Tray {
 
     /// The song (title and artists) in the menu and the tooltip, and "Pause" while it plays.
     pub fn set_now(&mut self, song: Option<(&str, &str)>, playing: bool) {
-        let song = song.map(|(title, artist)| if artist.is_empty() { title.to_owned() } else { format!("{title} — {artist}") });
+        let song = song.map(|(title, artist)| {
+            if artist.is_empty() {
+                title.to_owned()
+            } else {
+                format!("{title} — {artist}")
+            }
+        });
         let now = Now { song, playing };
         if now == self.now {
             return;
@@ -133,12 +156,23 @@ impl Tray {
 
 impl Icon {
     fn set_shown(&self, shown: bool) {
-        self.toggle.set_text(if shown { crate::tr!("window-tray-hide") } else { crate::tr!("window-tray-show") });
+        self.toggle.set_text(if shown {
+            crate::tr!("window-tray-hide")
+        } else {
+            crate::tr!("window-tray-show")
+        });
     }
 
     fn set_now(&self, now: &Now) {
-        self.song.set_text(now.song.as_deref().map_or_else(|| crate::tr!("player-nothing-playing").to_owned(), menu_song));
-        self.play.set_text(if now.playing { crate::tr!("ui-pause") } else { crate::tr!("ui-play") });
+        self.song.set_text(now.song.as_deref().map_or_else(
+            || crate::tr!("player-nothing-playing").to_owned(),
+            menu_song,
+        ));
+        self.play.set_text(if now.playing {
+            crate::tr!("ui-pause")
+        } else {
+            crate::tr!("ui-play")
+        });
         // Nothing to play, skip or go back to.
         for item in [&self.play, &self.next, &self.prev] {
             item.set_enabled(now.song.is_some());
@@ -150,8 +184,12 @@ impl Icon {
 /// "FasTUBE", with the song under it. Windows cuts a tooltip off at 127 characters
 /// (UTF-16 ones), so a long one ends in "…" there instead.
 fn tooltip(song: Option<&str>) -> String {
-    let Some(song) = song else { return "FasTUBE".to_owned() };
-    cut(&format!("FasTUBE\n{song}"), 127, |g| g.encode_utf16().count())
+    let Some(song) = song else {
+        return "FasTUBE".to_owned();
+    };
+    cut(&format!("FasTUBE\n{song}"), 127, |g| {
+        g.encode_utf16().count()
+    })
 }
 
 /// The song line at the top of the menu. The menu is as wide as its widest item, so a
@@ -215,12 +253,22 @@ fn build(png: image::RgbaImage) -> anyhow::Result<Icon> {
         .with_menu_on_left_click(false);
     #[cfg(target_os = "linux")]
     if crate::update::flatpak()
-        && let Some(dir) = flatpak_icon_dir(std::env::var_os("XDG_RUNTIME_DIR"), std::env::var_os("FLATPAK_ID"))
+        && let Some(dir) = flatpak_icon_dir(
+            std::env::var_os("XDG_RUNTIME_DIR"),
+            std::env::var_os("FLATPAK_ID"),
+        )
     {
         builder = builder.with_temp_dir_path(dir);
     }
     let icon = builder.build()?;
-    Ok(Icon { icon, song, play, next, prev, toggle })
+    Ok(Icon {
+        icon,
+        song,
+        play,
+        next,
+        prev,
+        toggle,
+    })
 }
 
 /// Where a Flatpak keeps the icon's picture. The tray, outside the sandbox, reads it from
@@ -229,9 +277,20 @@ fn build(png: image::RgbaImage) -> anyhow::Result<Icon> {
 /// shared with the host at the same path, so the icon shows with no extra permission and
 /// doesn't share a folder with other apps' icons.
 #[cfg(target_os = "linux")]
-fn flatpak_icon_dir(runtime: Option<std::ffi::OsString>, id: Option<std::ffi::OsString>) -> Option<std::path::PathBuf> {
-    let (runtime, id) = (runtime.filter(|r| !r.is_empty())?, id.filter(|i| !i.is_empty())?);
-    Some(std::path::Path::new(&runtime).join("app").join(id).join("tray-icon"))
+fn flatpak_icon_dir(
+    runtime: Option<std::ffi::OsString>,
+    id: Option<std::ffi::OsString>,
+) -> Option<std::path::PathBuf> {
+    let (runtime, id) = (
+        runtime.filter(|r| !r.is_empty())?,
+        id.filter(|i| !i.is_empty())?,
+    );
+    Some(
+        std::path::Path::new(&runtime)
+            .join("app")
+            .join(id)
+            .join("tray-icon"),
+    )
 }
 
 #[cfg(target_os = "linux")]
@@ -270,13 +329,22 @@ mod gtk_thread {
                 rx.recv().map_err(|e| e.to_string())?
             })
             .clone()
-            .map_err(|e| Unsupported(format!("The tray icon needs GTK, which couldn't start ({e}).")).into())
+            .map_err(|e| {
+                Unsupported(format!(
+                    "The tray icon needs GTK, which couldn't start ({e})."
+                ))
+                .into()
+            })
     }
 
     /// The names libappindicator-sys 0.9.0 loads the AppIndicator library by, in its
     /// order (its `LIB`, with the `backcompat` names it has by default).
-    const APPINDICATOR: [&std::ffi::CStr; 4] =
-        [c"libayatana-appindicator3.so.1", c"libappindicator3.so.1", c"libayatana-appindicator3.so", c"libappindicator3.so"];
+    const APPINDICATOR: [&std::ffi::CStr; 4] = [
+        c"libayatana-appindicator3.so.1",
+        c"libappindicator3.so.1",
+        c"libayatana-appindicator3.so",
+        c"libappindicator3.so",
+    ];
 
     /// Load the AppIndicator library before tray-icon does: libappindicator-sys panics if
     /// it can't, and that panic, on GTK's thread, would end the app. Loaded the same way
@@ -292,13 +360,20 @@ mod gtk_thread {
         for name in APPINDICATOR {
             // SAFETY: `name` is a C string. This is the library tray-icon loads anyway
             // (running its initializers); the handle is never closed.
-            if !unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) }.is_null() {
+            if !unsafe { libc::dlopen(name.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL) }.is_null()
+            {
                 LOADED.store(true, Ordering::Relaxed);
                 return Ok(());
             }
             // SAFETY: dlerror's message is a C string, valid until the next dl* call on this thread.
             let e = unsafe { libc::dlerror() };
-            errors.push(if e.is_null() { name.to_string_lossy().into_owned() } else { unsafe { std::ffi::CStr::from_ptr(e) }.to_string_lossy().into_owned() });
+            errors.push(if e.is_null() {
+                name.to_string_lossy().into_owned()
+            } else {
+                unsafe { std::ffi::CStr::from_ptr(e) }
+                    .to_string_lossy()
+                    .into_owned()
+            });
         }
         Err(errors.join("; "))
     }
@@ -328,7 +403,9 @@ mod gtk_thread {
         });
         match rx.recv_timeout(Duration::from_secs(5)) {
             Ok(res) => res.map_err(|e| anyhow::anyhow!(e)),
-            Err(RecvTimeoutError::Timeout) => Err(anyhow::anyhow!("GTK didn't make the icon within 5 s")),
+            Err(RecvTimeoutError::Timeout) => {
+                Err(anyhow::anyhow!("GTK didn't make the icon within 5 s"))
+            }
             Err(RecvTimeoutError::Disconnected) => Err(anyhow::anyhow!("making the icon panicked")),
         }
     }
@@ -375,8 +452,16 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[test]
     fn a_flatpak_keeps_its_icon_in_its_own_runtime_folder() {
-        let dir = flatpak_icon_dir(Some("/run/user/1000".into()), Some("io.github.grapedjuice.ytm-rs".into()));
-        assert_eq!(dir.as_deref(), Some(std::path::Path::new("/run/user/1000/app/io.github.grapedjuice.ytm-rs/tray-icon")));
+        let dir = flatpak_icon_dir(
+            Some("/run/user/1000".into()),
+            Some("io.github.grapedjuice.ytm-rs".into()),
+        );
+        assert_eq!(
+            dir.as_deref(),
+            Some(std::path::Path::new(
+                "/run/user/1000/app/io.github.grapedjuice.ytm-rs/tray-icon"
+            ))
+        );
         // Without either, the library's own default.
         assert!(flatpak_icon_dir(None, Some("x".into())).is_none());
         assert!(flatpak_icon_dir(Some("/run/user/1000".into()), Some("".into())).is_none());
@@ -389,7 +474,10 @@ mod tests {
         // Just fits: left as it is.
         let fits = "a".repeat(127 - 8);
         assert_eq!(tooltip(Some(&fits)), format!("FasTUBE\n{fits}"));
-        assert_eq!(tooltip(Some(&"a".repeat(200))), format!("FasTUBE\n{}…", "a".repeat(118)));
+        assert_eq!(
+            tooltip(Some(&"a".repeat(200))),
+            format!("FasTUBE\n{}…", "a".repeat(118))
+        );
         // Cut between characters, never inside one (an emoji is two UTF-16 ones).
         let emoji = tooltip(Some(&"😀".repeat(100)));
         assert_eq!(emoji, format!("FasTUBE\n{}…", "😀".repeat(59)));
@@ -404,19 +492,32 @@ mod tests {
         assert_eq!(menu_song(&"a".repeat(200)), format!("{}…", "a".repeat(59)));
         // An emoji made of several characters, and a letter with its accent apart, stay whole.
         let family = "👨‍👩‍👧";
-        assert_eq!(menu_song(&family.repeat(100)), format!("{}…", family.repeat(59)));
+        assert_eq!(
+            menu_song(&family.repeat(100)),
+            format!("{}…", family.repeat(59))
+        );
         let e = "e\u{301}";
         assert_eq!(menu_song(&e.repeat(100)), format!("{}…", e.repeat(59)));
         // No space left hanging before the "…".
-        assert_eq!(menu_song(&format!("{} b{}", "a".repeat(58), "c".repeat(50))), format!("{}…", "a".repeat(58)));
+        assert_eq!(
+            menu_song(&format!("{} b{}", "a".repeat(58), "c".repeat(50))),
+            format!("{}…", "a".repeat(58))
+        );
     }
 
     /// `gtk_thread::APPINDICATOR` is libappindicator-sys 0.9.0's list of names: another
     /// version must be read again before this is changed.
     #[test]
     fn appindicator_names_are_from_the_locked_version() {
-        let lock: Vec<&str> = include_str!("../Cargo.lock").lines().map(str::trim).collect();
-        let versions: Vec<&str> = lock.windows(2).filter(|w| w[0] == "name = \"libappindicator-sys\"").map(|w| w[1]).collect();
+        let lock: Vec<&str> = include_str!("../Cargo.lock")
+            .lines()
+            .map(str::trim)
+            .collect();
+        let versions: Vec<&str> = lock
+            .windows(2)
+            .filter(|w| w[0] == "name = \"libappindicator-sys\"")
+            .map(|w| w[1])
+            .collect();
         assert_eq!(versions, ["version = \"0.9.0\""]);
     }
 }

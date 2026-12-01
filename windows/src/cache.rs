@@ -30,11 +30,16 @@ pub fn size(data_dir: &Path) -> u64 {
 /// Delete the cache, keeping downloaded updates when `keep_updates`. Files in use (the
 /// lyrics check's window, if it's open) are skipped. Returns the bytes freed.
 pub fn clear(data_dir: &Path, keep_updates: bool) -> u64 {
-    DIRS.iter().filter(|d| !(keep_updates && **d == UPDATES)).map(|d| clear_dir(&data_dir.join(d))).sum()
+    DIRS.iter()
+        .filter(|d| !(keep_updates && **d == UPDATES))
+        .map(|d| clear_dir(&data_dir.join(d)))
+        .sum()
 }
 
 fn dir_size(dir: &Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     rd.flatten()
         .map(|e| match e.file_type() {
             Ok(t) if t.is_dir() => dir_size(&e.path()),
@@ -46,7 +51,9 @@ fn dir_size(dir: &Path) -> u64 {
 
 /// Everything in `dir`, but `dir` itself stays: what's running writes into it.
 fn clear_dir(dir: &Path) -> u64 {
-    let Ok(rd) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     let mut freed = 0;
     for e in rd.flatten() {
         let path = e.path();
@@ -122,7 +129,11 @@ impl Storage {
         std::thread::spawn(move || {
             let freed = clear(&dir, keep_updates);
             let left = size(&dir);
-            log::info!("storage: cleared the cache, {} freed, {} left", size_text(freed), size_text(left));
+            log::info!(
+                "storage: cleared the cache, {} freed, {} left",
+                size_text(freed),
+                size_text(left)
+            );
             let mut g = inner.lock().unwrap();
             (g.size, g.freed, g.clearing) = (Some(left), Some(freed), false);
             drop(g);
@@ -177,7 +188,12 @@ mod tests {
         assert!(!dir.join("webview-lyrics/EBWebView").exists());
         assert_eq!(clear(&dir, false), 1000);
         assert_eq!(size(&dir), 0);
-        for kept in ["lyrics/song.lrc", "webview/Cookies", "app.ron", "lyrics_jwt"] {
+        for kept in [
+            "lyrics/song.lrc",
+            "webview/Cookies",
+            "app.ron",
+            "lyrics_jwt",
+        ] {
             assert!(dir.join(kept).exists(), "{kept}");
         }
         let _ = std::fs::remove_dir_all(&dir);

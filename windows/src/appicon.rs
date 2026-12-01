@@ -178,8 +178,8 @@ mod window {
     use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
     use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CreateIconFromResourceEx, DestroyIcon, SendMessageW, HICON, ICON_BIG, ICON_SMALL,
-        LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, WM_SETICON,
+        CreateIconFromResourceEx, DestroyIcon, HICON, ICON_BIG, ICON_SMALL, LR_DEFAULTCOLOR,
+        SM_CXICON, SM_CXSMICON, SendMessageW, WM_SETICON,
     };
 
     use super::Variant;
@@ -255,16 +255,16 @@ fn icon_file(v: &Variant, data_dir: &Path) -> anyhow::Result<PathBuf> {
 mod shortcuts {
     use std::path::{Path, PathBuf};
 
-    use windows::core::{Interface, GUID, HSTRING, PCWSTR};
     use windows::Win32::System::Com::{
-        CoCreateInstance, CoInitializeEx, CoTaskMemFree, IPersistFile, CLSCTX_INPROC_SERVER,
-        COINIT_APARTMENTTHREADED, STGM_READ,
+        CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+        CoTaskMemFree, IPersistFile, STGM_READ,
     };
     use windows::Win32::UI::Shell::{
         FOLDERID_CommonPrograms, FOLDERID_Desktop, FOLDERID_Programs, FOLDERID_PublicDesktop,
-        IShellLinkW, SHChangeNotify, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT,
-        SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_IDLIST, SHCNF_PATHW,
+        IShellLinkW, KF_FLAG_DEFAULT, SHCNE_ASSOCCHANGED, SHCNE_UPDATEITEM, SHCNF_IDLIST,
+        SHCNF_PATHW, SHChangeNotify, SHGetKnownFolderPath, ShellLink,
     };
+    use windows::core::{GUID, HSTRING, Interface, PCWSTR};
 
     use super::Variant;
 
@@ -482,7 +482,7 @@ mod shortcuts {
 
     #[cfg(test)]
     mod tests {
-        use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED};
+        use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
 
         use super::*;
 

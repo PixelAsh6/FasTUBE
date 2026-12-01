@@ -53,7 +53,10 @@ impl Awake {
                 run(&rx, GRACE, |keep| hold.set(keep));
             })
             .ok()?;
-        Some(Self { tx, sent: Keep::Nothing })
+        Some(Self {
+            tx,
+            sent: Keep::Nothing,
+        })
     }
 
     /// Called every frame; only changes go to the worker.
@@ -88,7 +91,9 @@ fn run(rx: &Receiver<Keep>, grace: Duration, mut apply: impl FnMut(Keep)) {
 #[cfg(windows)]
 mod os {
     use super::Keep;
-    use windows::Win32::System::Power::{ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState};
+    use windows::Win32::System::Power::{
+        ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED, SetThreadExecutionState,
+    };
 
     /// The thread's execution state, which Windows drops when the thread ends.
     #[derive(Default)]
@@ -120,13 +125,22 @@ mod os {
 
     #[link(name = "CoreFoundation", kind = "framework")]
     unsafe extern "C" {
-        fn CFStringCreateWithCString(alloc: *const c_void, s: *const c_char, encoding: u32) -> CFStringRef;
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            s: *const c_char,
+            encoding: u32,
+        ) -> CFStringRef;
         fn CFRelease(cf: *const c_void);
     }
 
     #[link(name = "IOKit", kind = "framework")]
     unsafe extern "C" {
-        fn IOPMAssertionCreateWithName(kind: CFStringRef, level: u32, name: CFStringRef, id: *mut u32) -> i32;
+        fn IOPMAssertionCreateWithName(
+            kind: CFStringRef,
+            level: u32,
+            name: CFStringRef,
+            id: *mut u32,
+        ) -> i32;
         fn IOPMAssertionRelease(id: u32) -> i32;
     }
 
@@ -159,7 +173,9 @@ mod os {
             let kind = CFStringCreateWithCString(std::ptr::null(), kind.as_ptr(), UTF8);
             let name = CFStringCreateWithCString(std::ptr::null(), reason.as_ptr(), UTF8);
             let mut id = 0;
-            let ok = !kind.is_null() && !name.is_null() && IOPMAssertionCreateWithName(kind, ASSERTION_ON, name, &mut id) == 0;
+            let ok = !kind.is_null()
+                && !name.is_null()
+                && IOPMAssertionCreateWithName(kind, ASSERTION_ON, name, &mut id) == 0;
             for s in [kind, name].into_iter().filter(|s| !s.is_null()) {
                 CFRelease(s);
             }
@@ -205,7 +221,9 @@ mod os {
         /// The new request goes in before the old one goes, so nothing lapses between.
         pub fn set(&mut self, keep: Keep) {
             if self.bus.is_none() {
-                self.bus = Connection::new_session().map_err(|e| log::warn!("keep awake: no session bus: {e}")).ok();
+                self.bus = Connection::new_session()
+                    .map_err(|e| log::warn!("keep awake: no session bus: {e}"))
+                    .ok();
             }
             let (portal, screensaver) = (self.portal.take(), self.screensaver.take());
             let logind = self.logind.take();
@@ -214,10 +232,16 @@ mod os {
             }
             let Some(bus) = &self.bus else { return };
             if let Some(handle) = portal {
-                let _: Result<(), _> = bus.with_proxy(PORTAL, handle, TIMEOUT).method_call("org.freedesktop.portal.Request", "Close", ());
+                let _: Result<(), _> = bus.with_proxy(PORTAL, handle, TIMEOUT).method_call(
+                    "org.freedesktop.portal.Request",
+                    "Close",
+                    (),
+                );
             }
             if let Some(cookie) = screensaver {
-                let _: Result<(), _> = bus.with_proxy(SCREENSAVER, "/org/freedesktop/ScreenSaver", TIMEOUT).method_call(SCREENSAVER, "UnInhibit", (cookie,));
+                let _: Result<(), _> = bus
+                    .with_proxy(SCREENSAVER, "/org/freedesktop/ScreenSaver", TIMEOUT)
+                    .method_call(SCREENSAVER, "UnInhibit", (cookie,));
             }
             drop(logind);
         }
@@ -232,7 +256,8 @@ mod os {
                     Err(e) => log::debug!("keep awake: no portal: {e}"),
                 }
                 if keep == Keep::Display {
-                    let screensaver = bus.with_proxy(SCREENSAVER, "/org/freedesktop/ScreenSaver", TIMEOUT);
+                    let screensaver =
+                        bus.with_proxy(SCREENSAVER, "/org/freedesktop/ScreenSaver", TIMEOUT);
                     match screensaver.method_call(SCREENSAVER, "Inhibit", ("YT Music", REASON)) {
                         Ok((cookie,)) => self.screensaver = Some(cookie),
                         Err(e) => log::debug!("keep awake: no screensaver: {e}"),
@@ -241,7 +266,11 @@ mod os {
             }
             let logind = Connection::new_system().and_then(|c| {
                 c.with_proxy("org.freedesktop.login1", "/org/freedesktop/login1", TIMEOUT)
-                    .method_call("org.freedesktop.login1.Manager", "Inhibit", ("idle", "YT Music", REASON, "block"))
+                    .method_call(
+                        "org.freedesktop.login1.Manager",
+                        "Inhibit",
+                        ("idle", "YT Music", REASON, "block"),
+                    )
                     .map(|(fd,)| fd)
             });
             match logind {
@@ -259,11 +288,17 @@ mod os {
         let flags: u32 = if keep == Keep::Display { 4 | 8 } else { 4 };
         let mut options = PropMap::new();
         options.insert("reason".into(), Variant(Box::new(REASON.to_owned())));
-        let (handle,): (Path<'static>,) =
-            bus.with_proxy(PORTAL, "/org/freedesktop/portal/desktop", TIMEOUT).method_call("org.freedesktop.portal.Inhibit", "Inhibit", ("", flags, options))?;
+        let (handle,): (Path<'static>,) = bus
+            .with_proxy(PORTAL, "/org/freedesktop/portal/desktop", TIMEOUT)
+            .method_call(
+                "org.freedesktop.portal.Inhibit",
+                "Inhibit",
+                ("", flags, options),
+            )?;
         let answer = Arc::new(AtomicU32::new(NO_ANSWER));
         let seen = answer.clone();
-        let rule = MatchRule::new_signal("org.freedesktop.portal.Request", "Response").with_path(handle.clone());
+        let rule = MatchRule::new_signal("org.freedesktop.portal.Request", "Response")
+            .with_path(handle.clone());
         let token = bus.add_match(rule, move |(code,): (u32,), _, _| {
             seen.store(code, Ordering::Relaxed);
             true
@@ -279,7 +314,11 @@ mod os {
             0 | NO_ANSWER => Ok(handle),
             code => {
                 // A refused request stays on the portal until it's closed.
-                let _: Result<(), _> = bus.with_proxy(PORTAL, handle, TIMEOUT).method_call("org.freedesktop.portal.Request", "Close", ());
+                let _: Result<(), _> = bus.with_proxy(PORTAL, handle, TIMEOUT).method_call(
+                    "org.freedesktop.portal.Request",
+                    "Close",
+                    (),
+                );
                 Err(dbus::Error::new_failed(&format!("refused ({code})")))
             }
         }
@@ -335,10 +374,24 @@ mod tests {
     #[test]
     fn a_step_up_is_taken_at_once_and_a_step_down_once_it_lasts() {
         use Keep::*;
-        assert_eq!(applied(&[(System, 0), (Display, 0), (System, LONG), (Nothing, LONG)]), [System, Display, System, Nothing]);
+        assert_eq!(
+            applied(&[(System, 0), (Display, 0), (System, LONG), (Nothing, LONG)]),
+            [System, Display, System, Nothing]
+        );
         // Between songs: the pause is over before the grace is.
-        assert_eq!(applied(&[(System, 0), (Nothing, SHORT), (System, SHORT)]), [System]);
+        assert_eq!(
+            applied(&[(System, 0), (Nothing, SHORT), (System, SHORT)]),
+            [System]
+        );
         // A video closed and opened again just as quickly.
-        assert_eq!(applied(&[(Display, 0), (System, SHORT), (Display, SHORT), (Nothing, SHORT)]), [Display, Nothing]);
+        assert_eq!(
+            applied(&[
+                (Display, 0),
+                (System, SHORT),
+                (Display, SHORT),
+                (Nothing, SHORT)
+            ]),
+            [Display, Nothing]
+        );
     }
 }

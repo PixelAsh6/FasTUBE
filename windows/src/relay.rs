@@ -16,7 +16,10 @@ const COMPAT_DATE: &str = "2026-09-01";
 /// The bundled worker: the entry module and its wasm, names the entry refers to.
 pub const BUNDLE: [(&str, &[u8]); 2] = [
     ("relay.js", include_bytes!("../assets/relay/relay.js")),
-    ("relay_bg.wasm", include_bytes!("../assets/relay/relay_bg.wasm")),
+    (
+        "relay_bg.wasm",
+        include_bytes!("../assets/relay/relay_bg.wasm"),
+    ),
 ];
 const MAIN_MODULE: &str = "relay.js";
 
@@ -39,18 +42,37 @@ pub type Error = String;
 fn err_of(body: &str) -> Error {
     // Cloudflare answers { "errors": [ { "code": .., "message": .. } ], .. }.
     let v: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
-    let msg = v["errors"][0]["message"].as_str().unwrap_or_default().to_owned();
-    if msg.is_empty() { format!("the API answered: {}", body.chars().take(180).collect::<String>()) } else { msg }
+    let msg = v["errors"][0]["message"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    if msg.is_empty() {
+        format!(
+            "the API answered: {}",
+            body.chars().take(180).collect::<String>()
+        )
+    } else {
+        msg
+    }
 }
 
 /// The accounts a token can deploy into. Needs `Account:Read` alongside the Workers
 /// edit permission - the token template has both.
 pub async fn list_accounts(token: &str) -> Result<Vec<Account>, Error> {
     let client = reqwest::Client::new();
-    let r = client.get(format!("{}/accounts", api())).bearer_auth(token).send().await.map_err(|e| format!("the call to Cloudflare failed: {e}"))?;
+    let r = client
+        .get(format!("{}/accounts", api()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| format!("the call to Cloudflare failed: {e}"))?;
     let status = r.status();
     let body = r.text().await.map_err(|e| e.to_string())?;
-    log::info!("relay: listing accounts answered {} {}", status, body.chars().take(200).collect::<String>());
+    log::info!(
+        "relay: listing accounts answered {} {}",
+        status,
+        body.chars().take(200).collect::<String>()
+    );
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|_| err_of(&body))?;
     if !v["success"].as_bool().unwrap_or(false) {
         return Err(err_of(&body));
@@ -59,7 +81,10 @@ pub async fn list_accounts(token: &str) -> Result<Vec<Account>, Error> {
         .as_array()
         .map(|a| {
             a.iter()
-                .map(|acc| Account { id: acc["id"].as_str().unwrap_or_default().to_owned(), name: acc["name"].as_str().unwrap_or_default().to_owned() })
+                .map(|acc| Account {
+                    id: acc["id"].as_str().unwrap_or_default().to_owned(),
+                    name: acc["name"].as_str().unwrap_or_default().to_owned(),
+                })
                 .filter(|acc| !acc.id.is_empty())
                 .collect::<Vec<_>>()
         })
@@ -89,12 +114,27 @@ fn metadata(migrate: bool) -> String {
 /// A multipart body by hand: the metadata as the first part, then each bundle file with
 /// the module content types the script upload expects. Returns (body, content type).
 fn multipart(metadata: &str) -> (Vec<u8>, String) {
-    let boundary = format!("fastube{}{}", std::process::id(), std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0));
+    let boundary = format!(
+        "fastube{}{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0)
+    );
     let mut body = Vec::new();
     for (name, content, content_type) in [("_metadata", metadata.as_bytes(), "application/json")]
         .into_iter()
         .chain(BUNDLE.iter().map(|(name, bytes)| {
-            (*name, *bytes, if name.ends_with(".wasm") { "application/wasm" } else { "application/javascript+module" })
+            (
+                *name,
+                *bytes,
+                if name.ends_with(".wasm") {
+                    "application/wasm"
+                } else {
+                    "application/javascript+module"
+                },
+            )
         }))
     {
         body.extend_from_slice(format!("--{boundary}\r\ncontent-disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\ncontent-type: {content_type}\r\n\r\n").as_bytes());
@@ -112,7 +152,10 @@ async fn workers_dev_url(token: &str, account: &str) -> Result<String, Error> {
     // Turn the subdomain on for this script (its account-level subdomain must exist,
     // which a first visit to the dashboard creates; the API makes one on demand too).
     let r = client
-        .post(format!("{}/accounts/{account}/workers/scripts/{WORKER_NAME}/subdomain", api()))
+        .post(format!(
+            "{}/accounts/{account}/workers/scripts/{WORKER_NAME}/subdomain",
+            api()
+        ))
         .bearer_auth(token)
         .json(&serde_json::json!({ "enabled": true }))
         .send()
@@ -123,10 +166,18 @@ async fn workers_dev_url(token: &str, account: &str) -> Result<String, Error> {
     if !v["success"].as_bool().unwrap_or(false) {
         return Err(err_of(&body));
     }
-    let r = client.get(format!("{}/accounts/{account}/workers/subdomain", api())).bearer_auth(token).send().await.map_err(|e| e.to_string())?;
+    let r = client
+        .get(format!("{}/accounts/{account}/workers/subdomain", api()))
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
     let body = r.text().await.map_err(|e| e.to_string())?;
     let v: serde_json::Value = serde_json::from_str(&body).map_err(|_| err_of(&body))?;
-    let sub = v["result"]["subdomain"].as_str().filter(|s| !s.is_empty()).ok_or_else(|| err_of(&body))?;
+    let sub = v["result"]["subdomain"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| err_of(&body))?;
     Ok(format!("https://{WORKER_NAME}.{sub}.workers.dev"))
 }
 
@@ -135,7 +186,10 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
     let client = reqwest::Client::new();
     let (body, content_type) = multipart(&metadata(true));
     let r = client
-        .put(format!("{}/accounts/{account}/workers/scripts/{WORKER_NAME}", api()))
+        .put(format!(
+            "{}/accounts/{account}/workers/scripts/{WORKER_NAME}",
+            api()
+        ))
         .bearer_auth(token)
         .header(reqwest::header::CONTENT_TYPE, content_type)
         .body(body)
@@ -143,13 +197,18 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
         .await
         .map_err(|e| e.to_string())?;
     let upload_body = r.text().await.map_err(|e| e.to_string())?;
-    let ok = serde_json::from_str::<serde_json::Value>(&upload_body).map(|v| v["success"].as_bool().unwrap_or(false)).unwrap_or(false);
+    let ok = serde_json::from_str::<serde_json::Value>(&upload_body)
+        .map(|v| v["success"].as_bool().unwrap_or(false))
+        .unwrap_or(false);
     if !ok {
         // A script that already has its migration tags refuses a second v2: upload
         // again without them. Anything else is a real error.
         let (body, content_type) = multipart(&metadata(false));
         let r = client
-            .put(format!("{}/accounts/{account}/workers/scripts/{WORKER_NAME}", api()))
+            .put(format!(
+                "{}/accounts/{account}/workers/scripts/{WORKER_NAME}",
+                api()
+            ))
             .bearer_auth(token)
             .header(reqwest::header::CONTENT_TYPE, content_type)
             .body(body)
@@ -157,7 +216,9 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
             .await
             .map_err(|e| e.to_string())?;
         let body = r.text().await.map_err(|e| e.to_string())?;
-        let ok = serde_json::from_str::<serde_json::Value>(&body).map(|v| v["success"].as_bool().unwrap_or(false)).unwrap_or(false);
+        let ok = serde_json::from_str::<serde_json::Value>(&body)
+            .map(|v| v["success"].as_bool().unwrap_or(false))
+            .unwrap_or(false);
         if !ok {
             return Err(err_of(&body));
         }
@@ -175,9 +236,17 @@ mod tests {
         assert_eq!(m["main_module"], MAIN_MODULE);
         assert_eq!(m["compatibility_date"], COMPAT_DATE);
         assert_eq!(m["migrations"]["new_tag"], "v2");
-        let names: Vec<&str> = m["bindings"].as_array().unwrap().iter().map(|b| b["name"].as_str().unwrap()).collect();
+        let names: Vec<&str> = m["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| b["name"].as_str().unwrap())
+            .collect();
         assert_eq!(names, ["ROOMS", "STATS"]);
-        assert!(serde_json::from_str::<serde_json::Value>(&metadata(false)).unwrap()["migrations"].is_null());
+        assert!(
+            serde_json::from_str::<serde_json::Value>(&metadata(false)).unwrap()["migrations"]
+                .is_null()
+        );
     }
 
     #[test]
@@ -186,19 +255,34 @@ mod tests {
         assert!(content_type.starts_with("multipart/form-data; boundary=fastube"));
         let text = String::from_utf8_lossy(&body);
         for name in ["_metadata", MAIN_MODULE, "relay_bg.wasm"] {
-            assert!(text.contains(&format!("filename=\"{name}\"")), "missing {name}");
+            assert!(
+                text.contains(&format!("filename=\"{name}\"")),
+                "missing {name}"
+            );
         }
         assert!(text.ends_with("--\r\n"));
         let boundary = content_type.rsplit('=').next().unwrap();
-        assert_eq!(text.matches(&format!("--{boundary}")).count(), 4, "three parts plus the close");
+        assert_eq!(
+            text.matches(&format!("--{boundary}")).count(),
+            4,
+            "three parts plus the close"
+        );
     }
 
     #[test]
     fn bundle_is_whole() {
         assert!(BUNDLE.iter().all(|(_, b)| !b.is_empty()));
         let js = String::from_utf8_lossy(BUNDLE.iter().find(|(n, _)| *n == MAIN_MODULE).unwrap().1);
-        assert!(js.contains("relay_bg.wasm"), "the entry module must reference the wasm by its embedded name");
-        assert!(BUNDLE.iter().any(|(n, b)| *n == "relay_bg.wasm" && b.starts_with(b"\0asm")), "the wasm part starts with its magic");
+        assert!(
+            js.contains("relay_bg.wasm"),
+            "the entry module must reference the wasm by its embedded name"
+        );
+        assert!(
+            BUNDLE
+                .iter()
+                .any(|(n, b)| *n == "relay_bg.wasm" && b.starts_with(b"\0asm")),
+            "the wasm part starts with its magic"
+        );
     }
 }
 
@@ -210,7 +294,11 @@ mod debug_tests {
     /// panic (if there is one) shows locally with a backtrace. Not a real test.
     #[tokio::test(flavor = "multi_thread")]
     async fn deploy_with_dead_token_errs_or_lives() {
-        let out = deploy("cfut_deadtoken_deadtoken_deadtoken_dead", "730b13098fc4500e5c1d39aadab816ff").await;
+        let out = deploy(
+            "cfut_deadtoken_deadtoken_deadtoken_dead",
+            "730b13098fc4500e5c1d39aadab816ff",
+        )
+        .await;
         println!("deploy outcome: {out:?}");
     }
 }

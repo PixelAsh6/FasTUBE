@@ -2,7 +2,7 @@
 //! instructions, a pasted API token, and the deploy running itself. Ends collapsed,
 //! with the relay's workers.dev address as the row's description.
 
-use egui::{pos2, Align2, Color32, RichText, Ui};
+use egui::{Align2, Color32, RichText, Ui, pos2};
 
 use super::theme;
 use super::widgets::{loader, pill, ui_text};

@@ -4,10 +4,6 @@
 #[macro_use]
 mod i18n;
 mod appicon;
-mod fullscreen;
-mod hls;
-mod proxy;
-mod renderer;
 mod art;
 mod audio;
 mod awake;
@@ -19,15 +15,17 @@ mod canvas;
 mod deeplink;
 mod discord;
 mod downloads;
+mod fullscreen;
+mod hls;
 mod hotkeys;
 mod images;
-mod jam;
 mod innertube;
+mod jam;
 mod jsc;
 mod lastfm;
-mod login;
 mod listenbrainz;
 mod locale;
+mod login;
 mod lyrics;
 mod media;
 mod model;
@@ -35,9 +33,11 @@ mod node;
 mod notify;
 mod opus;
 mod preset;
+mod proxy;
 mod recognize;
 mod relay;
 mod remote;
+mod renderer;
 mod shader;
 mod sponsorblock;
 mod stream;
@@ -48,11 +48,11 @@ mod tray;
 mod turnstile;
 mod ui;
 mod update;
+mod vault;
 mod video;
 mod webmusic;
 mod ytdlp;
 mod ytm;
-mod vault;
 mod ytmapi;
 
 use std::sync::{Arc, OnceLock};
@@ -144,9 +144,17 @@ fn main() -> eframe::Result {
         .with_fullsize_content_view(ui::titlebar_inset())
         .with_titlebar_shown(!ui::titlebar_inset())
         .with_title_shown(!ui::titlebar_inset())
-        .with_icon(appicon::get(appicon::load(&data_dir())).icon_data().expect("bundled icons are valid PNGs"));
+        .with_icon(
+            appicon::get(appicon::load(&data_dir()))
+                .icon_data()
+                .expect("bundled icons are valid PNGs"),
+        );
     if background {
-        viewport = viewport.with_position([-4000.0, 0.0]).with_inner_size([1920.0, 1057.0]).with_active(false).with_taskbar(false);
+        viewport = viewport
+            .with_position([-4000.0, 0.0])
+            .with_inner_size([1920.0, 1057.0])
+            .with_active(false)
+            .with_taskbar(false);
     }
     let renderer = renderer::init(&data_dir());
     // Both, so each settles this run's choice.
@@ -170,7 +178,8 @@ fn main() -> eframe::Result {
         // Dev hooks: YTM_FPS paces frames itself (see `ui::pace`), so vsync is off;
         // YTM_NO_VSYNC turns it off as a driver forcing it off would.
         glow_options: eframe::egui_glow::GlowConfiguration {
-            vsync: std::env::var_os("YTM_FPS").is_none() && std::env::var_os("YTM_NO_VSYNC").is_none(),
+            vsync: std::env::var_os("YTM_FPS").is_none()
+                && std::env::var_os("YTM_NO_VSYNC").is_none(),
             ..Default::default()
         },
         wgpu_options: renderer::wgpu_options(),
@@ -188,10 +197,16 @@ fn main() -> eframe::Result {
             // The fallback drew: keep it, as a wgpu failure keeps OpenGL, so later launches
             // don't fail on OpenGL first and Settings shows what's in use.
             if renderer::retrying() && cc.wgpu_render_state.is_some() {
-                log::info!("renderer: {} works where OpenGL didn't; keeping it", renderer::api_name());
+                log::info!(
+                    "renderer: {} works where OpenGL didn't; keeping it",
+                    renderer::api_name()
+                );
                 let _ = renderer::save(&data_dir(), renderer::Renderer::Wgpu);
             }
-            let language = cc.storage.and_then(|storage| storage.get_string("language")).filter(|l| !l.is_empty());
+            let language = cc
+                .storage
+                .and_then(|storage| storage.get_string("language"))
+                .filter(|l| !l.is_empty());
             // Set the locale before any background work can format its first message.
             i18n::init(language.as_deref());
 
@@ -229,11 +244,22 @@ fn main() -> eframe::Result {
             // existed was linear: move it to where it sounds the same.
             let log_setting = cc.storage.and_then(|s| s.get_string("log_volume"));
             let log_volume = log_setting.as_deref().is_none_or(|v| v == "1");
-            let volume = if log_setting.is_none() { volume.cbrt() } else { volume };
+            let volume = if log_setting.is_none() {
+                volume.cbrt()
+            } else {
+                volume
+            };
             // Dev hook: YTM_MUTE starts silent and never persists the volume.
-            let volume = if std::env::var_os("YTM_MUTE").is_some() { 0.0 } else { volume };
+            let volume = if std::env::var_os("YTM_MUTE").is_some() {
+                0.0
+            } else {
+                volume
+            };
 
-            let device = cc.storage.and_then(|s| s.get_string("output_device")).filter(|d| !d.is_empty());
+            let device = cc
+                .storage
+                .and_then(|s| s.get_string("output_device"))
+                .filter(|d| !d.is_empty());
 
             let (audio_tx, audio_rx) = unbounded();
             let audio = audio::spawn(volume, log_volume, device, audio_tx, wake);
@@ -250,8 +276,13 @@ fn main() -> eframe::Result {
             let gl_vendor = cc.gl.as_ref().map(|gl| {
                 use eframe::glow::HasContext;
                 // SAFETY: plain string queries on the current context.
-                let (vendor, renderer, version) =
-                    unsafe { (gl.get_parameter_string(eframe::glow::VENDOR), gl.get_parameter_string(eframe::glow::RENDERER), gl.get_parameter_string(eframe::glow::VERSION)) };
+                let (vendor, renderer, version) = unsafe {
+                    (
+                        gl.get_parameter_string(eframe::glow::VENDOR),
+                        gl.get_parameter_string(eframe::glow::RENDERER),
+                        gl.get_parameter_string(eframe::glow::VERSION),
+                    )
+                };
                 log::info!("gl: {renderer} ({version}, {vendor})");
                 vendor
             });
@@ -263,7 +294,11 @@ fn main() -> eframe::Result {
                 // Weak: a strong hold kept the window from closing, and eframe ends its loop
                 // only once it has, so Quit from the tray left the process running (#153).
                 if let Some(window) = cc.winit_window().map(Arc::downgrade) {
-                    fullscreen::set_drag(move || window.upgrade().is_some_and(|w| w.has_focus() && w.drag_window().is_ok()));
+                    fullscreen::set_drag(move || {
+                        window
+                            .upgrade()
+                            .is_some_and(|w| w.has_focus() && w.drag_window().is_ok())
+                    });
                 }
                 ui::set_titlebar_hwnd(h, gl_vendor.as_deref());
                 ui::set_mini_hwnd(h);
@@ -277,11 +312,18 @@ fn main() -> eframe::Result {
             {
                 ui::set_titlebar_view(h.ns_view.as_ptr());
             }
-            let media = media::Media::new(hwnd(cc), media_tx, media::Direct::new(audio.clone()), wake);
+            let media =
+                media::Media::new(hwnd(cc), media_tx, media::Direct::new(audio.clone()), wake);
 
             if let Some(rs) = &cc.wgpu_render_state {
                 let info = rs.adapter.get_info();
-                log::info!("wgpu: {} ({:?}, driver {} {})", info.name, info.backend, info.driver, info.driver_info);
+                log::info!(
+                    "wgpu: {} ({:?}, driver {} {})",
+                    info.name,
+                    info.backend,
+                    info.driver,
+                    info.driver_info
+                );
             }
             // The animated background needs the GPU context; without it the UI falls back
             // to a flat gradient.
@@ -290,7 +332,9 @@ fn main() -> eframe::Result {
                 shader::install_glass(gl);
             }
             let bg = match (&cc.gl, &cc.wgpu_render_state) {
-                (Some(gl), _) if shader => shader::Background::new(gl).map_err(|e| log::warn!("background shader unavailable: {e:#}")).ok(),
+                (Some(gl), _) if shader => shader::Background::new(gl)
+                    .map_err(|e| log::warn!("background shader unavailable: {e:#}"))
+                    .ok(),
                 (_, Some(rs)) if shader => Some(shader::Background::new_wgpu(rs)),
                 _ => None,
             };
@@ -298,7 +342,11 @@ fn main() -> eframe::Result {
             Ok(Box::new(ui::App::new(
                 backend,
                 audio,
-                ui::Channels { resp_rx, audio_rx, media_rx },
+                ui::Channels {
+                    resp_rx,
+                    audio_rx,
+                    media_rx,
+                },
                 media,
                 bg,
                 cc.storage,
@@ -309,22 +357,37 @@ fn main() -> eframe::Result {
     if let Err(error) = &run {
         match renderer {
             renderer::Renderer::Wgpu if renderer::retrying() => {
-                log::error!("renderer: {} fallback failed: {error}", renderer::api_name());
+                log::error!(
+                    "renderer: {} fallback failed: {error}",
+                    renderer::api_name()
+                );
             }
             // A wgpu window that won't open would fail the same way at every launch: go
             // back to OpenGL for the next one.
             renderer::Renderer::Wgpu => {
-                log::error!("renderer: {} failed to start; switching back to OpenGL", renderer::api_name());
+                log::error!(
+                    "renderer: {} failed to start; switching back to OpenGL",
+                    renderer::api_name()
+                );
                 let _ = renderer::save(&data_dir(), renderer::Renderer::OpenGl);
             }
             // Start a fresh process: eframe's event loop and GPU state cannot be reset
             // after a failed OpenGL startup.
-            renderer::Renderer::OpenGl if !started.get()
-                && !renderer::retrying()
-                && matches!(error, eframe::Error::Glutin(_) | eframe::Error::NoGlutinConfigs(..) | eframe::Error::OpenGL(_))
-                && renderer::available() =>
+            renderer::Renderer::OpenGl
+                if !started.get()
+                    && !renderer::retrying()
+                    && matches!(
+                        error,
+                        eframe::Error::Glutin(_)
+                            | eframe::Error::NoGlutinConfigs(..)
+                            | eframe::Error::OpenGL(_)
+                    )
+                    && renderer::available() =>
             {
-                log::warn!("renderer: OpenGL failed to start ({error}); trying {}", renderer::api_name());
+                log::warn!(
+                    "renderer: OpenGL failed to start ({error}); trying {}",
+                    renderer::api_name()
+                );
                 // Pass on this launch's arguments, such as a jam link waiting to be joined.
                 let args = renderer::retry_args(std::env::args_os().skip(1));
                 let args: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -365,7 +428,8 @@ fn init_logging() {
     }));
     let mut builder = env_logger::Builder::from_env(
         // A test build can be made more talkative: YTM_DEFAULT_LOG=warn,ytm_rs=debug cargo build.
-        env_logger::Env::default().default_filter_or(option_env!("YTM_DEFAULT_LOG").unwrap_or("warn,ytm_rs=info")),
+        env_logger::Env::default()
+            .default_filter_or(option_env!("YTM_DEFAULT_LOG").unwrap_or("warn,ytm_rs=info")),
     );
     // Dev hook: YTM_LOG=<path> logs there (test runs beside a running copy).
     if let Some(path) = std::env::var_os("YTM_LOG") {
@@ -386,7 +450,10 @@ fn init_logging() {
     // from the menu doesn't have, and some panics end the app.
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        log::error!("thread '{}' {info}", std::thread::current().name().unwrap_or("<unnamed>"));
+        log::error!(
+            "thread '{}' {info}",
+            std::thread::current().name().unwrap_or("<unnamed>")
+        );
         default(info);
     }));
     #[cfg(windows)]
@@ -399,23 +466,38 @@ fn init_logging() {
 #[cfg(windows)]
 fn log_native_crashes() {
     use windows::Win32::Foundation::HMODULE;
-    use windows::Win32::System::Diagnostics::Debug::{EXCEPTION_POINTERS, SetUnhandledExceptionFilter};
-    use windows::Win32::System::LibraryLoader::{GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, GetModuleFileNameW, GetModuleHandleExW};
+    use windows::Win32::System::Diagnostics::Debug::{
+        EXCEPTION_POINTERS, SetUnhandledExceptionFilter,
+    };
+    use windows::Win32::System::LibraryLoader::{
+        GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleFileNameW, GetModuleHandleExW,
+    };
     unsafe extern "system" fn crashed(info: *const EXCEPTION_POINTERS) -> i32 {
         // SAFETY: Windows hands over valid pointers (or null); the module lookup only reads.
         unsafe {
             if let Some(rec) = info.as_ref().and_then(|i| i.ExceptionRecord.as_ref()) {
                 let at = rec.ExceptionAddress as usize;
                 let mut module = HMODULE::default();
-                let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
-                let (dll, offset) = if GetModuleHandleExW(flags, windows::core::PCWSTR(at as *const u16), &mut module).is_ok() {
+                let flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+                let (dll, offset) = if GetModuleHandleExW(
+                    flags,
+                    windows::core::PCWSTR(at as *const u16),
+                    &mut module,
+                )
+                .is_ok()
+                {
                     let mut name = [0u16; 260];
                     let n = GetModuleFileNameW(Some(module), &mut name) as usize;
                     (String::from_utf16_lossy(&name[..n]), at - module.0 as usize)
                 } else {
                     ("unknown module".to_owned(), at)
                 };
-                log::error!("crash: exception {:#010x} in {dll} at +{offset:#x}", rec.ExceptionCode.0 as u32);
+                log::error!(
+                    "crash: exception {:#010x} in {dll} at +{offset:#x}",
+                    rec.ExceptionCode.0 as u32
+                );
                 log::logger().flush();
             }
         }
@@ -440,7 +522,9 @@ pub fn wayland_session() -> bool {
 
 /// Milliseconds since 1970, by the system clock (0 should it be set before then).
 pub fn unix_ms() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Seconds since 1970, by the system clock.
@@ -463,7 +547,10 @@ fn use_x11(wayland: bool, x11: bool, wanted: bool, keep_wayland: bool) -> bool {
 /// Whether the switch `key` was last saved on: read from the settings file itself, since
 /// this is decided before the window, and so the settings, exist.
 fn saved_on(app_ron: &str, key: &str) -> bool {
-    app_ron.split_whitespace().collect::<String>().contains(&format!("\"{key}\":\"1\""))
+    app_ron
+        .split_whitespace()
+        .collect::<String>()
+        .contains(&format!("\"{key}\":\"1\""))
 }
 
 /// Linux: every few minutes, give the system back the memory glibc keeps after it's freed
@@ -474,10 +561,12 @@ fn trim_heap_periodically() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     std::thread::Builder::new()
         .name("heap-trim".into())
-        .spawn(|| loop {
-            std::thread::sleep(std::time::Duration::from_secs(180));
-            // SAFETY: takes no pointers; glibc locks each heap while it trims it.
-            unsafe { libc::malloc_trim(0) };
+        .spawn(|| {
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(180));
+                // SAFETY: takes no pointers; glibc locks each heap while it trims it.
+                unsafe { libc::malloc_trim(0) };
+            }
         })
         .ok();
 }
@@ -500,7 +589,8 @@ fn settle_window_system() {
         }
     }
     let set = |k: &str| std::env::var_os(k).is_some_and(|v| !v.is_empty());
-    let wayland = set("WAYLAND_DISPLAY") || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland");
+    let wayland =
+        set("WAYLAND_DISPLAY") || std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland");
     let saved = std::fs::read_to_string(data_dir().join("app.ron")).unwrap_or_default();
     let wanted = saved_on(&saved, "close_to_tray") || saved_on(&saved, "mini_x11");
     let x11 = use_x11(wayland, set("DISPLAY"), wanted, set("YTM_WAYLAND"));
@@ -529,7 +619,10 @@ fn data_dir() -> std::path::PathBuf {
     if let Some(dir) = update::portable_dir() {
         return dir.join("data");
     }
-    directories::ProjectDirs::from("", "", "fastube").expect("no home directory").data_dir().to_path_buf()
+    directories::ProjectDirs::from("", "", "fastube")
+        .expect("no home directory")
+        .data_dir()
+        .to_path_buf()
 }
 
 #[cfg(test)]

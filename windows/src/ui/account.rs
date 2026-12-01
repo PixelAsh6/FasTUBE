@@ -11,7 +11,10 @@ impl App {
     pub(super) fn pick_uploads(&self, ctx: &egui::Context) {
         let (slot, ctx) = (self.picked_uploads.clone(), ctx.clone());
         std::thread::spawn(move || {
-            let files = rfd::FileDialog::new().set_title("Upload music").add_filter("Audio", UPLOAD_EXTS).pick_files();
+            let files = rfd::FileDialog::new()
+                .set_title("Upload music")
+                .add_filter("Audio", UPLOAD_EXTS)
+                .pick_files();
             if let Some(files) = files {
                 *slot.lock().unwrap() = Some(files);
                 ctx.request_repaint();
@@ -21,7 +24,9 @@ impl App {
 
     pub(super) fn upload_files(&mut self, files: Vec<std::path::PathBuf>) {
         let (ok, skipped): (Vec<_>, Vec<_>) = files.into_iter().partition(|f| {
-            f.extension().and_then(|e| e.to_str()).is_some_and(|e| UPLOAD_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+            f.extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| UPLOAD_EXTS.contains(&e.to_ascii_lowercase().as_str()))
         });
         if !self.logged_in {
             self.toast(crate::tr!("status-sign-in-upload"));
@@ -41,15 +46,21 @@ impl App {
             return;
         }
         let (backend, ctx) = (self.backend.clone(), ctx.clone());
-        crate::login::spawn(crate::login::Site::Spotify, xfer.spotify_profile(), move |outcome| {
-            match outcome {
-                crate::login::Outcome::Cookie(c) => xfer.set_cookie(Some(c), &backend),
-                crate::login::Outcome::Cancelled => {}
-                crate::login::Outcome::Failed(e) => backend.report_error(crate::tr!("login-spotify-failed", error = e.as_str())),
-            }
-            xfer.signing_in.store(false, Ordering::Relaxed);
-            ctx.request_repaint();
-        });
+        crate::login::spawn(
+            crate::login::Site::Spotify,
+            xfer.spotify_profile(),
+            move |outcome| {
+                match outcome {
+                    crate::login::Outcome::Cookie(c) => xfer.set_cookie(Some(c), &backend),
+                    crate::login::Outcome::Cancelled => {}
+                    crate::login::Outcome::Failed(e) => {
+                        backend.report_error(crate::tr!("login-spotify-failed", error = e.as_str()))
+                    }
+                }
+                xfer.signing_in.store(false, Ordering::Relaxed);
+                ctx.request_repaint();
+            },
+        );
     }
 
     pub(super) fn start_sign_in(&self, ctx: &egui::Context) {
@@ -57,15 +68,21 @@ impl App {
             return;
         }
         let (backend, busy, ctx) = (self.backend.clone(), self.signing_in.clone(), ctx.clone());
-        crate::login::spawn(crate::login::Site::Google, self.backend.login_profile(), move |outcome| {
-            match outcome {
-                crate::login::Outcome::Cookie(c) => backend.request(Req::SetCookie(c)),
-                crate::login::Outcome::Cancelled => {}
-                crate::login::Outcome::Failed(e) => backend.report_error(crate::tr!("login-failed", error = e.as_str())),
-            }
-            busy.store(false, Ordering::Relaxed);
-            ctx.request_repaint();
-        });
+        crate::login::spawn(
+            crate::login::Site::Google,
+            self.backend.login_profile(),
+            move |outcome| {
+                match outcome {
+                    crate::login::Outcome::Cookie(c) => backend.request(Req::SetCookie(c)),
+                    crate::login::Outcome::Cancelled => {}
+                    crate::login::Outcome::Failed(e) => {
+                        backend.report_error(crate::tr!("login-failed", error = e.as_str()))
+                    }
+                }
+                busy.store(false, Ordering::Relaxed);
+                ctx.request_repaint();
+            },
+        );
     }
 }
 

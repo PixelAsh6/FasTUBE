@@ -33,12 +33,19 @@ static RELAY: std::sync::OnceLock<std::sync::RwLock<Option<String>>> = std::sync
 
 /// Point group listening at `url`, or back at the built-in relay with `None`.
 pub fn set_relay(url: Option<String>) {
-    *RELAY.get_or_init(|| std::sync::RwLock::new(None)).write().unwrap() = url.filter(|u| !u.is_empty());
+    *RELAY
+        .get_or_init(|| std::sync::RwLock::new(None))
+        .write()
+        .unwrap() = url.filter(|u| !u.is_empty());
 }
 
 /// The relay in use, if the app deployed one.
 pub fn relay() -> Option<String> {
-    RELAY.get_or_init(|| std::sync::RwLock::new(None)).read().unwrap().clone()
+    RELAY
+        .get_or_init(|| std::sync::RwLock::new(None))
+        .read()
+        .unwrap()
+        .clone()
 }
 
 /// Room codes: no 0/O, 1/I/L, so they survive being read out loud.
@@ -55,7 +62,12 @@ pub fn new_code() -> String {
     use std::hash::{BuildHasher, Hasher};
     // RandomState is seeded randomly per process; mix in the time for each call.
     let mut h = std::collections::hash_map::RandomState::new().build_hasher();
-    h.write_u128(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos());
+    h.write_u128(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+    );
     let mut n = h.finish();
     let chars = ALPHABET.as_bytes();
     (0..CODE_LEN)
@@ -69,7 +81,11 @@ pub fn new_code() -> String {
 
 /// `code` cleaned up (case, spaces, dashes) if it's a valid room code.
 pub fn normalize_code(code: &str) -> Option<String> {
-    let c: String = code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect::<String>().to_ascii_uppercase();
+    let c: String = code
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect::<String>()
+        .to_ascii_uppercase();
     (c.len() == CODE_LEN && c.chars().all(|ch| ALPHABET.contains(ch))).then_some(c)
 }
 
@@ -111,7 +127,11 @@ impl Tick {
     /// Position now, given when (locally) it was at `pos`.
     pub fn position_at(&self, at: Instant) -> Duration {
         let pos = Duration::from_millis(self.pos);
-        if self.playing { pos + at.elapsed() } else { pos }
+        if self.playing {
+            pos + at.elapsed()
+        } else {
+            pos
+        }
     }
 }
 
@@ -119,16 +139,26 @@ impl Tick {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(tag = "k", rename_all = "lowercase")]
 pub enum Cmd {
-    Add { track: Track },
+    Add {
+        track: Track,
+    },
     /// Play next.
-    Next { track: Track },
+    Next {
+        track: Track,
+    },
     Toggle,
     Skip,
     Prev,
-    Seek { pos: u64 },
-    Jump { index: usize },
+    Seek {
+        pos: u64,
+    },
+    Jump {
+        index: usize,
+    },
     /// Set the playing device's volume (a remote steering the room).
-    Vol { v: f32 },
+    Vol {
+        v: f32,
+    },
 }
 
 impl Cmd {
@@ -141,17 +171,33 @@ impl Cmd {
 #[derive(Debug)]
 pub enum Event {
     /// Joined (or rejoined after a dropped connection).
-    Welcome { you: String, host: String, control: bool, queue: bool, members: Vec<Member> },
-    Members { host: String, members: Vec<Member> },
+    Welcome {
+        you: String,
+        host: String,
+        control: bool,
+        queue: bool,
+        members: Vec<Member>,
+    },
+    Members {
+        host: String,
+        members: Vec<Member>,
+    },
     /// What guests may do: control playback, add songs.
-    Control { on: bool, queue: bool },
+    Control {
+        on: bool,
+        queue: bool,
+    },
     /// The host's volume moved; everyone follows.
     Volume(f32),
     /// The host's state; `Instant` is when (locally) playback was at `state.pos`.
     State(RoomState, Instant),
     Tick(Tick, Instant),
     /// For the host: a guest's request.
-    Req { from: String, name: String, cmd: Cmd },
+    Req {
+        from: String,
+        name: String,
+        cmd: Cmd,
+    },
     /// A request the server turned down (`denied`, `rate`), the room keeps going.
     Notice(String),
     /// The connection is gone for good: a reason to show.
@@ -176,10 +222,17 @@ impl Jam {
     pub(crate) fn test_connection() -> (Jam, impl FnMut() -> Vec<serde_json::Value>) {
         let (out, mut commands) = mpsc::unbounded_channel();
         let (_, events) = unbounded();
-        let conn = Jam { code: "ABC234".into(), out, events };
+        let conn = Jam {
+            code: "ABC234".into(),
+            out,
+            events,
+        };
         let read = move || {
             std::iter::from_fn(|| commands.try_recv().ok())
-                .map(|m| match m { Out::Text(t) => serde_json::from_str(&t).unwrap(), Out::Leave => serde_json::json!({ "t": "bye" }) })
+                .map(|m| match m {
+                    Out::Text(t) => serde_json::from_str(&t).unwrap(),
+                    Out::Leave => serde_json::json!({ "t": "bye" }),
+                })
                 .collect()
         };
         (conn, read)
@@ -187,13 +240,31 @@ impl Jam {
 
     /// Connect to room `code`: `create` starts it (we're the host), otherwise join.
     /// A `remote` member steers the room and plays no audio itself.
-    pub fn start(backend: &crate::backend::Backend, code: String, create: bool, name: String, remote: bool) -> Jam {
+    pub fn start(
+        backend: &crate::backend::Backend,
+        code: String,
+        create: bool,
+        name: String,
+        remote: bool,
+    ) -> Jam {
         let (out_tx, out_rx) = mpsc::unbounded_channel();
         let (ev_tx, ev_rx) = unbounded();
         let wake = backend.clone();
-        let task = Conn { code: code.clone(), create, name, remote, events: ev_tx, wake: Arc::new(move || wake.wake()), offset: Arc::new(AtomicI64::new(0)) };
+        let task = Conn {
+            code: code.clone(),
+            create,
+            name,
+            remote,
+            events: ev_tx,
+            wake: Arc::new(move || wake.wake()),
+            offset: Arc::new(AtomicI64::new(0)),
+        };
         backend.spawn(task.run(out_rx));
-        Jam { code, out: out_tx, events: ev_rx }
+        Jam {
+            code,
+            out: out_tx,
+            events: ev_rx,
+        }
     }
 
     pub fn try_recv(&self) -> Option<Event> {
@@ -266,19 +337,34 @@ enum In {
         tick: Option<Stamped<Tick>>,
         now: i64,
     },
-    Members { host: String, members: Vec<Member> },
+    Members {
+        host: String,
+        members: Vec<Member>,
+    },
     Control {
         on: bool,
         #[serde(default = "yes")]
         queue: bool,
     },
     #[serde(rename = "vol")]
-    Volume { v: f64 },
+    Volume {
+        v: f64,
+    },
     State(Stamped<RoomState>),
     Tick(Stamped<Tick>),
-    Req { from: String, name: String, cmd: Cmd },
-    Pong { c: i64, s: i64 },
-    Error { code: String, msg: Option<String> },
+    Req {
+        from: String,
+        name: String,
+        cmd: Cmd,
+    },
+    Pong {
+        c: i64,
+        s: i64,
+    },
+    Error {
+        code: String,
+        msg: Option<String>,
+    },
     Ended,
 }
 
@@ -287,16 +373,60 @@ impl In {
     /// fails, since a queue missing a song would no longer match its index.
     fn checked(self) -> Option<Self> {
         Some(match self {
-            In::Welcome { you, host, control, queue, members, state, tick, now } => {
+            In::Welcome {
+                you,
+                host,
+                control,
+                queue,
+                members,
+                state,
+                tick,
+                now,
+            } => {
                 let state = match state {
-                    Some(s) => Some(Stamped { v: s.v.checked()?, ts: s.ts }),
+                    Some(s) => Some(Stamped {
+                        v: s.v.checked()?,
+                        ts: s.ts,
+                    }),
                     None => None,
                 };
-                In::Welcome { you, host, control, queue, members, state, tick, now }
+                In::Welcome {
+                    you,
+                    host,
+                    control,
+                    queue,
+                    members,
+                    state,
+                    tick,
+                    now,
+                }
             }
-            In::State(s) => In::State(Stamped { v: s.v.checked()?, ts: s.ts }),
-            In::Req { from, name, cmd: Cmd::Add { track } } => In::Req { from, name, cmd: Cmd::Add { track: peer_track(track)? } },
-            In::Req { from, name, cmd: Cmd::Next { track } } => In::Req { from, name, cmd: Cmd::Next { track: peer_track(track)? } },
+            In::State(s) => In::State(Stamped {
+                v: s.v.checked()?,
+                ts: s.ts,
+            }),
+            In::Req {
+                from,
+                name,
+                cmd: Cmd::Add { track },
+            } => In::Req {
+                from,
+                name,
+                cmd: Cmd::Add {
+                    track: peer_track(track)?,
+                },
+            },
+            In::Req {
+                from,
+                name,
+                cmd: Cmd::Next { track },
+            } => In::Req {
+                from,
+                name,
+                cmd: Cmd::Next {
+                    track: peer_track(track)?,
+                },
+            },
             m => m,
         })
     }
@@ -307,7 +437,11 @@ impl RoomState {
         if !self.vid.is_empty() && !is_video_id(&self.vid) {
             return None;
         }
-        self.queue = self.queue.into_iter().map(peer_track).collect::<Option<_>>()?;
+        self.queue = self
+            .queue
+            .into_iter()
+            .map(peer_track)
+            .collect::<Option<_>>()?;
         Some(self)
     }
 }
@@ -325,15 +459,27 @@ fn peer_track(mut t: Track) -> Option<Track> {
 
 /// 11 letters, digits, `-` or `_`.
 pub fn is_video_id(id: &str) -> bool {
-    id.len() == 11 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    id.len() == 11
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 /// An https link to one of the hosts YouTube's pictures come from.
 fn youtube_image(url: &str) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let Some(rest) = url.strip_prefix("https://") else {
+        return false;
+    };
     let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let ours = |domain: &str| host == domain || host.strip_suffix(domain).is_some_and(|sub| sub.ends_with('.'));
-    host.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-') && (ours("ytimg.com") || ours("googleusercontent.com") || ours("ggpht.com"))
+    let ours = |domain: &str| {
+        host == domain
+            || host
+                .strip_suffix(domain)
+                .is_some_and(|sub| sub.ends_with('.'))
+    };
+    host.bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        && (ours("ytimg.com") || ours("googleusercontent.com") || ours("ggpht.com"))
 }
 
 #[derive(Deserialize)]
@@ -377,7 +523,8 @@ impl Conn {
 
     /// When (locally) the server time `ts` was.
     fn local_instant(&self, ts: i64) -> Instant {
-        let age = ((crate::unix_ms() as i64) + self.offset.load(Ordering::Relaxed) - ts).clamp(0, 60_000);
+        let age =
+            ((crate::unix_ms() as i64) + self.offset.load(Ordering::Relaxed) - ts).clamp(0, 60_000);
         Instant::now() - Duration::from_millis(age as u64)
     }
 
@@ -422,13 +569,22 @@ impl Conn {
     }
 
     async fn session(&mut self, out: &mut mpsc::UnboundedReceiver<Out>) -> End {
-        let base = relay().or_else(|| std::env::var("YTM_JAM_SERVER").ok()).unwrap_or_else(|| SERVER.to_owned());
+        let base = relay()
+            .or_else(|| std::env::var("YTM_JAM_SERVER").ok())
+            .unwrap_or_else(|| SERVER.to_owned());
         let create = if self.create { "1" } else { "0" };
-        let mut params = vec![("create", create.to_owned()), ("name", self.name.clone()), ("v", "1".to_owned())];
+        let mut params = vec![
+            ("create", create.to_owned()),
+            ("name", self.name.clone()),
+            ("v", "1".to_owned()),
+        ];
         if self.remote {
             params.push(("role", "remote".to_owned()));
         }
-        let url = url::Url::parse_with_params(&format!("{}/jam/{}", base.trim_end_matches('/'), self.code), &params);
+        let url = url::Url::parse_with_params(
+            &format!("{}/jam/{}", base.trim_end_matches('/'), self.code),
+            &params,
+        );
         // Through the proxy setting, like everything else.
         let connect = async {
             let u = url?;
@@ -572,11 +728,27 @@ mod tests {
 
     #[test]
     fn songs_from_the_room_are_checked() {
-        let song = |id: &str, thumb: &str| Track { id: id.into(), thumbs: vec![crate::model::Thumb { url: thumb.into(), width: 60, height: 60 }], ..Default::default() };
+        let song = |id: &str, thumb: &str| Track {
+            id: id.into(),
+            thumbs: vec![crate::model::Thumb {
+                url: thumb.into(),
+                width: 60,
+                height: 60,
+            }],
+            ..Default::default()
+        };
         let ok = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg";
         assert!(peer_track(song("dQw4w9WgXcQ", ok)).is_some_and(|t| t.thumbs.len() == 1));
         // An ID that would be a path, or anything that isn't a video ID.
-        for id in ["../../../../x", r"C:\Windows\x", r"\\host\share\x", "/tmp/ytmrs-poc", "dQw4w9WgXcQ/", "short", ""] {
+        for id in [
+            "../../../../x",
+            r"C:\Windows\x",
+            r"\\host\share\x",
+            "/tmp/ytmrs-poc",
+            "dQw4w9WgXcQ/",
+            "short",
+            "",
+        ] {
             assert!(peer_track(song(id, ok)).is_none(), "{id}");
         }
         // Pictures from anywhere else are dropped; the song stays.
@@ -590,26 +762,59 @@ mod tests {
             "https://i.ytimg.com:8080/a.jpg",
             "https://127.0.0.1/a.jpg",
         ] {
-            assert!(peer_track(song("dQw4w9WgXcQ", url)).is_some_and(|t| t.thumbs.is_empty()), "{url}");
+            assert!(
+                peer_track(song("dQw4w9WgXcQ", url)).is_some_and(|t| t.thumbs.is_empty()),
+                "{url}"
+            );
         }
         assert!(youtube_image("https://lh3.googleusercontent.com/abc=w120"));
         assert!(youtube_image("https://yt3.ggpht.com/abc"));
         // One bad song drops the whole state, whose index counts its queue.
-        let state = |q: Vec<Track>| RoomState { queue: q, vid: "dQw4w9WgXcQ".into(), ..Default::default() };
+        let state = |q: Vec<Track>| RoomState {
+            queue: q,
+            vid: "dQw4w9WgXcQ".into(),
+            ..Default::default()
+        };
         assert!(state(vec![song("dQw4w9WgXcQ", ok)]).checked().is_some());
-        assert!(state(vec![song("dQw4w9WgXcQ", ok), song("../x", ok)]).checked().is_none());
-        assert!(RoomState { vid: "../x".into(), ..Default::default() }.checked().is_none());
-        let req = |track| In::Req { from: "a".into(), name: "Sam".into(), cmd: Cmd::Add { track } };
+        assert!(
+            state(vec![song("dQw4w9WgXcQ", ok), song("../x", ok)])
+                .checked()
+                .is_none()
+        );
+        assert!(
+            RoomState {
+                vid: "../x".into(),
+                ..Default::default()
+            }
+            .checked()
+            .is_none()
+        );
+        let req = |track| In::Req {
+            from: "a".into(),
+            name: "Sam".into(),
+            cmd: Cmd::Add { track },
+        };
         assert!(req(song("../../x", ok)).checked().is_none());
         assert!(req(song("dQw4w9WgXcQ", ok)).checked().is_some());
     }
 
     #[test]
     fn parses_server_messages() {
-        let m: In = serde_json::from_str(r#"{"t":"tick","vid":"x","pos":1200,"playing":true,"ts":5}"#).unwrap();
+        let m: In =
+            serde_json::from_str(r#"{"t":"tick","vid":"x","pos":1200,"playing":true,"ts":5}"#)
+                .unwrap();
         assert!(matches!(m, In::Tick(Stamped { ts: 5, .. })));
-        let m: In = serde_json::from_str(r#"{"t":"req","from":"a","name":"Sam","cmd":{"k":"seek","pos":3000}}"#).unwrap();
-        assert!(matches!(m, In::Req { cmd: Cmd::Seek { pos: 3000 }, .. }));
+        let m: In = serde_json::from_str(
+            r#"{"t":"req","from":"a","name":"Sam","cmd":{"k":"seek","pos":3000}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            m,
+            In::Req {
+                cmd: Cmd::Seek { pos: 3000 },
+                ..
+            }
+        ));
         let m: In = serde_json::from_str(r#"{"t":"welcome","you":"a","host":"a","control":false,"members":[{"id":"a","name":"Sam"}],"state":null,"tick":null,"now":1}"#).unwrap();
         assert!(matches!(m, In::Welcome { .. }));
     }

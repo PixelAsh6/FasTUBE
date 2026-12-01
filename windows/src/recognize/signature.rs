@@ -42,7 +42,10 @@ impl Signature {
                 g.do_peak_recognition();
             }
         }
-        Self { samples: samples.len() as u32, bands: g.bands }
+        Self {
+            samples: samples.len() as u32,
+            bands: g.bands,
+        }
     }
 
     pub fn duration_ms(&self) -> u32 {
@@ -100,12 +103,19 @@ impl Signature {
     }
 
     pub fn to_uri(&self) -> String {
-        format!("data:audio/vnd.shazam.sig;base64,{}", base64::prelude::BASE64_STANDARD.encode(self.to_binary()))
+        format!(
+            "data:audio/vnd.shazam.sig;base64,{}",
+            base64::prelude::BASE64_STANDARD.encode(self.to_binary())
+        )
     }
 }
 
 /// A 2050-point Hanning window without its zero ends.
-static WINDOW: LazyLock<[f32; 2048]> = LazyLock::new(|| std::array::from_fn(|i| (0.5 - 0.5 * (2.0 * std::f64::consts::PI * (i + 1) as f64 / 2049.0).cos()) as f32));
+static WINDOW: LazyLock<[f32; 2048]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        (0.5 - 0.5 * (2.0 * std::f64::consts::PI * (i + 1) as f64 / 2049.0).cos()) as f32
+    })
+});
 
 struct Generator {
     ring: [i16; 2048],
@@ -148,7 +158,9 @@ impl Generator {
         for (i, w) in WINDOW.iter().enumerate() {
             self.fft_in[i] = self.ring[(i + self.ring_at) & 2047] as f32 * w;
         }
-        self.fft.process_with_scratch(&mut self.fft_in, &mut self.fft_out, &mut self.fft_scratch).expect("the buffers are the plan's own");
+        self.fft
+            .process_with_scratch(&mut self.fft_in, &mut self.fft_out, &mut self.fft_scratch)
+            .expect("the buffers are the plan's own");
         let out = &mut self.ffts[self.ffts_at as usize];
         for (r, c) in out.iter_mut().zip(&self.fft_out) {
             *r = ((c.re * c.re + c.im * c.im) / (1 << 17) as f32).max(0.000_000_000_1);
@@ -183,13 +195,19 @@ impl Generator {
                 continue;
             }
             // A frequency-domain local maximum…
-            let mut around = [-10i32, -7, -4, -3, 1, 2, 5, 8].iter().map(|o| spread_49[(bin as i32 + o) as usize]).fold(0.0f32, f32::max);
+            let mut around = [-10i32, -7, -4, -3, 1, 2, 5, 8]
+                .iter()
+                .map(|o| spread_49[(bin as i32 + o) as usize])
+                .fold(0.0f32, f32::max);
             if v <= around {
                 continue;
             }
             // …and a time-domain one.
-            for o in [-53i32, -45, 165, 172, 179, 186, 193, 200, 214, 221, 228, 235, 242, 249] {
-                around = around.max(self.spread[((self.spread_at as i32 + o) & 255) as usize][bin - 1]);
+            for o in [
+                -53i32, -45, 165, 172, 179, 186, 193, 200, 214, 221, 228, 235, 242, 249,
+            ] {
+                around =
+                    around.max(self.spread[((self.spread_at as i32 + o) & 255) as usize][bin - 1]);
             }
             if v <= around {
                 continue;
@@ -211,7 +229,11 @@ impl Generator {
                 3500..=5500 => 3,
                 _ => continue,
             };
-            self.bands[band].push(Peak { fft_pass: self.spread_done - 46, magnitude: m as u16, bin: corrected });
+            self.bands[band].push(Peak {
+                fft_pass: self.spread_done - 46,
+                magnitude: m as u16,
+                bin: corrected,
+            });
         }
     }
 }
@@ -223,8 +245,17 @@ mod tests {
     #[test]
     fn the_window_matches_the_original_table() {
         // The ported code's Hanning table: its first, middle and last entries.
-        for (i, table) in [(0, 0.000_002_350_8), (1, 0.000_009_403_2), (1024, 1.0), (2047, 0.000_002_350_8)] {
-            assert!((WINDOW[i] - table).abs() <= table * 5e-5, "{i}: {} against {table}", WINDOW[i]);
+        for (i, table) in [
+            (0, 0.000_002_350_8),
+            (1, 0.000_009_403_2),
+            (1024, 1.0),
+            (2047, 0.000_002_350_8),
+        ] {
+            assert!(
+                (WINDOW[i] - table).abs() <= table * 5e-5,
+                "{i}: {} against {table}",
+                WINDOW[i]
+            );
         }
     }
 
@@ -234,7 +265,11 @@ mod tests {
         let samples: Vec<f32> = (0..3 * SAMPLE_RATE)
             .map(|i| {
                 let t = i as f32 / SAMPLE_RATE as f32;
-                let on = if ((t * 4.0) as u32).is_multiple_of(2) { 0.5 } else { 0.0 };
+                let on = if ((t * 4.0) as u32).is_multiple_of(2) {
+                    0.5
+                } else {
+                    0.0
+                };
                 on * (2.0 * std::f32::consts::PI * 1000.0 * t).sin()
             })
             .collect();
@@ -243,8 +278,14 @@ mod tests {
         assert!(!sig.bands[1].is_empty(), "1 kHz is in the 520–1450 Hz band");
         let b = sig.to_binary();
         assert_eq!(&b[0..4], &0xcafe2580u32.to_le_bytes());
-        assert_eq!(u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize, b.len() - 48);
-        assert_eq!(u32::from_le_bytes(b[4..8].try_into().unwrap()), crc32fast::hash(&b[8..]));
+        assert_eq!(
+            u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize,
+            b.len() - 48
+        );
+        assert_eq!(
+            u32::from_le_bytes(b[4..8].try_into().unwrap()),
+            crc32fast::hash(&b[8..])
+        );
         assert_eq!(sig.duration_ms(), 3000);
     }
 }

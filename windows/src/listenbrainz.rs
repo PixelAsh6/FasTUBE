@@ -41,7 +41,13 @@ struct State {
     queue: Vec<Listen>,
 }
 
-static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| Mutex::new(State { session: None, data_dir: PathBuf::new(), queue: Vec::new() }));
+static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
+    Mutex::new(State {
+        session: None,
+        data_dir: PathBuf::new(),
+        queue: Vec::new(),
+    })
+});
 /// One send at a time, so a queued listen never goes out twice.
 static SENDING: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(Default::default);
 
@@ -50,15 +56,30 @@ pub fn init(data_dir: &Path) {
     let session = crate::vault::get(VAULT, data_dir).and_then(|b| {
         let s = String::from_utf8(b).ok()?;
         let (name, token) = s.split_once('\n')?;
-        Some(Session { name: name.to_owned(), token: token.to_owned() })
+        Some(Session {
+            name: name.to_owned(),
+            token: token.to_owned(),
+        })
     });
-    let queue = std::fs::read(data_dir.join("listenbrainz_queue.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    *STATE.lock().unwrap() = State { session, data_dir: data_dir.to_owned(), queue };
+    let queue = std::fs::read(data_dir.join("listenbrainz_queue.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    *STATE.lock().unwrap() = State {
+        session,
+        data_dir: data_dir.to_owned(),
+        queue,
+    };
 }
 
 /// The connected ListenBrainz user.
 pub fn user() -> Option<String> {
-    STATE.lock().unwrap().session.as_ref().map(|s| s.name.clone())
+    STATE
+        .lock()
+        .unwrap()
+        .session
+        .as_ref()
+        .map(|s| s.name.clone())
 }
 
 pub fn sign_out() {
@@ -73,21 +94,32 @@ pub fn sign_out() {
 pub async fn connect(http: &reqwest::Client, token: &str) -> anyhow::Result<String> {
     let token = token.trim();
     anyhow::ensure!(!token.is_empty(), "paste your user token first");
-    let v: Value = http.get(format!("{ROOT}validate-token")).header("Authorization", format!("Token {token}")).timeout(Duration::from_secs(20)).send().await?.json().await?;
+    let v: Value = http
+        .get(format!("{ROOT}validate-token"))
+        .header("Authorization", format!("Token {token}"))
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await?
+        .json()
+        .await?;
     if !v["valid"].as_bool().unwrap_or(false) {
         anyhow::bail!("ListenBrainz didn't accept that token");
     }
     let name = v["user_name"].as_str().unwrap_or_default().to_owned();
     let data_dir = STATE.lock().unwrap().data_dir.clone();
     crate::vault::set(VAULT, &data_dir, format!("{name}\n{token}").as_bytes())?;
-    STATE.lock().unwrap().session = Some(Session { name: name.clone(), token: token.to_owned() });
+    STATE.lock().unwrap().session = Some(Session {
+        name: name.clone(),
+        token: token.to_owned(),
+    });
     log::info!("listenbrainz: connected as {name}");
     Ok(name)
 }
 
 pub async fn now_playing(http: &reqwest::Client, l: &Listen) {
     let Some(token) = token() else { return };
-    let body = json!({ "listen_type": "playing_now", "payload": [{ "track_metadata": metadata(l) }] });
+    let body =
+        json!({ "listen_type": "playing_now", "payload": [{ "track_metadata": metadata(l) }] });
     match submit(http, &token, &body).await {
         Ok(()) => log::debug!("listenbrainz: playing now {} - {}", l.artist, l.track),
         Err(e) => log::warn!("listenbrainz: playing now failed: {e:#}"),
@@ -100,7 +132,14 @@ pub async fn listen(http: &reqwest::Client, l: Listen) {
     let Some(token) = token() else { return };
     STATE.lock().unwrap().queue.push(l);
     loop {
-        let batch: Vec<Listen> = STATE.lock().unwrap().queue.iter().take(BATCH).cloned().collect();
+        let batch: Vec<Listen> = STATE
+            .lock()
+            .unwrap()
+            .queue
+            .iter()
+            .take(BATCH)
+            .cloned()
+            .collect();
         if batch.is_empty() {
             break;
         }
@@ -114,10 +153,16 @@ pub async fn listen(http: &reqwest::Client, l: Listen) {
                     break;
                 }
                 // ListenBrainz will never take these: don't let them hold up the rest.
-                Some(400) => log::warn!("listenbrainz: dropping {} rejected listen(s): {e:#}", batch.len()),
+                Some(400) => log::warn!(
+                    "listenbrainz: dropping {} rejected listen(s): {e:#}",
+                    batch.len()
+                ),
                 // Offline, rate limited or ListenBrainz trouble: keep them for next time.
                 _ => {
-                    log::warn!("listenbrainz: submit failed, keeping {} for later: {e:#}", batch.len());
+                    log::warn!(
+                        "listenbrainz: submit failed, keeping {} for later: {e:#}",
+                        batch.len()
+                    );
                     save_queue(&STATE.lock().unwrap());
                     break;
                 }
@@ -130,7 +175,12 @@ pub async fn listen(http: &reqwest::Client, l: Listen) {
 }
 
 fn token() -> Option<String> {
-    STATE.lock().unwrap().session.as_ref().map(|s| s.token.clone())
+    STATE
+        .lock()
+        .unwrap()
+        .session
+        .as_ref()
+        .map(|s| s.token.clone())
 }
 
 fn save_queue(st: &State) {
@@ -163,7 +213,10 @@ fn metadata(l: &Listen) -> Value {
 
 /// "single" for one listen, "import" for a backlog.
 fn listens_body(batch: &[Listen]) -> Value {
-    let payload: Vec<Value> = batch.iter().map(|l| json!({ "listened_at": l.timestamp, "track_metadata": metadata(l) })).collect();
+    let payload: Vec<Value> = batch
+        .iter()
+        .map(|l| json!({ "listened_at": l.timestamp, "track_metadata": metadata(l) }))
+        .collect();
     json!({ "listen_type": if batch.len() == 1 { "single" } else { "import" }, "payload": payload })
 }
 
@@ -179,13 +232,26 @@ impl std::fmt::Display for ApiError {
 impl std::error::Error for ApiError {}
 
 async fn submit(http: &reqwest::Client, token: &str, body: &Value) -> anyhow::Result<()> {
-    let resp = http.post(format!("{ROOT}submit-listens")).header("Authorization", format!("Token {token}")).json(body).timeout(Duration::from_secs(20)).send().await?;
+    let resp = http
+        .post(format!("{ROOT}submit-listens"))
+        .header("Authorization", format!("Token {token}"))
+        .json(body)
+        .timeout(Duration::from_secs(20))
+        .send()
+        .await?;
     let status = resp.status();
     if status.is_success() {
         return Ok(());
     }
     let v: Value = resp.json().await.unwrap_or_default();
-    Err(ApiError(status.as_u16(), v["error"].as_str().unwrap_or(status.canonical_reason().unwrap_or_default()).to_owned()).into())
+    Err(ApiError(
+        status.as_u16(),
+        v["error"]
+            .as_str()
+            .unwrap_or(status.canonical_reason().unwrap_or_default())
+            .to_owned(),
+    )
+    .into())
 }
 
 #[cfg(test)]
@@ -193,7 +259,14 @@ mod tests {
     use super::*;
 
     fn listen(album: Option<&str>, duration: Option<u32>) -> Listen {
-        Listen { artist: "Artist".into(), track: "Song".into(), album: album.map(Into::into), duration, timestamp: 1_700_000_000, video_id: "abc123".into() }
+        Listen {
+            artist: "Artist".into(),
+            track: "Song".into(),
+            album: album.map(Into::into),
+            duration,
+            timestamp: 1_700_000_000,
+            video_id: "abc123".into(),
+        }
     }
 
     #[test]
@@ -205,8 +278,14 @@ mod tests {
         assert_eq!(p["track_metadata"]["artist_name"], "Artist");
         assert_eq!(p["track_metadata"]["track_name"], "Song");
         assert_eq!(p["track_metadata"]["release_name"], "Album");
-        assert_eq!(p["track_metadata"]["additional_info"]["duration_ms"], 200_000);
-        assert_eq!(p["track_metadata"]["additional_info"]["origin_url"], "https://music.youtube.com/watch?v=abc123");
+        assert_eq!(
+            p["track_metadata"]["additional_info"]["duration_ms"],
+            200_000
+        );
+        assert_eq!(
+            p["track_metadata"]["additional_info"]["origin_url"],
+            "https://music.youtube.com/watch?v=abc123"
+        );
         let two = listens_body(&[listen(None, None), listen(None, None)]);
         assert_eq!(two["listen_type"], "import");
         assert_eq!(two["payload"].as_array().unwrap().len(), 2);

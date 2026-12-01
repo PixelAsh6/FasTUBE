@@ -25,7 +25,14 @@ pub enum Cmd {
 }
 
 impl Cmd {
-    pub const ALL: [Cmd; 6] = [Self::TogglePlay, Self::Next, Self::Prev, Self::VolumeUp, Self::VolumeDown, Self::Recognize];
+    pub const ALL: [Cmd; 6] = [
+        Self::TogglePlay,
+        Self::Next,
+        Self::Prev,
+        Self::VolumeUp,
+        Self::VolumeDown,
+        Self::Recognize,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -92,7 +99,13 @@ impl Bindings {
 
     /// The other command already on `hotkey`, if any.
     pub fn used_by(&self, hotkey: HotKey, except: Cmd) -> Option<Cmd> {
-        Cmd::ALL.into_iter().find(|c| *c != except && self.get(*c).parse::<HotKey>().is_ok_and(|h| h.id() == hotkey.id()))
+        Cmd::ALL.into_iter().find(|c| {
+            *c != except
+                && self
+                    .get(*c)
+                    .parse::<HotKey>()
+                    .is_ok_and(|h| h.id() == hotkey.id())
+        })
     }
 
     /// The saved combinations, or the defaults when there's no readable file.
@@ -134,14 +147,24 @@ pub fn keycaps(combo: &str) -> Vec<String> {
         return vec![combo.to_owned()];
     };
     let mac = cfg!(target_os = "macos");
-    let meta = if mac { "Cmd" } else if cfg!(windows) { "Win" } else { "Super" };
+    let meta = if mac {
+        "Cmd"
+    } else if cfg!(windows) {
+        "Win"
+    } else {
+        "Super"
+    };
     let mods = [
         (Modifiers::CONTROL, "Ctrl"),
         (Modifiers::ALT, if mac { "Option" } else { "Alt" }),
         (Modifiers::SHIFT, "Shift"),
         (Modifiers::META, meta),
     ];
-    let mut caps: Vec<String> = mods.iter().filter(|(m, _)| hotkey.mods.contains(*m)).map(|(_, name)| (*name).to_owned()).collect();
+    let mut caps: Vec<String> = mods
+        .iter()
+        .filter(|(m, _)| hotkey.mods.contains(*m))
+        .map(|(_, name)| (*name).to_owned())
+        .collect();
     caps.push(key_name(hotkey.key));
     caps
 }
@@ -168,7 +191,10 @@ fn key_name(key: Code) -> String {
         return symbol.to_owned();
     }
     let name = key.to_string();
-    name.strip_prefix("Key").or_else(|| name.strip_prefix("Digit")).unwrap_or(&name).to_owned()
+    name.strip_prefix("Key")
+        .or_else(|| name.strip_prefix("Digit"))
+        .unwrap_or(&name)
+        .to_owned()
 }
 
 pub struct GlobalHotkeys {
@@ -188,7 +214,12 @@ impl GlobalHotkeys {
             let _ = tx.send(event);
             wake();
         }));
-        Ok(Self { manager, events, bound: Vec::new(), failed: Vec::new() })
+        Ok(Self {
+            manager,
+            events,
+            bound: Vec::new(),
+            failed: Vec::new(),
+        })
     }
 
     /// Replaces what's registered with `bindings`. Another app holding a combination is
@@ -201,9 +232,15 @@ impl GlobalHotkeys {
             if combo.is_empty() {
                 continue;
             }
-            let result = combo.parse::<HotKey>().map_err(|e| e.to_string()).and_then(|hotkey| {
-                self.manager.register(hotkey).map(|()| hotkey).map_err(|e| e.to_string())
-            });
+            let result = combo
+                .parse::<HotKey>()
+                .map_err(|e| e.to_string())
+                .and_then(|hotkey| {
+                    self.manager
+                        .register(hotkey)
+                        .map(|()| hotkey)
+                        .map_err(|e| e.to_string())
+                });
             match result {
                 Ok(hotkey) => self.bound.push((hotkey, cmd)),
                 Err(e) => {
@@ -234,7 +271,12 @@ impl GlobalHotkeys {
         self.events
             .try_iter()
             .filter(|e| e.state == HotKeyState::Pressed)
-            .filter_map(|e| self.bound.iter().find(|(h, _)| h.id() == e.id).map(|(_, cmd)| *cmd))
+            .filter_map(|e| {
+                self.bound
+                    .iter()
+                    .find(|(h, _)| h.id() == e.id)
+                    .map(|(_, cmd)| *cmd)
+            })
             .collect()
     }
 }
@@ -247,7 +289,10 @@ mod tests {
     fn bindings_round_trip_through_disk() {
         let dir = std::env::temp_dir().join(format!("ytm-rs-hotkeys-{}", std::process::id()));
         let mut bindings = Bindings::default();
-        bindings.set(Cmd::Next, HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ).into_string());
+        bindings.set(
+            Cmd::Next,
+            HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ).into_string(),
+        );
         bindings.save(&dir).unwrap();
         assert_eq!(Bindings::load(&dir), bindings);
         let _ = fs::remove_dir_all(&dir);
@@ -255,7 +300,10 @@ mod tests {
 
     #[test]
     fn a_missing_file_gives_the_defaults() {
-        assert_eq!(Bindings::load(Path::new("no-such-folder-for-ytm-rs")), Bindings::default());
+        assert_eq!(
+            Bindings::load(Path::new("no-such-folder-for-ytm-rs")),
+            Bindings::default()
+        );
     }
 
     #[test]
@@ -281,7 +329,10 @@ mod tests {
     #[test]
     fn a_saved_combination_survives_its_own_string() {
         let hotkey = HotKey::new(Some(Modifiers::SHIFT | Modifiers::ALT), Code::Equal);
-        assert_eq!(hotkey.into_string().parse::<HotKey>().unwrap().id(), hotkey.id());
+        assert_eq!(
+            hotkey.into_string().parse::<HotKey>().unwrap().id(),
+            hotkey.id()
+        );
     }
 
     #[test]
@@ -302,7 +353,11 @@ mod tests {
 
     #[test]
     fn keycaps_read_like_the_keyboard() {
-        let alt = if cfg!(target_os = "macos") { "Option" } else { "Alt" };
+        let alt = if cfg!(target_os = "macos") {
+            "Option"
+        } else {
+            "Alt"
+        };
         assert_eq!(keycaps("shift+alt+KeyP"), [alt, "Shift", "P"]);
         assert_eq!(keycaps("control+Digit7"), ["Ctrl", "7"]);
         assert_eq!(keycaps("alt+Equal"), [alt, "="]);

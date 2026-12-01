@@ -35,39 +35,77 @@ pub(crate) fn media_playlist(base: &reqwest::Url, text: &str) -> anyhow::Result<
     for line in text.lines().map(str::trim) {
         if let Some(value) = line.strip_prefix("#EXTINF:") {
             anyhow::ensure!(pending.is_none(), "HLS duration has no segment");
-            let seconds = value.split(',').next().unwrap_or_default().trim().parse::<f64>()?;
-            anyhow::ensure!(seconds.is_finite() && seconds >= 0.0, "invalid HLS segment duration");
+            let seconds = value
+                .split(',')
+                .next()
+                .unwrap_or_default()
+                .trim()
+                .parse::<f64>()?;
+            anyhow::ensure!(
+                seconds.is_finite() && seconds >= 0.0,
+                "invalid HLS segment duration"
+            );
             pending = Some(seconds);
         } else if !line.starts_with('#') && !line.is_empty() {
-            let seconds = pending.take().ok_or_else(|| anyhow::anyhow!("HLS segment has no duration"))?;
+            let seconds = pending
+                .take()
+                .ok_or_else(|| anyhow::anyhow!("HLS segment has no duration"))?;
             let url = base.join(line)?;
-            anyhow::ensure!(matches!(url.scheme(), "http" | "https"), "unsupported HLS segment URL");
+            anyhow::ensure!(
+                matches!(url.scheme(), "http" | "https"),
+                "unsupported HLS segment URL"
+            );
             segments.push((duration, url.into()));
             duration += seconds;
         }
     }
     anyhow::ensure!(pending.is_none(), "HLS duration has no segment");
-    anyhow::ensure!(duration.is_finite() && duration > 0.0, "empty HLS audio playlist");
+    anyhow::ensure!(
+        duration.is_finite() && duration > 0.0,
+        "empty HLS audio playlist"
+    );
     Ok(MediaPlaylist { segments, duration })
 }
 
-pub(crate) async fn safari_playlist(http: &reqwest::Client, url: &str, ua: &str) -> anyhow::Result<(Vec<(f64, String)>, u64)> {
-    let response = http.get(url).header("User-Agent", ua).timeout(Duration::from_secs(8))
-        .send().await.and_then(reqwest::Response::error_for_status).map_err(reqwest::Error::without_url)?;
+pub(crate) async fn safari_playlist(
+    http: &reqwest::Client,
+    url: &str,
+    ua: &str,
+) -> anyhow::Result<(Vec<(f64, String)>, u64)> {
+    let response = http
+        .get(url)
+        .header("User-Agent", ua)
+        .timeout(Duration::from_secs(8))
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(reqwest::Error::without_url)?;
     let base = response.url().clone();
     let text = response.text().await.map_err(reqwest::Error::without_url)?;
-    anyhow::ensure!(text.lines().any(|line| line.trim() == "#EXT-X-ENDLIST"), "Safari returned an unfinished HLS playlist");
-    anyhow::ensure!(!text.lines().map(str::trim).any(|line| {
-        line.starts_with("#EXT-X-MAP:") || line.starts_with("#EXT-X-BYTERANGE:")
-            || line.strip_prefix("#EXT-X-KEY:").is_some_and(|key| key != "METHOD=NONE")
-    }), "unsupported Safari HLS playlist");
+    anyhow::ensure!(
+        text.lines().any(|line| line.trim() == "#EXT-X-ENDLIST"),
+        "Safari returned an unfinished HLS playlist"
+    );
+    anyhow::ensure!(
+        !text.lines().map(str::trim).any(|line| {
+            line.starts_with("#EXT-X-MAP:")
+                || line.starts_with("#EXT-X-BYTERANGE:")
+                || line
+                    .strip_prefix("#EXT-X-KEY:")
+                    .is_some_and(|key| key != "METHOD=NONE")
+        }),
+        "unsupported Safari HLS playlist"
+    );
     let playlist = media_playlist(&base, &text)?;
     let duration_ms = (playlist.duration * 1000.0).round() as u64;
     Ok((playlist.segments, duration_ms))
 }
 
 /// AAC's sample rates, by ADTS index.
-const RATES: [u32; 13] = [96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000, 7_350];
+const RATES: [u32; 13] = [
+    96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8_000,
+    7_350,
+];
 /// Samples per AAC frame, per channel.
 const FRAME: u64 = 1024;
 /// The ID3 frame owner that carries a segment's start (a 33-bit, 90 kHz MPEG timestamp).
@@ -99,7 +137,12 @@ fn adts_at(data: &[u8], off: usize) -> Option<Adts> {
     if len < header || off + len > data.len() || h[6] & 3 != 0 {
         return None;
     }
-    Some(Adts { payload: off + header..off + len, rate, channels, next: off + len })
+    Some(Adts {
+        payload: off + header..off + len,
+        rate,
+        channels,
+        next: off + len,
+    })
 }
 
 /// Where a segment's frames start (after its ID3 tag), and the start time the tag gives.
@@ -107,15 +150,20 @@ fn id3(data: &[u8]) -> (usize, Option<f64>) {
     if data.len() < 10 || &data[..3] != b"ID3" {
         return (0, None);
     }
-    let size = data[6..10].iter().fold(0usize, |n, &b| (n << 7) | (b & 0x7F) as usize);
+    let size = data[6..10]
+        .iter()
+        .fold(0usize, |n, &b| (n << 7) | (b & 0x7F) as usize);
     let footer = if data[5] & 0x10 != 0 { 10 } else { 0 };
     let end = (10 + size + footer).min(data.len());
     let tag = &data[10..end];
-    let ts = tag.windows(TIMESTAMP_OWNER.len()).position(|w| w == TIMESTAMP_OWNER).and_then(|i| {
-        let b = tag.get(i + TIMESTAMP_OWNER.len()..i + TIMESTAMP_OWNER.len() + 8)?;
-        let pts = u64::from_be_bytes(b.try_into().ok()?) & ((1 << 33) - 1);
-        Some(pts as f64 / 90_000.0)
-    });
+    let ts = tag
+        .windows(TIMESTAMP_OWNER.len())
+        .position(|w| w == TIMESTAMP_OWNER)
+        .and_then(|i| {
+            let b = tag.get(i + TIMESTAMP_OWNER.len()..i + TIMESTAMP_OWNER.len() + 8)?;
+            let pts = u64::from_be_bytes(b.try_into().ok()?) & ((1 << 33) - 1);
+            Some(pts as f64 / 90_000.0)
+        });
     (end, ts)
 }
 
@@ -150,14 +198,26 @@ pub struct HlsSource {
 
 impl HlsSource {
     /// Reads the first segment for the stream's format, so it opens once that's here.
-    pub fn new(mut reader: StreamReader, starts: Arc<[f64]>, duration_ms: u64) -> anyhow::Result<Self> {
+    pub fn new(
+        mut reader: StreamReader,
+        starts: Arc<[f64]>,
+        duration_ms: u64,
+    ) -> anyhow::Result<Self> {
         let data = reader.block_at(0)?;
         let (off, base) = id3(&data);
-        let first = (off..data.len().min(off + 4096)).find_map(|o| adts_at(&data, o)).ok_or_else(|| anyhow::anyhow!("no AAC frames in the first HLS segment"))?;
+        let first = (off..data.len().min(off + 4096))
+            .find_map(|o| adts_at(&data, o))
+            .ok_or_else(|| anyhow::anyhow!("no AAC frames in the first HLS segment"))?;
         let (rate, channels) = (first.rate, first.channels);
-        anyhow::ensure!(matches!(channels, 1 | 2), "{channels}-channel AAC isn't supported");
+        anyhow::ensure!(
+            matches!(channels, 1 | 2),
+            "{channels}-channel AAC isn't supported"
+        );
         let mut params = CodecParameters::new();
-        params.for_codec(CODEC_TYPE_AAC).with_sample_rate(rate).with_channels(channel_mask(channels));
+        params
+            .for_codec(CODEC_TYPE_AAC)
+            .with_sample_rate(rate)
+            .with_channels(channel_mask(channels));
         let decoder = AacDecoder::try_new(&params, &DecoderOptions::default())?;
         Ok(Self {
             reader,
@@ -200,7 +260,8 @@ impl HlsSource {
                 return Some(self.data.slice(f.payload));
             }
             // A damaged frame: pick up at the next sync word, or go on to the next segment.
-            let resync = (self.off + 1..self.data.len().saturating_sub(1)).find(|&i| self.data[i] == 0xFF && self.data[i + 1] & 0xF6 == 0xF0);
+            let resync = (self.off + 1..self.data.len().saturating_sub(1))
+                .find(|&i| self.data[i] == 0xFF && self.data[i + 1] & 0xF6 == 0xF0);
             match resync {
                 Some(i) if self.off < self.data.len() => self.off = i,
                 _ => {
@@ -216,7 +277,9 @@ impl HlsSource {
     /// Decode the next frame into `buf`; false at the end (or when the download failed).
     fn refill(&mut self) -> bool {
         loop {
-            let Some(payload) = self.next_payload() else { return false };
+            let Some(payload) = self.next_payload() else {
+                return false;
+            };
             let packet = Packet::new_from_slice(0, 0, FRAME, &payload);
             match self.decoder.decode(&packet) {
                 Ok(decoded) => {
@@ -270,7 +333,9 @@ impl rodio::Source for HlsSource {
     }
     fn try_seek(&mut self, pos: Duration) -> Result<(), rodio::source::SeekError> {
         let t = pos.as_secs_f64();
-        let failed = || rodio::source::SeekError::Other(Arc::new(std::io::Error::other("the download stopped")));
+        let failed = || {
+            rodio::source::SeekError::Other(Arc::new(std::io::Error::other("the download stopped")))
+        };
         let mut k = self.starts.partition_point(|&s| s <= t).saturating_sub(1);
         let mut start = self.load(k).ok_or_else(failed)?;
         // The playlist's times are rounded: the segment may really start just after `t`.
@@ -295,7 +360,15 @@ mod tests {
     /// An ADTS frame of `payload` bytes: AAC-LC, 44.1 kHz stereo, no CRC.
     fn frame(payload: usize) -> Vec<u8> {
         let len = payload + 7;
-        let mut f = vec![0xFF, 0xF1, (1 << 6) | (4 << 2), (2 << 6) | ((len >> 11) & 3) as u8, ((len >> 3) & 0xFF) as u8, (((len & 7) << 5) as u8) | 0x1F, 0xFC];
+        let mut f = vec![
+            0xFF,
+            0xF1,
+            (1 << 6) | (4 << 2),
+            (2 << 6) | ((len >> 11) & 3) as u8,
+            ((len >> 3) & 0xFF) as u8,
+            (((len & 7) << 5) as u8) | 0x1F,
+            0xFC,
+        ];
         f.resize(len, 0x21);
         f
     }
@@ -307,7 +380,18 @@ mod tests {
         body.extend_from_slice(&[0, 0]);
         body.extend_from_slice(&content);
         let n = body.len();
-        let mut tag = vec![b'I', b'D', b'3', 4, 0, 0, (n >> 21) as u8 & 0x7F, (n >> 14) as u8 & 0x7F, (n >> 7) as u8 & 0x7F, n as u8 & 0x7F];
+        let mut tag = vec![
+            b'I',
+            b'D',
+            b'3',
+            4,
+            0,
+            0,
+            (n >> 21) as u8 & 0x7F,
+            (n >> 14) as u8 & 0x7F,
+            (n >> 7) as u8 & 0x7F,
+            n as u8 & 0x7F,
+        ];
         tag.extend_from_slice(&body);
         tag
     }
@@ -346,7 +430,14 @@ mod tests {
         let base = reqwest::Url::parse("https://s/index.m3u8").unwrap();
         let media = "#EXTM3U\n#EXT-X-TARGETDURATION:7\n#EXTINF:7.0,\nhttps://s/0\n#EXTINF:7.0,\n1\n#EXTINF:5.04,\n/2\n#EXT-X-ENDLIST\n";
         let playlist = media_playlist(&base, media).unwrap();
-        assert_eq!(playlist.segments, vec![(0.0, "https://s/0".to_owned()), (7.0, "https://s/1".to_owned()), (14.0, "https://s/2".to_owned())]);
+        assert_eq!(
+            playlist.segments,
+            vec![
+                (0.0, "https://s/0".to_owned()),
+                (7.0, "https://s/1".to_owned()),
+                (14.0, "https://s/2".to_owned())
+            ]
+        );
         assert_eq!(playlist.duration, 19.04);
     }
 
@@ -370,22 +461,44 @@ mod tests {
         use crate::{proxy, stream, webmusic, ytdlp};
         use rodio::Source;
 
-        let dir = std::path::PathBuf::from(std::env::var_os("YTM_DATA_DIR").expect("a signed-in test profile"));
+        let dir = std::path::PathBuf::from(
+            std::env::var_os("YTM_DATA_DIR").expect("a signed-in test profile"),
+        );
         proxy::init(&dir);
         let session = webmusic::Session::load(&dir).expect("a saved YouTube session");
         let http = proxy::http();
         for video_id in ["at-CzwFMJ7Y", "piSqk_okurY"] {
-            let meta = ytdlp::resolve(&http, &dir, &session.cookie, video_id, ytdlp::Format::SafariHls).await.unwrap();
-            let (segments, duration_ms) = safari_playlist(&http, &meta.url, &meta.user_agent).await.unwrap();
+            let meta = ytdlp::resolve(
+                &http,
+                &dir,
+                &session.cookie,
+                video_id,
+                ytdlp::Format::SafariHls,
+            )
+            .await
+            .unwrap();
+            let (segments, duration_ms) = safari_playlist(&http, &meta.url, &meta.user_agent)
+                .await
+                .unwrap();
             let (starts, urls) = segments.into_iter().unzip();
             let shared = stream::Shared::segmented(starts, duration_ms, None, false);
-            stream::download(http.clone(), stream::Media::TransportStream(urls), meta.user_agent, shared.clone(), None).await;
+            stream::download(
+                http.clone(),
+                stream::Media::TransportStream(urls),
+                meta.user_agent,
+                shared.clone(),
+                None,
+            )
+            .await;
             assert!(shared.error().is_none(), "{video_id}: {:?}", shared.error());
             assert!(shared.is_complete(), "{video_id}: incomplete audio");
 
             let mut source = stream::decoder(shared.clone(), true).unwrap();
-            let samples_per_second = f64::from(source.channels().get()) * f64::from(source.sample_rate().get());
-            let (count, energy) = source.by_ref().fold((0, 0.0), |(count, energy), sample| (count + 1, energy + f64::from(sample).powi(2)));
+            let samples_per_second =
+                f64::from(source.channels().get()) * f64::from(source.sample_rate().get());
+            let (count, energy) = source.by_ref().fold((0, 0.0), |(count, energy), sample| {
+                (count + 1, energy + f64::from(sample).powi(2))
+            });
             let decoded_secs = f64::from(count) / samples_per_second;
             println!("{video_id}: {decoded_secs:.3} s decoded of {duration_ms} ms");
             assert!((decoded_secs - duration_ms as f64 / 1000.0).abs() < 0.25);
@@ -409,11 +522,20 @@ mod tests {
         let api = crate::ytmapi::Api::new(&std::env::temp_dir().join("ytm-rs-hls-test"));
         let vd = api.visitor_data(false).await.unwrap();
         let http = reqwest::Client::new();
-        let s = crate::innertube::hls_audio(&http, "4RzTAS6njw4", &vd).await.unwrap();
+        let s = crate::innertube::hls_audio(&http, "4RzTAS6njw4", &vd)
+            .await
+            .unwrap();
         let (starts, urls): (Vec<f64>, Vec<String>) = s.segments.into_iter().unzip();
         let shared = crate::stream::Shared::segmented(starts, s.duration_ms, s.loudness_db, false);
         let t = std::time::Instant::now();
-        crate::stream::download(http, crate::stream::Media::Segments(urls), crate::innertube::UA.to_owned(), shared.clone(), None).await;
+        crate::stream::download(
+            http,
+            crate::stream::Media::Segments(urls),
+            crate::innertube::UA.to_owned(),
+            shared.clone(),
+            None,
+        )
+        .await;
         assert!(shared.error().is_none(), "{:?}", shared.error());
         println!("downloaded in {:?}", t.elapsed());
         let mut d = crate::stream::decoder(shared.clone(), true).unwrap();
@@ -424,14 +546,24 @@ mod tests {
             sq += (x as f64).powi(2);
         }
         let secs = n as f64 / (ch * rate) as f64;
-        println!("{ch} ch, {rate} Hz, {secs:.2} s decoded of {} ms, rms {:.3}", s.duration_ms, (sq / n as f64).sqrt());
-        assert!((secs - s.duration_ms as f64 / 1000.0).abs() < 0.2, "decoded {secs} s");
+        println!(
+            "{ch} ch, {rate} Hz, {secs:.2} s decoded of {} ms, rms {:.3}",
+            s.duration_ms,
+            (sq / n as f64).sqrt()
+        );
+        assert!(
+            (secs - s.duration_ms as f64 / 1000.0).abs() < 0.2,
+            "decoded {secs} s"
+        );
         assert!((sq / n as f64).sqrt() > 0.01, "silence");
         // A seek lands where it says: as much is left as the song has after it.
         let mut d = crate::stream::decoder(shared, true).unwrap();
         d.try_seek(Duration::from_secs(100)).unwrap();
         let left = d.count() as f64 / (ch * rate) as f64;
         println!("after a seek to 100 s: {left:.2} s left");
-        assert!((left - (s.duration_ms as f64 / 1000.0 - 100.0)).abs() < 0.1, "{left} s left");
+        assert!(
+            (left - (s.duration_ms as f64 / 1000.0 - 100.0)).abs() < 0.1,
+            "{left} s left"
+        );
     }
 }

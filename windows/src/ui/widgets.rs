@@ -15,7 +15,13 @@ pub fn named(resp: Response, name: &str) -> Response {
 
 /// Single-line text truncated with an ellipsis to `width`. Right-to-left text is put in
 /// display order (`bidi`), and cut at its end (the left) when it doesn't fit.
-pub fn galley(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32) -> std::sync::Arc<egui::Galley> {
+pub fn galley(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
     galley_based(ui, text, font, color, width, None)
 }
 
@@ -26,7 +32,14 @@ pub fn ui_base() -> Option<bool> {
 
 /// [`galley`], read right to left or not as `base` says (`None`: by its first letter
 /// with a direction; see [`crate::bidi::job_based`]).
-pub fn galley_based(ui: &Ui, text: &str, font: egui::FontId, color: Color32, width: f32, base: Option<bool>) -> std::sync::Arc<egui::Galley> {
+pub fn galley_based(
+    ui: &Ui,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+    base: Option<bool>,
+) -> std::sync::Arc<egui::Galley> {
     let width = width.max(10.0);
     let rtl = base.unwrap_or_else(|| crate::bidi::rtl_base(text));
     let mut job = if !crate::bidi::has_rtl(text) {
@@ -43,28 +56,53 @@ pub fn galley_based(ui: &Ui, text: &str, font: egui::FontId, color: Color32, wid
 /// Right-to-left `text`, shortened at its logical end with "…" until it fits `width`
 /// (egui would cut the right side, the start of the line).
 fn rtl_fit(ui: &Ui, text: &str, font: &egui::FontId, width: f32) -> String {
-    let fits = |s: &str| ui.fonts_mut(|f| f.layout_job(crate::bidi::job(s, font.clone(), Color32::WHITE)).size().x) <= width;
+    let fits = |s: &str| {
+        ui.fonts_mut(|f| {
+            f.layout_job(crate::bidi::job(s, font.clone(), Color32::WHITE))
+                .size()
+                .x
+        }) <= width
+    };
     if fits(text) {
         return text.to_owned();
     }
     let chars: Vec<(usize, char)> = text.char_indices().collect();
-    let cut = |n: usize| format!("{}…", text[..chars.get(n).map_or(text.len(), |c| c.0)].trim_end());
+    let cut = |n: usize| {
+        format!(
+            "{}…",
+            text[..chars.get(n).map_or(text.len(), |c| c.0)].trim_end()
+        )
+    };
     // The most characters that fit with the ellipsis.
     let (mut lo, mut hi) = (0, chars.len());
     while lo < hi {
         let mid = (lo + hi).div_ceil(2);
-        if fits(&cut(mid)) { lo = mid } else { hi = mid - 1 }
+        if fits(&cut(mid)) {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
     }
     cut(lo)
 }
 
 /// A line of text at `pos` whose end, when it's cut short at `width`, fades over `fade` points.
-pub fn faded_text_at(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: Color32, width: f32, fade: f32) -> Rect {
+pub fn faded_text_at(
+    ui: &Ui,
+    pos: Pos2,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+    fade: f32,
+) -> Rect {
     let g = ui.painter().layout_no_wrap(text.to_owned(), font, color);
     let rect = Rect::from_min_size(pos, vec2(g.size().x.min(width), g.size().y));
     if g.size().x <= width || fade <= 0.0 {
         let cut = g.size().x > width;
-        ui.painter().with_clip_rect(rect.expand2(vec2(0.0, 2.0))).galley(pos, g, color);
+        ui.painter()
+            .with_clip_rect(rect.expand2(vec2(0.0, 2.0)))
+            .galley(pos, g, color);
         if cut && color.a() >= 16 {
             tip_full_text(ui, rect, text);
         }
@@ -79,20 +117,42 @@ pub fn faded_text_at(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: 
             if uv.is_nothing() {
                 continue;
             }
-            let r = Rect::from_min_size(pos + row.pos.to_vec2() + gl.pos.to_vec2() + uv.offset, uv.size);
+            let r = Rect::from_min_size(
+                pos + row.pos.to_vec2() + gl.pos.to_vec2() + uv.offset,
+                uv.size,
+            );
             let a = |x: f32| ((pos.x + width - x) / fade).clamp(0.0, 1.0);
             let base = mesh.vertices.len() as u32;
             let u = |x: u16| x as f32 / w as f32;
             let v = |y: u16| y as f32 / h as f32;
             let c = |x: f32| theme::with_alpha(color, a(x));
-            mesh.vertices.push(egui::epaint::Vertex { pos: r.left_top(), uv: pos2(u(uv.min[0]), v(uv.min[1])), color: c(r.left()) });
-            mesh.vertices.push(egui::epaint::Vertex { pos: r.right_top(), uv: pos2(u(uv.max[0]), v(uv.min[1])), color: c(r.right()) });
-            mesh.vertices.push(egui::epaint::Vertex { pos: r.right_bottom(), uv: pos2(u(uv.max[0]), v(uv.max[1])), color: c(r.right()) });
-            mesh.vertices.push(egui::epaint::Vertex { pos: r.left_bottom(), uv: pos2(u(uv.min[0]), v(uv.max[1])), color: c(r.left()) });
-            mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: r.left_top(),
+                uv: pos2(u(uv.min[0]), v(uv.min[1])),
+                color: c(r.left()),
+            });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: r.right_top(),
+                uv: pos2(u(uv.max[0]), v(uv.min[1])),
+                color: c(r.right()),
+            });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: r.right_bottom(),
+                uv: pos2(u(uv.max[0]), v(uv.max[1])),
+                color: c(r.right()),
+            });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: r.left_bottom(),
+                uv: pos2(u(uv.min[0]), v(uv.max[1])),
+                color: c(r.left()),
+            });
+            mesh.indices
+                .extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
         }
     }
-    ui.painter().with_clip_rect(rect.expand2(vec2(0.0, 2.0))).add(egui::Shape::mesh(mesh));
+    ui.painter()
+        .with_clip_rect(rect.expand2(vec2(0.0, 2.0)))
+        .add(egui::Shape::mesh(mesh));
     if color.a() >= 16 {
         tip_full_text(ui, rect, text);
     }
@@ -133,10 +193,23 @@ pub fn galley_wrapped_based(
     // the whole text first would start the first row with the end of the sentence). The
     // rows are worked out here by measuring: a shaped row's glyphs don't count its
     // letters (لا is two letters in one glyph), so cutting the text by them split words.
-    let measure = |s: &str| ui.fonts_mut(|f| f.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE).size().x);
+    let measure = |s: &str| {
+        ui.fonts_mut(|f| {
+            f.layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE)
+                .size()
+                .x
+        })
+    };
     let rows_text = wrap_rows(text, width, rows, measure);
     let rtl = base.unwrap_or_else(|| crate::bidi::rtl_base(text));
-    ui.fonts_mut(|f| f.layout_job(crate::bidi::job_based(&rows_text.join("\n"), font, color, Some(rtl))))
+    ui.fonts_mut(|f| {
+        f.layout_job(crate::bidi::job_based(
+            &rows_text.join("\n"),
+            font,
+            color,
+            Some(rtl),
+        ))
+    })
 }
 
 /// `text` in rows no wider than `width` by `measure`, broken between words, at most
@@ -148,7 +221,11 @@ fn wrap_rows(text: &str, width: f32, rows: usize, measure: impl Fn(&str) -> f32)
     'lines: for line in text.split('\n') {
         let mut row = String::new();
         for word in line.split(' ').filter(|w| !w.is_empty()) {
-            let joined = if row.is_empty() { word.to_owned() } else { format!("{row} {word}") };
+            let joined = if row.is_empty() {
+                word.to_owned()
+            } else {
+                format!("{row} {word}")
+            };
             if row.is_empty() || measure(&joined) <= width {
                 row = joined;
                 continue;
@@ -185,7 +262,11 @@ pub fn note(ui: &mut Ui, text: &str, font: egui::FontId, color: Color32) -> Resp
     let w = ui.available_width();
     let g = galley_wrapped_based(ui, text, font, color, w, usize::MAX, ui_base());
     let (rect, resp) = ui.allocate_exact_size(vec2(w, g.size().y), Sense::hover());
-    let x = if crate::i18n::rtl() { rect.right() - g.size().x } else { rect.left() };
+    let x = if crate::i18n::rtl() {
+        rect.right() - g.size().x
+    } else {
+        rect.left()
+    };
     ui.painter().galley(pos2(x, rect.top()), g, color);
     resp
 }
@@ -205,9 +286,12 @@ pub fn is_elided(g: &egui::Galley, text: &str) -> bool {
     if g.elided {
         return true;
     }
-    let Some(last) = g.text().lines().last() else { return false };
+    let Some(last) = g.text().lines().last() else {
+        return false;
+    };
     let orig_last = text.lines().last().unwrap_or(text);
-    (last.starts_with('…') && !orig_last.starts_with('…')) || (last.ends_with('…') && !orig_last.ends_with('…'))
+    (last.starts_with('…') && !orig_last.starts_with('…'))
+        || (last.ends_with('…') && !orig_last.ends_with('…'))
 }
 
 /// Show `text` in a hover tooltip when `g` was truncated to fit `rect`.
@@ -220,7 +304,13 @@ pub fn tip_if_elided(ui: &Ui, rect: Rect, g: &egui::Galley, text: &str) {
 }
 
 /// Paints `g` at `pos`, with `text` in a hover tooltip when `g` was cut short.
-pub fn galley_tipped(ui: &Ui, pos: Pos2, g: std::sync::Arc<egui::Galley>, color: Color32, text: &str) {
+pub fn galley_tipped(
+    ui: &Ui,
+    pos: Pos2,
+    g: std::sync::Arc<egui::Galley>,
+    color: Color32,
+    text: &str,
+) {
     ui.painter().galley(pos, g.clone(), color);
     tip_if_elided(ui, Rect::from_min_size(pos, g.size()), &g, text);
 }
@@ -229,7 +319,9 @@ fn tip_full_text(ui: &Ui, rect: Rect, text: &str) {
     if text.is_empty() || ui.is_sizing_pass() {
         return;
     }
-    let id = ui.scope_id().with(("elided-tip", text, rect.left() as i32, rect.top() as i32));
+    let id = ui
+        .scope_id()
+        .with(("elided-tip", text, rect.left() as i32, rect.top() as i32));
     let resp = ui.interact(rect, id, Sense::hover());
     if resp.enabled() {
         resp.on_hover_text(text);
@@ -240,7 +332,14 @@ fn tip_full_text(ui: &Ui, rect: Rect, text: &str) {
 
 /// Paints single-line truncated text and returns its bounds and whether it was elided,
 /// without registering a hover widget (for callers that place a clickable widget over it).
-pub fn text_at_elided(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: Color32, width: f32) -> (Rect, bool) {
+pub fn text_at_elided(
+    ui: &Ui,
+    pos: Pos2,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> (Rect, bool) {
     let g = galley(ui, text, font, color, width);
     let rect = Rect::from_min_size(pos, g.size());
     let elided = is_elided(&g, text);
@@ -248,7 +347,14 @@ pub fn text_at_elided(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color:
     (rect, elided)
 }
 
-pub fn text_at(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: Color32, width: f32) -> Rect {
+pub fn text_at(
+    ui: &Ui,
+    pos: Pos2,
+    text: &str,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> Rect {
     let (rect, elided) = text_at_elided(ui, pos, text, font, color, width);
     if elided && color.a() >= 16 {
         tip_full_text(ui, rect, text);
@@ -258,7 +364,15 @@ pub fn text_at(ui: &Ui, pos: Pos2, text: &str, font: egui::FontId, color: Color3
 
 /// [`title_at`], returning whether the title was elided without registering a hover widget
 /// (for callers that place a clickable widget over the returned rect).
-pub fn title_at_elided(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: egui::FontId, color: Color32, width: f32) -> (Rect, bool) {
+pub fn title_at_elided(
+    ui: &Ui,
+    pos: Pos2,
+    title: &str,
+    explicit: bool,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> (Rect, bool) {
     if !explicit {
         return text_at_elided(ui, pos, title, font, color, width);
     }
@@ -267,7 +381,10 @@ pub fn title_at_elided(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: eg
     let gap = (side * 0.4).round() / ppp;
     let (r, elided) = text_at_elided(ui, pos, title, font, color, width - side / ppp - gap);
     let snap = |v: f32| (v * ppp).round() / ppp;
-    let b = Rect::from_min_size(pos2(snap(r.right() + gap), snap(r.center().y - side / ppp / 2.0)), Vec2::splat(side / ppp));
+    let b = Rect::from_min_size(
+        pos2(snap(r.right() + gap), snap(r.center().y - side / ppp / 2.0)),
+        Vec2::splat(side / ppp),
+    );
     // Drawn from a mask made once per size: one texel a screen pixel, so it stays sharp.
     // Only the current scale's masks are kept; a new scale drops the old ones.
     type Masks = (f32, std::collections::HashMap<usize, egui::TextureHandle>);
@@ -282,17 +399,38 @@ pub fn title_at_elided(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: eg
         masks.get(&side).cloned()
     });
     let tex = cached.unwrap_or_else(|| {
-        let t = ui.ctx().load_texture("explicit-badge", badge_mask(side), egui::TextureOptions::LINEAR);
-        ui.ctx().data_mut(|d| d.get_temp_mut_or_default::<Masks>(id).1.insert(side, t.clone()));
+        let t = ui.ctx().load_texture(
+            "explicit-badge",
+            badge_mask(side),
+            egui::TextureOptions::LINEAR,
+        );
+        ui.ctx().data_mut(|d| {
+            d.get_temp_mut_or_default::<Masks>(id)
+                .1
+                .insert(side, t.clone())
+        });
         t
     });
-    ui.painter().image(tex.id(), b, Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)), color);
+    ui.painter().image(
+        tex.id(),
+        b,
+        Rect::from_min_max(Pos2::ZERO, pos2(1.0, 1.0)),
+        color,
+    );
     (r.union(b), elided)
 }
 
 /// A song's title, followed by the "E" YouTube Music marks explicit songs with: a square
 /// in the title's own `color` with the E cut out of it, so whatever's behind shows through.
-pub fn title_at(ui: &Ui, pos: Pos2, title: &str, explicit: bool, font: egui::FontId, color: Color32, width: f32) -> Rect {
+pub fn title_at(
+    ui: &Ui,
+    pos: Pos2,
+    title: &str,
+    explicit: bool,
+    font: egui::FontId,
+    color: Color32,
+    width: f32,
+) -> Rect {
     let (rect, elided) = title_at_elided(ui, pos, title, explicit, font, color, width);
     if elided && color.a() >= 16 {
         tip_full_text(ui, rect, title);
@@ -331,12 +469,20 @@ fn badge_mask(side: usize) -> egui::ColorImage {
             Color32::from_white_alpha((hits * 255 / (N * N)) as u8)
         })
         .collect();
-    egui::ColorImage { size: [side, side], source_size: vec2(s, s), pixels }
+    egui::ColorImage {
+        size: [side, side],
+        source_size: vec2(s, s),
+        pixels,
+    }
 }
 
 /// What a screen reader calls a song: its title, and whether it's explicit.
 pub fn song_name(title: &str, explicit: bool) -> std::borrow::Cow<'_, str> {
-    if explicit { format!("{title}, Explicit").into() } else { title.into() }
+    if explicit {
+        format!("{title}, Explicit").into()
+    } else {
+        title.into()
+    }
 }
 
 /// Single-line text whose artist names are links: underlined on hover, and a click
@@ -363,7 +509,9 @@ pub fn linked_text(
         let Some(id) = &l.id else { continue };
         let name = crate::bidi::visual(&l.name);
         let from = if rtl { 0 } else { search_from };
-        let Some(off) = shown[from..].find(name.as_ref()) else { continue };
+        let Some(off) = shown[from..].find(name.as_ref()) else {
+            continue;
+        };
         let start = from + off;
         let end = start + name.len();
         search_from = end;
@@ -374,11 +522,20 @@ pub fn linked_text(
         if x1 - x0 < 2.0 {
             continue; // truncated away
         }
-        let r = Rect::from_min_max(pos2(pos.x + x0, rect.top()), pos2(pos.x + x1, rect.bottom()));
-        let resp = ui.interact(r, ui.scope_id().with(("artist-link", text, i, pos.x as i32, pos.y as i32)), Sense::click());
+        let r = Rect::from_min_max(
+            pos2(pos.x + x0, rect.top()),
+            pos2(pos.x + x1, rect.bottom()),
+        );
+        let resp = ui.interact(
+            r,
+            ui.scope_id()
+                .with(("artist-link", text, i, pos.x as i32, pos.y as i32)),
+            Sense::click(),
+        );
         let resp = named(resp, &l.name).on_hover_cursor(egui::CursorIcon::PointingHand);
         if resp.hovered() {
-            ui.painter().hline(r.x_range(), r.bottom() - 1.0, egui::Stroke::new(1.0, color));
+            ui.painter()
+                .hline(r.x_range(), r.bottom() - 1.0, egui::Stroke::new(1.0, color));
         }
         if resp.clicked() {
             acts.push(Action::Open(Target::Artist(id.clone())));
@@ -393,14 +550,23 @@ pub fn linked_text(
 
 pub fn icon_at(ui: &Ui, center: Pos2, glyph: char, size: f32, color: Color32) {
     // A theme's own icon for it. Most have none.
-    if !crate::preset::active().app.icons.is_empty() && super::vector::name_of(glyph).is_some_and(|name| super::vector::paint(ui, name, center, size * 1.1, color)) {
+    if !crate::preset::active().app.icons.is_empty()
+        && super::vector::name_of(glyph)
+            .is_some_and(|name| super::vector::paint(ui, name, center, size * 1.1, color))
+    {
         return;
     }
     // Centred on the drawn shape: egui places these glyphs flush left in their box
     // (dropping the font's side bearing) and a little high, so box-centring is off.
-    let g = ui.painter().layout_no_wrap(glyph.to_string(), theme::icon_font(size), color);
+    let g = ui
+        .painter()
+        .layout_no_wrap(glyph.to_string(), theme::icon_font(size), color);
     let ink = g.mesh_bounds;
-    let pos = if ink.is_positive() { center - ink.center().to_vec2() } else { center - g.size() / 2.0 };
+    let pos = if ink.is_positive() {
+        center - ink.center().to_vec2()
+    } else {
+        center - g.size() / 2.0
+    };
     ui.painter().galley(pos, g, color);
 }
 
@@ -416,7 +582,10 @@ pub fn heart(ui: &Ui, center: Pos2, size: f32, fill: f32, outline: Color32, fill
             .map(|i| {
                 let t = i as f32 / 64.0 * TAU;
                 let x = 16.0 * t.sin().powi(3);
-                let y = 13.0 * t.cos() - 5.0 * (2.0 * t).cos() - 2.0 * (3.0 * t).cos() - (4.0 * t).cos();
+                let y = 13.0 * t.cos()
+                    - 5.0 * (2.0 * t).cos()
+                    - 2.0 * (3.0 * t).cos()
+                    - (4.0 * t).cos();
                 vec2(x, -y - 2.5)
             })
             .collect()
@@ -442,7 +611,8 @@ pub fn heart(ui: &Ui, center: Pos2, size: f32, fill: f32, outline: Color32, fill
     let w = 1.7;
     for (i, p) in pts.iter().enumerate() {
         let q = pts[(i + 1) % pts.len()];
-        ui.painter().line_segment([*p, q], egui::Stroke::new(w, outline));
+        ui.painter()
+            .line_segment([*p, q], egui::Stroke::new(w, outline));
         ui.painter().circle_filled(*p, w / 2.0, outline);
     }
 }
@@ -453,7 +623,8 @@ pub fn loader(ui: &mut Ui) {
         ui.spinner();
         return;
     }
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(ui.spacing().interact_size.y), Sense::hover());
+    let (rect, _) =
+        ui.allocate_exact_size(Vec2::splat(ui.spacing().interact_size.y), Sense::hover());
     let t = ui.input(|i| i.time) as f32;
     let c = rect.center();
     let r = rect.width() * 0.46;
@@ -462,36 +633,62 @@ pub fn loader(ui: &mut Ui) {
     let phase = t * 0.8;
     let (a, b) = (SHAPES[phase as usize % 4], SHAPES[(phase as usize + 1) % 4]);
     let k = theme::ease_in_out(phase.fract());
-    let color = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
-    let pts: Vec<Pos2> = (0..64).map(|i| {
-        let ang = i as f32 / 64.0 * std::f32::consts::TAU;
-        let wave = |n: f32| (ang * n + t).cos() * 0.14;
-        let rr = r * (0.82 + wave(a) * (1.0 - k) + wave(b) * k);
-        c + vec2((ang + t * 0.5).cos(), (ang + t * 0.5).sin()) * rr
-    }).collect();
-    ui.painter().add(egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE));
-    ui.ctx().request_repaint_after(std::time::Duration::from_millis(33));
+    let color = ui
+        .ctx()
+        .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+        .unwrap_or(theme::RED);
+    let pts: Vec<Pos2> = (0..64)
+        .map(|i| {
+            let ang = i as f32 / 64.0 * std::f32::consts::TAU;
+            let wave = |n: f32| (ang * n + t).cos() * 0.14;
+            let rr = r * (0.82 + wave(a) * (1.0 - k) + wave(b) * k);
+            c + vec2((ang + t * 0.5).cos(), (ang + t * 0.5).sin()) * rr
+        })
+        .collect();
+    ui.painter()
+        .add(egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE));
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(33));
 }
 
 /// The theme's ring on what has keyboard focus.
 pub fn focus_ring(ui: &Ui, resp: &Response, rect: Rect, radius: f32) {
-    let Some(f) = crate::preset::active().app.controls.focus.as_ref() else { return };
+    let Some(f) = crate::preset::active().app.controls.focus.as_ref() else {
+        return;
+    };
     if !resp.has_focus() {
         return;
     }
-    let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
+    let accent = ui
+        .ctx()
+        .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+        .unwrap_or(theme::RED);
     let c = crate::preset::paint(&f.color, accent);
     let outer = rect.expand(f.px + f.inner_px);
-    ui.painter().rect_stroke(outer, radius + f.px + f.inner_px, egui::Stroke::new(f.px, c), egui::StrokeKind::Inside);
+    ui.painter().rect_stroke(
+        outer,
+        radius + f.px + f.inner_px,
+        egui::Stroke::new(f.px, c),
+        egui::StrokeKind::Inside,
+    );
     if f.inner_px > 0.0 {
-        ui.painter().rect_stroke(rect.expand(f.inner_px), radius + f.inner_px, egui::Stroke::new(f.inner_px, Color32::BLACK), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect.expand(f.inner_px),
+            radius + f.inner_px,
+            egui::Stroke::new(f.inner_px, Color32::BLACK),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 
 /// A rounded rect in the theme's corners: a squircle where it has them.
 pub fn fill_rounded(ui: &Ui, rect: Rect, radius: f32, fill: Color32) {
     if crate::preset::active().app.squircle && radius >= 4.0 {
-        ui.painter().add(egui::Shape::convex_polygon(squircle(rect, radius), fill, egui::Stroke::NONE));
+        ui.painter().add(egui::Shape::convex_polygon(
+            squircle(rect, radius),
+            fill,
+            egui::Stroke::NONE,
+        ));
     } else {
         ui.painter().rect_filled(rect, radius, fill);
     }
@@ -502,11 +699,20 @@ pub fn squircle(rect: Rect, r: f32) -> Vec<Pos2> {
     const STEPS: usize = 10;
     let r = r.min(rect.width() / 2.0).min(rect.height() / 2.0);
     let mut pts = Vec::with_capacity((STEPS + 1) * 4);
-    let corners = [(rect.right() - r, rect.top() + r, 1.0, -1.0, false), (rect.right() - r, rect.bottom() - r, 1.0, 1.0, true), (rect.left() + r, rect.bottom() - r, -1.0, 1.0, false), (rect.left() + r, rect.top() + r, -1.0, -1.0, true)];
+    let corners = [
+        (rect.right() - r, rect.top() + r, 1.0, -1.0, false),
+        (rect.right() - r, rect.bottom() - r, 1.0, 1.0, true),
+        (rect.left() + r, rect.bottom() - r, -1.0, 1.0, false),
+        (rect.left() + r, rect.top() + r, -1.0, -1.0, true),
+    ];
     for (cx, cy, sx, sy, flip) in corners {
         for i in 0..=STEPS {
             let a = i as f32 / STEPS as f32 * std::f32::consts::FRAC_PI_2;
-            let a = if flip { std::f32::consts::FRAC_PI_2 - a } else { a };
+            let a = if flip {
+                std::f32::consts::FRAC_PI_2 - a
+            } else {
+                a
+            };
             // |x|^4 + |y|^4 = 1: going around, x from 0 to 1 at the top right.
             // `cos` of a quarter turn comes out a hair below zero, and its root isn't a number.
             let (x, y) = (a.sin().max(0.0).sqrt(), a.cos().max(0.0).sqrt());
@@ -522,28 +728,64 @@ pub fn icon_button(ui: &mut Ui, glyph: char, size: f32, name: &str, active: bool
 }
 
 /// `icon_button` that grows and turns on hover: `[scale, degrees]`.
-pub fn icon_button_turning(ui: &mut Ui, glyph: char, size: f32, name: &str, active: bool, hover: Option<[f32; 2]>) -> Response {
+pub fn icon_button_turning(
+    ui: &mut Ui,
+    glyph: char,
+    size: f32,
+    name: &str,
+    active: bool,
+    hover: Option<[f32; 2]>,
+) -> Response {
     let d = size + 16.0;
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(d), Sense::click());
-    let resp = named(resp, name).on_hover_text(name).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let resp = named(resp, name)
+        .on_hover_text(name)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
     let c = &crate::preset::active().app.controls;
-    let turned = hover.map_or(0.0, |_| theme::anim_bool(ui.ctx(), resp.id.with("turn"), resp.hovered(), 0.3));
+    let turned = hover.map_or(0.0, |_| {
+        theme::anim_bool(ui.ctx(), resp.id.with("turn"), resp.hovered(), 0.3)
+    });
     let [grow, degrees] = hover.map_or([1.0, 0.0], |[s, a]| [1.0 + (s - 1.0) * turned, a * turned]);
     if h > 0.0 {
-        ui.painter().circle_filled(rect.center(), d / 2.0 * grow, theme::glass(0.10 * h));
+        ui.painter()
+            .circle_filled(rect.center(), d / 2.0 * grow, theme::glass(0.10 * h));
         if c.ghost_outline.max(c.hover_border) > 0.0 {
-            ui.painter().circle_stroke(rect.center(), d / 2.0 * grow, egui::Stroke::new(1.0, theme::glass(c.ghost_outline.max(c.hover_border) * h)));
+            ui.painter().circle_stroke(
+                rect.center(),
+                d / 2.0 * grow,
+                egui::Stroke::new(1.0, theme::glass(c.ghost_outline.max(c.hover_border) * h)),
+            );
         }
     }
     if c.press_fill > 0.0 && resp.is_pointer_button_down_on() {
-        ui.painter().circle_filled(rect.center(), d / 2.0, theme::glass(c.press_fill));
+        ui.painter()
+            .circle_filled(rect.center(), d / 2.0, theme::glass(c.press_fill));
     }
     focus_ring(ui, &resp, rect, d / 2.0);
-    let color = if active { theme::text() } else { theme::lerp_color(theme::with_alpha(theme::text_dim(), c.idle_alpha.clamp(0.5, 1.0)), theme::text(), h) };
-    let press = if resp.is_pointer_button_down_on() { c.press_scale } else { 1.0 + (c.hover_scale - 1.0) * h };
+    let color = if active {
+        theme::text()
+    } else {
+        theme::lerp_color(
+            theme::with_alpha(theme::text_dim(), c.idle_alpha.clamp(0.5, 1.0)),
+            theme::text(),
+            h,
+        )
+    };
+    let press = if resp.is_pointer_button_down_on() {
+        c.press_scale
+    } else {
+        1.0 + (c.hover_scale - 1.0) * h
+    };
     if degrees != 0.0 {
-        icon_turned(ui, rect.center(), glyph, size * press * grow, color, degrees);
+        icon_turned(
+            ui,
+            rect.center(),
+            glyph,
+            size * press * grow,
+            color,
+            degrees,
+        );
     } else {
         icon_at(ui, rect.center(), glyph, size * press * grow, color);
     }
@@ -552,18 +794,29 @@ pub fn icon_button_turning(ui: &mut Ui, glyph: char, size: f32, name: &str, acti
 
 /// A font icon turned about its middle.
 pub fn icon_turned(ui: &Ui, center: Pos2, glyph: char, size: f32, color: Color32, degrees: f32) {
-    let g = ui.painter().layout_no_wrap(glyph.to_string(), theme::icon_font(size), color);
-    let ink = if g.mesh_bounds.is_positive() { g.mesh_bounds.center().to_vec2() } else { g.size() / 2.0 };
+    let g = ui
+        .painter()
+        .layout_no_wrap(glyph.to_string(), theme::icon_font(size), color);
+    let ink = if g.mesh_bounds.is_positive() {
+        g.mesh_bounds.center().to_vec2()
+    } else {
+        g.size() / 2.0
+    };
     let angle = degrees.to_radians();
     // Text turns about the corner it's placed by.
     let pos = center - egui::emath::Rot2::from_angle(angle) * ink;
-    ui.painter().add(egui::epaint::TextShape::new(pos, g, color).with_angle(angle));
+    ui.painter()
+        .add(egui::epaint::TextShape::new(pos, g, color).with_angle(angle));
 }
 
 /// Dark or light text, whichever reads on `bg`.
 pub fn contrast(bg: Color32) -> Color32 {
     let l = 0.299 * bg.r() as f32 + 0.587 * bg.g() as f32 + 0.114 * bg.b() as f32;
-    if l > 150.0 { Color32::from_gray(20) } else { Color32::WHITE }
+    if l > 150.0 {
+        Color32::from_gray(20)
+    } else {
+        Color32::WHITE
+    }
 }
 
 /// Rounded pill button. `primary` = white with dark text (YouTube Music's Play button).
@@ -575,40 +828,90 @@ pub(super) fn unlike_pill(ui: &mut Ui, label: &str, wide: bool, target: egui::Id
     pill_button(ui, label, Some(icon::HEART), false, wide, Some(target)).1
 }
 
-fn pill_button(ui: &mut Ui, label: &str, glyph: Option<char>, primary: bool, labelled: bool, unlike: Option<egui::Id>) -> (Response, bool) {
+fn pill_button(
+    ui: &mut Ui,
+    label: &str,
+    glyph: Option<char>,
+    primary: bool,
+    labelled: bool,
+    unlike: Option<egui::Id>,
+) -> (Response, bool) {
     // Laid out once; the colour is given when it's painted.
-    let text = galley(ui, label, theme::semibold(14.0), Color32::PLACEHOLDER, f32::INFINITY);
+    let text = galley(
+        ui,
+        label,
+        theme::semibold(14.0),
+        Color32::PLACEHOLDER,
+        f32::INFINITY,
+    );
     let icon_w = if glyph.is_some() { 24.0 } else { 0.0 };
-    let width = if labelled { text.size().x + icon_w + 36.0 } else { 38.0 };
+    let width = if labelled {
+        text.size().x + icon_w + 36.0
+    } else {
+        38.0
+    };
     let (rect, resp) = ui.allocate_exact_size(vec2(width, 38.0), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     let gesture = unlike.map(|target| super::ratings::like_gesture(ui, &resp, target, true, None));
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
     let c = &crate::preset::active().app.controls;
-    let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
+    let accent = ui
+        .ctx()
+        .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+        .unwrap_or(theme::RED);
     let (fill, fg) = if primary && c.accent_primary {
-        (theme::lerp_color(accent, Color32::WHITE, 0.12 * h), theme::on_fill(accent))
+        (
+            theme::lerp_color(accent, Color32::WHITE, 0.12 * h),
+            theme::on_fill(accent),
+        )
     } else if primary {
-        if theme::light() { (theme::lerp_color(theme::text(), Color32::BLACK, h), Color32::WHITE) } else { (theme::lerp_color(Color32::from_gray(240), Color32::WHITE, h), Color32::from_gray(12)) }
+        if theme::light() {
+            (
+                theme::lerp_color(theme::text(), Color32::BLACK, h),
+                Color32::WHITE,
+            )
+        } else {
+            (
+                theme::lerp_color(Color32::from_gray(240), Color32::WHITE, h),
+                Color32::from_gray(12),
+            )
+        }
     } else {
-        (theme::glass(c.button_fill + c.button_hover * h), theme::text())
+        (
+            theme::glass(c.button_fill + c.button_hover * h),
+            theme::text(),
+        )
     };
-    let r = rect.shrink(if resp.is_pointer_button_down_on() { (1.0 - c.press_scale) * 10.0 } else { 0.0 });
+    let r = rect.shrink(if resp.is_pointer_button_down_on() {
+        (1.0 - c.press_scale) * 10.0
+    } else {
+        0.0
+    });
     if let Some([y, blur, a]) = c.shadow {
         soft_shadow(ui, r.translate(vec2(0.0, y)), 19.0, blur, a);
     }
     ui.painter().rect_filled(r, 19.0, fill);
     if c.press_fill > 0.0 && !primary && resp.is_pointer_button_down_on() {
-        ui.painter().rect_filled(r, 19.0, theme::glass(c.press_fill));
+        ui.painter()
+            .rect_filled(r, 19.0, theme::glass(c.press_fill));
     }
     let edge = c.ghost_outline + c.hover_border * h;
     if edge > 0.0 && !primary {
-        ui.painter().rect_stroke(r, 19.0, egui::Stroke::new(1.0, theme::glass(edge)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            r,
+            19.0,
+            egui::Stroke::new(1.0, theme::glass(edge)),
+            egui::StrokeKind::Inside,
+        );
     }
     focus_ring(ui, &resp, r, 19.0);
     let mut x = r.left() + 18.0;
     if let Some(gesture) = &gesture {
-        let center = if labelled { pos2(x + 8.0, r.center().y) } else { r.center() };
+        let center = if labelled {
+            pos2(x + 8.0, r.center().y)
+        } else {
+            r.center()
+        };
         super::ratings::unlike_heart(ui, center, 17.0, 1.0, fg, fg, gesture.progress);
         if gesture.hint {
             super::ratings::unlike_hint(ui, &resp);
@@ -619,7 +922,8 @@ fn pill_button(ui: &mut Ui, label: &str, glyph: Option<char>, primary: bool, lab
         x += icon_w;
     }
     if labelled {
-        ui.painter().galley(pos2(x, r.center().y - text.size().y / 2.0), text, fg);
+        ui.painter()
+            .galley(pos2(x, r.center().y - text.size().y / 2.0), text, fg);
     }
     let activated = gesture.map_or_else(|| resp.clicked(), |gesture| gesture.activate);
     (resp, activated)
@@ -631,25 +935,47 @@ pub fn more_pill(ui: &mut Ui, name: &str) -> Response {
     let resp = named(resp, name).on_hover_cursor(egui::CursorIcon::PointingHand);
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered() || open, 0.15);
-    ui.painter().circle_filled(rect.center(), 19.0, theme::glass(0.10 + 0.08 * h));
-    icon_at(ui, rect.center(), icon::ELLIPSIS_VERTICAL, 18.0, theme::text());
+    ui.painter()
+        .circle_filled(rect.center(), 19.0, theme::glass(0.10 + 0.08 * h));
+    icon_at(
+        ui,
+        rect.center(),
+        icon::ELLIPSIS_VERTICAL,
+        18.0,
+        theme::text(),
+    );
     resp
 }
 
 /// Selectable chip (home moods, library tabs).
 pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let chips = &crate::preset::active().app.chip_look;
-    let weight = if selected { chips.selected_weight.unwrap_or(chips.weight) } else { chips.weight };
-    let text = ui.painter().layout_no_wrap(label.to_owned(), theme::weighted(weight, 13.5), Color32::PLACEHOLDER);
-    let (rect, resp) = ui.allocate_exact_size(vec2(text.size().x + 28.0, chips.height), Sense::click());
+    let weight = if selected {
+        chips.selected_weight.unwrap_or(chips.weight)
+    } else {
+        chips.weight
+    };
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::weighted(weight, 13.5),
+        Color32::PLACEHOLDER,
+    );
+    let (rect, resp) =
+        ui.allocate_exact_size(vec2(text.size().x + 28.0, chips.height), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.2);
     use crate::preset::ChipStyle;
     let look = crate::preset::active();
     let style = look.app.chip;
-    let radius = look.app.chip_radius.unwrap_or((look.chrome.radius * 0.55).clamp(4.0, 17.0));
-    let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
+    let radius = look
+        .app
+        .chip_radius
+        .unwrap_or((look.chrome.radius * 0.55).clamp(4.0, 17.0));
+    let accent = ui
+        .ctx()
+        .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+        .unwrap_or(theme::RED);
     let (on_fill, on_fg) = match style {
         ChipStyle::Accent => (accent, theme::on_fill(accent)),
         ChipStyle::Tonal => (theme::glass(0.2), accent),
@@ -657,8 +983,19 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
         _ => (theme::text(), theme::on_text()),
     };
     // A theme's own selected colours are for dark pages, and go as a pair.
-    let on_fill = if chips.selected_fill.is_empty() || theme::light() { on_fill } else { theme::with_alpha(crate::preset::paint(&chips.selected_fill, accent), chips.selected_alpha) };
-    let on_fg = if chips.selected_text.is_empty() || theme::light() { on_fg } else { crate::preset::paint(&chips.selected_text, accent) };
+    let on_fill = if chips.selected_fill.is_empty() || theme::light() {
+        on_fill
+    } else {
+        theme::with_alpha(
+            crate::preset::paint(&chips.selected_fill, accent),
+            chips.selected_alpha,
+        )
+    };
+    let on_fg = if chips.selected_text.is_empty() || theme::light() {
+        on_fg
+    } else {
+        crate::preset::paint(&chips.selected_text, accent)
+    };
     let (rest, more) = match style {
         ChipStyle::Outline => (0.0, 0.04),
         ChipStyle::Ghost => (0.1, 0.05),
@@ -667,27 +1004,51 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let off_fill = theme::glass(chips.fill.unwrap_or(rest) + chips.hover.unwrap_or(more) * h);
     let fill = theme::lerp_color(off_fill, on_fill, s);
     let press = crate::preset::active().app.controls.press_chips;
-    let rect = if press < 1.0 && resp.is_pointer_button_down_on() { Rect::from_center_size(rect.center(), rect.size() * press) } else { rect };
+    let rect = if press < 1.0 && resp.is_pointer_button_down_on() {
+        Rect::from_center_size(rect.center(), rect.size() * press)
+    } else {
+        rect
+    };
     let rect = rect.translate(vec2(0.0, -chips.hover_lift * h));
     // In a segmented row the inner corners are small, the row's ends round by the gap's side.
     let radius = chips.segmented.map_or(radius, |[_, inner, _]| inner);
     ui.painter().rect_filled(rect, radius, fill);
     if chips.border > 0.0 {
-        ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0, theme::glass(chips.border)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            egui::Stroke::new(1.0, theme::glass(chips.border)),
+            egui::StrokeKind::Inside,
+        );
     }
     focus_ring(ui, &resp, rect, radius);
     match style {
         ChipStyle::Outline => {
-            ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0, theme::glass(0.3 * (1.0 - s))), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                radius,
+                egui::Stroke::new(1.0, theme::glass(0.3 * (1.0 - s))),
+                egui::StrokeKind::Inside,
+            );
         }
         ChipStyle::Ghost => {
-            ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0, theme::glass(0.2)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                radius,
+                egui::Stroke::new(1.0, theme::glass(0.2)),
+                egui::StrokeKind::Inside,
+            );
         }
         _ => {}
     }
-    let off_fg = if chips.text_color.is_empty() || theme::light() { theme::text() } else { crate::preset::paint(&chips.text_color, accent) };
+    let off_fg = if chips.text_color.is_empty() || theme::light() {
+        theme::text()
+    } else {
+        crate::preset::paint(&chips.text_color, accent)
+    };
     let fg = theme::lerp_color(off_fg, on_fg, s);
-    ui.painter().galley(rect.center() - text.size() / 2.0, text, fg);
+    ui.painter()
+        .galley(rect.center() - text.size() / 2.0, text, fg);
     resp
 }
 
@@ -695,17 +1056,23 @@ pub fn chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
 /// drawn dark.
 pub fn default_chip(ui: &mut Ui, label: &str, selected: bool) -> Response {
     let look = crate::preset::get(crate::preset::DEFAULT_ID);
-    let text = ui.painter().layout_no_wrap(label.to_owned(), theme::semibold(13.5), Color32::PLACEHOLDER);
+    let text = ui.painter().layout_no_wrap(
+        label.to_owned(),
+        theme::semibold(13.5),
+        Color32::PLACEHOLDER,
+    );
     let (rect, resp) = ui.allocate_exact_size(vec2(text.size().x + 28.0, 34.0), Sense::click());
     let resp = named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.2);
     let radius = (look.chrome.radius * 0.55).clamp(4.0, 17.0);
     let off_fill = Color32::from_white_alpha(((0.09 + 0.06 * h) * 255.0) as u8);
-    ui.painter().rect_filled(rect, radius, theme::lerp_color(off_fill, theme::TEXT, s));
+    ui.painter()
+        .rect_filled(rect, radius, theme::lerp_color(off_fill, theme::TEXT, s));
     focus_ring(ui, &resp, rect, radius);
     let fg = theme::lerp_color(theme::TEXT, Color32::from_gray(15), s);
-    ui.painter().galley(rect.center() - text.size() / 2.0, text, fg);
+    ui.painter()
+        .galley(rect.center() - text.size() / 2.0, text, fg);
     resp
 }
 
@@ -724,7 +1091,10 @@ fn fetch_px(px: u32) -> u32 {
 fn steady_url(ctx: &egui::Context, base: &str, px: u32) -> String {
     let want = sized(base, px);
     let id = egui::Id::unique(("cover-shown", base));
-    let ready = matches!(egui::Image::new(want.as_str()).load_for_size(ctx, Vec2::splat(px as f32)), Ok(egui::load::TexturePoll::Ready { .. }));
+    let ready = matches!(
+        egui::Image::new(want.as_str()).load_for_size(ctx, Vec2::splat(px as f32)),
+        Ok(egui::load::TexturePoll::Ready { .. })
+    );
     if ready {
         ctx.data_mut(|d| d.insert_temp(id, px));
         return want;
@@ -749,9 +1119,16 @@ pub fn paint_cover_px(ui: &Ui, rect: Rect, thumbs: &[Thumb], radius: f32, zoom: 
         return;
     }
     let px = fetch_px(px);
-    ui.painter().rect_filled(rect, radius, theme::glass_panel(0.07));
+    ui.painter()
+        .rect_filled(rect, radius, theme::glass_panel(0.07));
     let Some(t) = pick_thumb(thumbs, px.min(544)) else {
-        icon_at(ui, rect.center(), icon::MUSIC, rect.width() * 0.3, theme::text_faint());
+        icon_at(
+            ui,
+            rect.center(),
+            icon::MUSIC,
+            rect.width() * 0.3,
+            theme::text_faint(),
+        );
         return;
     };
     let mut uv = t.square_uv();
@@ -769,15 +1146,33 @@ pub fn paint_cover_px(ui: &Ui, rect: Rect, thumbs: &[Thumb], radius: f32, zoom: 
         && let Some(big) = crate::model::ytimg_max(&t.url)
     {
         // Always 16:9, whatever shape the listed one was.
-        let wide = Thumb { url: String::new(), width: 1280, height: 720 }.square_uv();
-        paint_when_ready(ui, &big, rect, radius, if zoom > 1.0 { Rect::from_center_size(wide.center(), wide.size() / zoom) } else { wide });
+        let wide = Thumb {
+            url: String::new(),
+            width: 1280,
+            height: 720,
+        }
+        .square_uv();
+        paint_when_ready(
+            ui,
+            &big,
+            rect,
+            radius,
+            if zoom > 1.0 {
+                Rect::from_center_size(wide.center(), wide.size() / zoom)
+            } else {
+                wide
+            },
+        );
     }
 }
 
 /// `url` over what's painted at `rect`, once it has loaded: nothing meanwhile, nor if it
 /// fails, so what's under it shows.
 pub fn paint_when_ready(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect) {
-    if matches!(egui::Image::new(url).load_for_size(ui.ctx(), rect.size()), Ok(egui::load::TexturePoll::Ready { .. })) {
+    if matches!(
+        egui::Image::new(url).load_for_size(ui.ctx(), rect.size()),
+        Ok(egui::load::TexturePoll::Ready { .. })
+    ) {
         paint_remote(ui, url, rect, radius, uv, Color32::WHITE);
     }
 }
@@ -786,10 +1181,17 @@ pub fn paint_when_ready(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect) {
 pub fn paint_cover_corners(ui: &Ui, rect: Rect, thumbs: &[Thumb], corners: CornerRadius, px: u32) {
     let px = fetch_px(px);
     ui.painter().rect_filled(rect, corners, theme::glass(0.07));
-    let Some(t) = pick_thumb(thumbs, px.min(544)) else { return };
+    let Some(t) = pick_thumb(thumbs, px.min(544)) else {
+        return;
+    };
     let url = steady_url(ui.ctx(), &t.url, px);
-    if let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(url).load_for_size(ui.ctx(), rect.size()) {
-        egui::Image::from_texture(texture).uv(t.square_uv()).corner_radius(corners).paint_at(ui, rect);
+    if let Ok(egui::load::TexturePoll::Ready { texture }) =
+        egui::Image::new(url).load_for_size(ui.ctx(), rect.size())
+    {
+        egui::Image::from_texture(texture)
+            .uv(t.square_uv())
+            .corner_radius(corners)
+            .paint_at(ui, rect);
     }
 }
 
@@ -797,13 +1199,26 @@ pub fn paint_cover_corners(ui: &Ui, rect: Rect, thumbs: &[Thumb], corners: Corne
 pub fn paint_cover_fill(ui: &Ui, rect: Rect, thumbs: &[Thumb], tint: Color32) {
     let ppp = ui.ctx().pixels_per_point();
     let px = fetch_px((rect.width().max(rect.height()) * ppp) as u32).clamp(200, 1200);
-    let Some(t) = pick_thumb(thumbs, px) else { return };
+    let Some(t) = pick_thumb(thumbs, px) else {
+        return;
+    };
     let uv = t.square_uv();
     // Crop the square to the rect's aspect ratio, keeping the centre.
     let aspect = rect.width() / rect.height().max(1.0);
-    let size = if aspect >= 1.0 { vec2(uv.width(), uv.height() / aspect) } else { vec2(uv.width() * aspect, uv.height()) };
+    let size = if aspect >= 1.0 {
+        vec2(uv.width(), uv.height() / aspect)
+    } else {
+        vec2(uv.width() * aspect, uv.height())
+    };
     let url = steady_url(ui.ctx(), &t.url, px);
-    paint_remote(ui, &url, rect, 0.0, Rect::from_center_size(uv.center(), size), tint);
+    paint_remote(
+        ui,
+        &url,
+        rect,
+        0.0,
+        Rect::from_center_size(uv.center(), size),
+        tint,
+    );
 }
 
 /// Start loading a cover at `px` without drawing it, so it's ready when it appears.
@@ -816,17 +1231,36 @@ pub fn preload_cover(ctx: &egui::Context, thumbs: &[Thumb], px: u32) {
 
 /// The cover as a disc rotated by `angle` (radians): a textured triangle fan, since
 /// egui's image rotation doesn't round corners. Fetched at `px` (see [`paint_cover_px`]).
-pub fn paint_disc(ui: &Ui, center: Pos2, r: f32, thumbs: &[Thumb], angle: f32, tint: Color32, px: u32) {
-    ui.painter().circle_filled(center, r, theme::glass_panel(0.07));
+pub fn paint_disc(
+    ui: &Ui,
+    center: Pos2,
+    r: f32,
+    thumbs: &[Thumb],
+    angle: f32,
+    tint: Color32,
+    px: u32,
+) {
+    ui.painter()
+        .circle_filled(center, r, theme::glass_panel(0.07));
     let px = fetch_px(px);
-    let Some(t) = pick_thumb(thumbs, px.min(544)) else { return };
+    let Some(t) = pick_thumb(thumbs, px.min(544)) else {
+        return;
+    };
     let url = steady_url(ui.ctx(), &t.url, px);
     // While it loads, the loader wakes the UI once it's ready.
-    let Ok(egui::load::TexturePoll::Ready { texture }) = egui::Image::new(url).load_for_size(ui.ctx(), Vec2::splat(r * 2.0)) else { return };
+    let Ok(egui::load::TexturePoll::Ready { texture }) =
+        egui::Image::new(url).load_for_size(ui.ctx(), Vec2::splat(r * 2.0))
+    else {
+        return;
+    };
     let uv = t.square_uv();
     let (uc, uh) = (uv.center(), uv.width() / 2.0);
     let mut mesh = egui::Mesh::with_texture(texture.id);
-    mesh.vertices.push(egui::epaint::Vertex { pos: center, uv: uc, color: tint });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: center,
+        uv: uc,
+        color: tint,
+    });
     let ppp = ui.ctx().pixels_per_point();
     // Enough sides that a big disc doesn't show them, and an edge that fades over about
     // a pixel: a mesh isn't antialiased, so a hard edge shows as steps.
@@ -838,8 +1272,16 @@ pub fn paint_disc(ui: &Ui, center: Pos2, r: f32, thumbs: &[Thumb], angle: f32, t
         let (s, c) = a.sin_cos();
         let (sr, cr) = (a - angle).sin_cos();
         let rim = uc + vec2(cr * uh, sr * uv.height() / 2.0);
-        mesh.vertices.push(egui::epaint::Vertex { pos: center + vec2(c, s) * (r - feather / 2.0), uv: rim, color: tint });
-        mesh.vertices.push(egui::epaint::Vertex { pos: center + vec2(c, s) * (r + feather / 2.0), uv: rim, color: Color32::TRANSPARENT });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: center + vec2(c, s) * (r - feather / 2.0),
+            uv: rim,
+            color: tint,
+        });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: center + vec2(c, s) * (r + feather / 2.0),
+            uv: rim,
+            color: Color32::TRANSPARENT,
+        });
         if i > 0 {
             let p = i - 1;
             mesh.add_triangle(0, inner(p), inner(i));
@@ -865,27 +1307,62 @@ pub fn card(ui: &mut Ui, c: &Card, width: f32, pin: Option<bool>, acts: &mut Vec
     let look = &crate::preset::active().app;
     let cl = &look.card_look;
     // The whole picture lifting on hover, inside the space it's been given.
-    let press = if resp.is_pointer_button_down_on() { look.controls.press_cards } else { 1.0 };
-    let img = Rect::from_center_size(rect.min + Vec2::splat(width / 2.0) - vec2(0.0, cl.lift_px * h), Vec2::splat(width * (1.0 + (cl.hover_scale - 1.0) * h) * press));
-    let radius = if c.round { width / 2.0 } else { theme::card_radius().min(width / 2.0) };
+    let press = if resp.is_pointer_button_down_on() {
+        look.controls.press_cards
+    } else {
+        1.0
+    };
+    let img = Rect::from_center_size(
+        rect.min + Vec2::splat(width / 2.0) - vec2(0.0, cl.lift_px * h),
+        Vec2::splat(width * (1.0 + (cl.hover_scale - 1.0) * h) * press),
+    );
+    let radius = if c.round {
+        width / 2.0
+    } else {
+        theme::card_radius().min(width / 2.0)
+    };
     if let Some([y, blur, a]) = cl.shadow.filter(|_| cl.shadow_rest || h > 0.0) {
-        soft_shadow(ui, img.translate(vec2(0.0, y)), radius, blur, if cl.shadow_rest { a } else { a * h });
+        soft_shadow(
+            ui,
+            img.translate(vec2(0.0, y)),
+            radius,
+            blur,
+            if cl.shadow_rest { a } else { a * h },
+        );
     }
     if look.card_fill > 0.0 {
-        ui.painter().rect_filled(rect, radius, theme::glass(look.card_fill));
+        ui.painter()
+            .rect_filled(rect, radius, theme::glass(look.card_fill));
     }
     if look.card_stroke > 0.0 {
-        ui.painter().rect_stroke(rect, radius, egui::Stroke::new(1.0, theme::glass(look.card_stroke)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            egui::Stroke::new(1.0, theme::glass(look.card_stroke)),
+            egui::StrokeKind::Inside,
+        );
     }
-    paint_cover(ui, img, &c.thumbs, radius, 1.0 + cl.image_zoom * h * theme::hover_k());
+    paint_cover(
+        ui,
+        img,
+        &c.thumbs,
+        radius,
+        1.0 + cl.image_zoom * h * theme::hover_k(),
+    );
     if h > 0.0 && !c.round {
-        ui.painter().rect_filled(img, radius, theme::shade(cl.image_dim * h));
+        ui.painter()
+            .rect_filled(img, radius, theme::shade(cl.image_dim * h));
     }
     if let Target::Album(id) | Target::Playlist(id) = &c.target {
         download_veil(ui, img, radius, id);
     }
     if cl.image_outline > 0.0 {
-        ui.painter().rect_stroke(img, radius, egui::Stroke::new(1.0, theme::glass(cl.image_outline)), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            img,
+            radius,
+            egui::Stroke::new(1.0, theme::glass(cl.image_outline)),
+            egui::StrokeKind::Inside,
+        );
     }
     // Play button rises into the corner on hover; on the playing item it stays up
     // and shows pause.
@@ -893,46 +1370,114 @@ pub fn card(ui: &mut Ui, c: &Card, width: f32, pin: Option<bool>, acts: &mut Vec
     let h = if active.is_some() { 1.0 } else { h };
     let mut play_hit = false;
     if h > 0.01 {
-        let center = if cl.play_center { img.center() } else { img.right_bottom() + vec2(-30.0, -30.0 + 8.0 * (1.0 - h)) };
+        let center = if cl.play_center {
+            img.center()
+        } else {
+            img.right_bottom() + vec2(-30.0, -30.0 + 8.0 * (1.0 - h))
+        };
         let prect = Rect::from_center_size(center, Vec2::splat(cl.play_px.max(32.0)));
         let p = ui.interact(prect, resp.id.with("play"), Sense::click());
         let playing = active == Some(true);
-        let label = if playing { crate::tr!("player-pause-item", title = c.title.as_str()) } else { crate::tr!("player-play-item", title = c.title.as_str()) };
+        let label = if playing {
+            crate::tr!("player-pause-item", title = c.title.as_str())
+        } else {
+            crate::tr!("player-play-item", title = c.title.as_str())
+        };
         let p = named(p, &label).on_hover_cursor(egui::CursorIcon::PointingHand);
         let ph = theme::anim_bool(ui.ctx(), p.id.with("h"), p.hovered(), 0.12);
-        let accent = ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED);
-        let rest_a = egui::lerp(cl.play_alpha..=cl.play_hover_alpha.unwrap_or(cl.play_alpha), ph) * h;
-        let back = crate::preset::hex(&cl.play_color).map_or(theme::shade(rest_a), |c| theme::with_alpha(c, rest_a));
-        let back = if cl.play_hover_accent { theme::lerp_color(back, accent, ph) } else { back };
+        let accent = ui
+            .ctx()
+            .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+            .unwrap_or(theme::RED);
+        let rest_a = egui::lerp(
+            cl.play_alpha..=cl.play_hover_alpha.unwrap_or(cl.play_alpha),
+            ph,
+        ) * h;
+        let back = crate::preset::hex(&cl.play_color)
+            .map_or(theme::shade(rest_a), |c| theme::with_alpha(c, rest_a));
+        let back = if cl.play_hover_accent {
+            theme::lerp_color(back, accent, ph)
+        } else {
+            back
+        };
         if let Some(g) = look.glass.card_play {
-            crate::shader::frost(ui.painter(), Rect::from_center_size(center, prect.size() + Vec2::splat(4.0 * ph)), crate::shader::Frost { look: g, radius: 999.0, opacity: h, fade: 0.0 });
+            crate::shader::frost(
+                ui.painter(),
+                Rect::from_center_size(center, prect.size() + Vec2::splat(4.0 * ph)),
+                crate::shader::Frost {
+                    look: g,
+                    radius: 999.0,
+                    opacity: h,
+                    fade: 0.0,
+                },
+            );
         }
         let play_r = (prect.width() / 2.0 + 2.0 * ph) * (1.0 + (cl.play_hover_scale - 1.0) * ph);
         if !cl.play_bare {
             ui.painter().circle_filled(center, play_r, back);
         }
         if cl.play_ring > 0.0 {
-            ui.painter().circle_stroke(center, play_r - 0.5, egui::Stroke::new(1.0, theme::with_alpha(Color32::WHITE, cl.play_ring * h)));
+            ui.painter().circle_stroke(
+                center,
+                play_r - 0.5,
+                egui::Stroke::new(1.0, theme::with_alpha(Color32::WHITE, cl.play_ring * h)),
+            );
         }
         let glyph_c = crate::preset::hex(&cl.play_glyph_color).unwrap_or(Color32::WHITE);
-        play_pause_glyph(ui, center, cl.play_glyph_px * (1.0 + (cl.play_hover_scale - 1.0) * ph), theme::with_alpha(glyph_c, h), playing);
+        play_pause_glyph(
+            ui,
+            center,
+            cl.play_glyph_px * (1.0 + (cl.play_hover_scale - 1.0) * ph),
+            theme::with_alpha(glyph_c, h),
+            playing,
+        );
         play_hit = p.clicked();
     }
     let tcolor = theme::text();
-    let title = galley_wrapped(ui, &c.title, theme::weighted(cl.title_weight, cl.title_px), tcolor, width, 2);
+    let title = galley_wrapped(
+        ui,
+        &c.title,
+        theme::weighted(cl.title_weight, cl.title_px),
+        tcolor,
+        width,
+        2,
+    );
     let title_h = title.size().y;
     let title_pos = pos2(rect.left(), img.bottom() + 10.0);
     galley_tipped(ui, title_pos, title, tcolor, &c.title);
     let sub_y = img.bottom() + 14.0 + title_h;
-    linked_text(ui, pos2(rect.left(), sub_y), &c.subtitle, &c.links, theme::regular(13.0), theme::with_alpha(theme::text_dim(), cl.subtitle_alpha), width - 36.0, acts);
+    linked_text(
+        ui,
+        pos2(rect.left(), sub_y),
+        &c.subtitle,
+        &c.links,
+        theme::regular(13.0),
+        theme::with_alpha(theme::text_dim(), cl.subtitle_alpha),
+        width - 36.0,
+        acts,
+    );
     // On the subtitle line, whose width leaves room for it, so a two-line title never sits under it.
-    let more_rect = Rect::from_center_size(pos2(rect.right() - 16.0, sub_y + 8.0), Vec2::splat(30.0));
-    let more = more_button(ui, more_rect, resp.id.with("more"), crate::tr!("ui-options"));
-    let behavior = if matches!(c.target, Target::Song(_)) { egui::PopupCloseBehavior::CloseOnClickOutside } else { egui::PopupCloseBehavior::CloseOnClick };
-    menu_popup(&more).close_behavior(behavior).show(|ui| card_menu_contents(ui, c, pin, acts));
+    let more_rect =
+        Rect::from_center_size(pos2(rect.right() - 16.0, sub_y + 8.0), Vec2::splat(30.0));
+    let more = more_button(
+        ui,
+        more_rect,
+        resp.id.with("more"),
+        crate::tr!("ui-options"),
+    );
+    let behavior = if matches!(c.target, Target::Song(_)) {
+        egui::PopupCloseBehavior::CloseOnClickOutside
+    } else {
+        egui::PopupCloseBehavior::CloseOnClick
+    };
+    menu_popup(&more)
+        .close_behavior(behavior)
+        .show(|ui| card_menu_contents(ui, c, pin, acts));
     // Right-click anywhere on the card opens the same menu, even on the play button,
     // a linked name or ⋮, which take the click themselves.
-    right_click_menu(&resp).close_behavior(behavior).show(|ui| card_menu_contents(ui, c, pin, acts));
+    right_click_menu(&resp)
+        .close_behavior(behavior)
+        .show(|ui| card_menu_contents(ui, c, pin, acts));
 
     if play_hit {
         match &c.target {
@@ -950,11 +1495,18 @@ pub fn card(ui: &mut Ui, c: &Card, width: f32, pin: Option<bool>, acts: &mut Vec
 /// true colours. When the download ends what's left of it fades away.
 pub fn download_veil(ui: &Ui, img: Rect, radius: f32, id: &str) {
     let ctx = ui.ctx();
-    let runs = ctx.data(|d| d.get_temp::<std::sync::Arc<Vec<(String, f32)>>>(egui::Id::unique("download-progress")));
-    let now = runs.as_ref().and_then(|r| r.iter().find(|(k, _)| k == id)).map(|&(_, p)| p);
+    let runs = ctx.data(|d| {
+        d.get_temp::<std::sync::Arc<Vec<(String, f32)>>>(egui::Id::unique("download-progress"))
+    });
+    let now = runs
+        .as_ref()
+        .and_then(|r| r.iter().find(|(k, _)| k == id))
+        .map(|&(_, p)| p);
     // Where it got to, while it shows; not downloading and gone, there's nothing to do.
     let held = egui::Id::unique(("download-veil-held", id));
-    let Some(last) = now.or_else(|| ctx.data(|d| d.get_temp::<f32>(held))) else { return };
+    let Some(last) = now.or_else(|| ctx.data(|d| d.get_temp::<f32>(held))) else {
+        return;
+    };
     let on = theme::anim_bool(ctx, ("download-veil-on", id), now.is_some(), 0.35);
     // The progress shows once the cover is fully dark; fading out, it holds where it was.
     let target = match now {
@@ -975,7 +1527,9 @@ pub fn download_veil(ui: &Ui, img: Rect, radius: f32, id: &str) {
     }
     let y = egui::lerp(img.bottom()..=img.top(), p);
     // The cover's own rounded shape, dimmed above the progress; the contrast is the edge.
-    ui.painter().with_clip_rect(Rect::from_min_max(img.min, pos2(img.right(), y))).rect_filled(img, radius, theme::shade(0.62 * on));
+    ui.painter()
+        .with_clip_rect(Rect::from_min_max(img.min, pos2(img.right(), y)))
+        .rect_filled(img, radius, theme::shade(0.62 * on));
 }
 
 /// A card's menu. `pin`: whether the playlist is pinned, where pinning it is offered.
@@ -993,18 +1547,32 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, pin: Option<bool>, acts: &mut V
             if menu_action(ui, None, crate::tr!("settings-open")) {
                 acts.push(Action::Open(t.clone()));
             }
-            if matches!(t, Target::Album(_) | Target::Playlist(_)) && menu_action(ui, Some(icon::DOWNLOAD), crate::tr!("settings-download")) {
+            if matches!(t, Target::Album(_) | Target::Playlist(_))
+                && menu_action(ui, Some(icon::DOWNLOAD), crate::tr!("settings-download"))
+            {
                 acts.push(Action::DownloadMany(Some(t.clone()), c.title.clone(), None));
             }
             // Its songs aren't known here: shown when they went in its own folder.
             if let Target::Album(id) | Target::Playlist(id) = t
                 && crate::downloads::has_list_folder(id)
-                && menu_action(ui, Some(icon::FOLDER_OPEN), crate::tr!("widget-show-in-folder"))
+                && menu_action(
+                    ui,
+                    Some(icon::FOLDER_OPEN),
+                    crate::tr!("widget-show-in-folder"),
+                )
             {
                 crate::downloads::show_list(id, &[]);
             }
             if let (Some(pinned), Target::Playlist(id)) = (pin, t)
-                && menu_action(ui, Some(if pinned { icon::PIN_OFF } else { icon::PIN }), if pinned { crate::tr!("widget-unpin-playlist") } else { crate::tr!("widget-pin-playlist") })
+                && menu_action(
+                    ui,
+                    Some(if pinned { icon::PIN_OFF } else { icon::PIN }),
+                    if pinned {
+                        crate::tr!("widget-unpin-playlist")
+                    } else {
+                        crate::tr!("widget-pin-playlist")
+                    },
+                )
             {
                 acts.push(Action::Pin(id.clone(), !pinned));
             }
@@ -1021,14 +1589,27 @@ pub fn card_menu_contents(ui: &mut Ui, c: &Card, pin: Option<bool>, acts: &mut V
 pub fn more_button(ui: &mut Ui, rect: Rect, id: egui::Id, label: &str) -> Response {
     let response = named(ui.interact(rect, id, Sense::click()), label)
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    if response.hovered() || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response)) {
+    if response.hovered()
+        || egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response))
+    {
         ui.painter().rect_filled(rect, 7.0, theme::glass(0.16));
     }
-    let lit = if crate::preset::active().app.card_look.menu_hover_accent { ui.ctx().data(|d| d.get_temp::<Color32>(egui::Id::unique("accent"))).unwrap_or(theme::RED) } else { theme::text() };
-    let color = if response.hovered() { lit } else { theme::text_dim() };
+    let lit = if crate::preset::active().app.card_look.menu_hover_accent {
+        ui.ctx()
+            .data(|d| d.get_temp::<Color32>(egui::Id::unique("accent")))
+            .unwrap_or(theme::RED)
+    } else {
+        theme::text()
+    };
+    let color = if response.hovered() {
+        lit
+    } else {
+        theme::text_dim()
+    };
     if crate::preset::active().app.row_look.menu_dots_across {
         for dx in [-5.5, 0.0, 5.5] {
-            ui.painter().circle_filled(rect.center() + vec2(dx, 0.0), 1.7, color);
+            ui.painter()
+                .circle_filled(rect.center() + vec2(dx, 0.0), 1.7, color);
         }
     } else {
         icon_at(ui, rect.center(), icon::ELLIPSIS_VERTICAL, 18.0, color);
@@ -1061,10 +1642,17 @@ fn popup_extras(ctx: &egui::Context, id: egui::Id) {
         }
         None => 1.0,
     };
-    let Some(rect) = ctx.memory(|m| m.area_rect(id)) else { return };
+    let Some(rect) = ctx.memory(|m| m.area_rect(id)) else {
+        return;
+    };
     if scale < 1.0 {
         let c = rect.center().to_vec2();
-        ctx.set_transform_layer(egui::LayerId::new(egui::Order::Foreground, id), egui::emath::TSTransform::from_translation(c) * egui::emath::TSTransform::from_scaling(scale) * egui::emath::TSTransform::from_translation(-c));
+        ctx.set_transform_layer(
+            egui::LayerId::new(egui::Order::Foreground, id),
+            egui::emath::TSTransform::from_translation(c)
+                * egui::emath::TSTransform::from_scaling(scale)
+                * egui::emath::TSTransform::from_translation(-c),
+        );
     }
     if let Some(glass) = look.glass.menu {
         // On a layer of its own just under the popups.
@@ -1073,22 +1661,49 @@ fn popup_extras(ctx: &egui::Context, id: egui::Id) {
         let painter = ctx.layer_painter(layer);
         let r = Rect::from_center_size(rect.center(), rect.size() * scale);
         let radius = ctx.global_style().visuals.menu_corner_radius.nw as f32;
-        crate::shader::frost(&painter, r, crate::shader::Frost { look: glass, radius, opacity: 1.0, fade: 0.0 });
+        crate::shader::frost(
+            &painter,
+            r,
+            crate::shader::Frost {
+                look: glass,
+                radius,
+                opacity: 1.0,
+                fade: 0.0,
+            },
+        );
     }
 }
 
 /// Frost behind an open dialog, and the line along its bottom if the theme has only that.
 pub fn modal_extras(ctx: &egui::Context, id: egui::Id) {
     let look = &crate::preset::active().app;
-    let Some(rect) = ctx.memory(|m| m.area_rect(id)) else { return };
+    let Some(rect) = ctx.memory(|m| m.area_rect(id)) else {
+        return;
+    };
     if let Some(glass) = look.glass.dialog {
         let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique("dialog-frost"));
         ctx.move_to_top(layer);
-        crate::shader::frost(&ctx.layer_painter(layer), rect, crate::shader::Frost { look: glass, radius: look.menu_radius.unwrap_or(16.0), opacity: 1.0, fade: 0.0 });
+        crate::shader::frost(
+            &ctx.layer_painter(layer),
+            rect,
+            crate::shader::Frost {
+                look: glass,
+                radius: look.menu_radius.unwrap_or(16.0),
+                opacity: 1.0,
+                fade: 0.0,
+            },
+        );
     }
     if look.dialog_bottom_line {
-        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("dialog-line")));
-        p.hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0, theme::glass(look.menu_border.max(0.2))));
+        let p = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Tooltip,
+            egui::Id::unique("dialog-line"),
+        ));
+        p.hline(
+            rect.x_range(),
+            rect.bottom(),
+            egui::Stroke::new(1.0, theme::glass(look.menu_border.max(0.2))),
+        );
     }
 }
 
@@ -1097,7 +1712,9 @@ pub fn menu_popup<'a>(resp: &Response) -> egui::Popup<'a> {
     popup_extras(&resp.ctx, egui::Popup::default_response_id(resp));
     // Stays open over a click inside: the device menu's group section updates in
     // place, and rows that want to close it call `ui.close()` themselves.
-    egui::Popup::menu(resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).frame(theme::menu_frame(&resp.ctx.global_style()))
+    egui::Popup::menu(resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .frame(theme::menu_frame(&resp.ctx.global_style()))
 }
 
 /// A menu that a right-click anywhere on `resp` opens at the pointer, even over the
@@ -1132,7 +1749,8 @@ pub fn menu_body(ui: &mut Ui, width: f32) {
 pub fn menu_divider(ui: &mut Ui) {
     ui.add_space(5.0);
     let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
-    ui.painter().rect_filled(r.shrink2(vec2(8.0, 0.0)), 0.0, theme::glass_panel(0.08));
+    ui.painter()
+        .rect_filled(r.shrink2(vec2(8.0, 0.0)), 0.0, theme::glass_panel(0.08));
     ui.add_space(5.0);
 }
 
@@ -1147,40 +1765,100 @@ pub fn menu_choice(ui: &mut Ui, label: &str, on: bool) -> bool {
 }
 
 /// A menu row; without a glyph, an arrow in its place when `arrow`, else nothing.
-fn menu_row(ui: &mut Ui, glyph: Option<char>, label: &str, arrow: bool, unlike: Option<&Track>) -> bool {
+fn menu_row(
+    ui: &mut Ui,
+    glyph: Option<char>,
+    label: &str,
+    arrow: bool,
+    unlike: Option<&Track>,
+) -> bool {
     let m = crate::preset::active().app.menu_look;
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), m.row_px.max(26.0)), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(
+        vec2(ui.available_width(), m.row_px.max(26.0)),
+        Sense::click(),
+    );
     let response = named(response, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.hovered() {
-        ui.painter().rect_filled(rect, m.row_radius, theme::glass(m.hover));
+        ui.painter()
+            .rect_filled(rect, m.row_radius, theme::glass(m.hover));
     }
     if m.separator > 0.0 {
-        ui.painter().hline(rect.x_range(), rect.bottom() + ui.spacing().item_spacing.y / 2.0, egui::Stroke::new(1.0, theme::glass(m.separator)));
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom() + ui.spacing().item_spacing.y / 2.0,
+            egui::Stroke::new(1.0, theme::glass(m.separator)),
+        );
     }
-    let color = if response.hovered() { theme::text() } else { theme::text_dim() };
+    let color = if response.hovered() {
+        theme::text()
+    } else {
+        theme::text_dim()
+    };
     // Rows slide in as the menu opens.
     let slide = if m.item_slide > 0.0 {
-        let since = ui.ctx().input(|i| i.time) - ui.ctx().data(|d| d.get_temp::<f64>(egui::Id::unique("menu-opened"))).unwrap_or(0.0);
+        let since = ui.ctx().input(|i| i.time)
+            - ui.ctx()
+                .data(|d| d.get_temp::<f64>(egui::Id::unique("menu-opened")))
+                .unwrap_or(0.0);
         m.item_slide * (1.0 - theme::ease_out(since as f32 / 0.2))
     } else {
         0.0
     };
-    let slide = slide + if m.row_slide > 0.0 { m.row_slide * theme::anim_bool(ui.ctx(), response.id.with("slide"), response.hovered(), 0.12) } else { 0.0 };
-    let (icon_x, text_x) = if m.icon_right { (rect.right() - 19.0 + slide, rect.left() + 12.0 + slide) } else { (rect.left() + 19.0 + slide, rect.left() + 40.0 + slide) };
-    let gesture = unlike.map(|track| super::ratings::like_gesture(ui, &response, super::ratings::rating_id(track), true, None));
+    let slide = slide
+        + if m.row_slide > 0.0 {
+            m.row_slide
+                * theme::anim_bool(
+                    ui.ctx(),
+                    response.id.with("slide"),
+                    response.hovered(),
+                    0.12,
+                )
+        } else {
+            0.0
+        };
+    let (icon_x, text_x) = if m.icon_right {
+        (rect.right() - 19.0 + slide, rect.left() + 12.0 + slide)
+    } else {
+        (rect.left() + 19.0 + slide, rect.left() + 40.0 + slide)
+    };
+    let gesture = unlike.map(|track| {
+        super::ratings::like_gesture(ui, &response, super::ratings::rating_id(track), true, None)
+    });
     if let Some(gesture) = &gesture {
-        super::ratings::unlike_heart(ui, pos2(icon_x, rect.center().y), 16.0, 1.0, color, color, gesture.progress);
+        super::ratings::unlike_heart(
+            ui,
+            pos2(icon_x, rect.center().y),
+            16.0,
+            1.0,
+            color,
+            color,
+            gesture.progress,
+        );
         if gesture.hint {
             super::ratings::unlike_hint(ui, &response);
         }
     } else if let Some(glyph) = glyph {
         icon_at(ui, pos2(icon_x, rect.center().y), glyph, 16.0, color);
     } else if arrow {
-        ui.painter().text(pos2(icon_x, rect.center().y), Align2::CENTER_CENTER, "↗", theme::semibold(17.0), color);
+        ui.painter().text(
+            pos2(icon_x, rect.center().y),
+            Align2::CENTER_CENTER,
+            "↗",
+            theme::semibold(17.0),
+            color,
+        );
     }
-    ui.painter().text(pos2(text_x, rect.center().y), Align2::LEFT_CENTER, label, theme::regular(14.0), theme::text());
+    ui.painter().text(
+        pos2(text_x, rect.center().y),
+        Align2::LEFT_CENTER,
+        label,
+        theme::regular(14.0),
+        theme::text(),
+    );
     let activate = gesture.map_or_else(|| response.clicked(), |gesture| gesture.activate);
-    if activate { ui.close(); }
+    if activate {
+        ui.close();
+    }
     activate
 }
 
@@ -1205,7 +1883,11 @@ pub fn song_actions(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Ve
     }
     match crate::downloads::path(&t.id) {
         Some(path) => {
-            if menu_action(ui, Some(icon::FOLDER_OPEN), crate::tr!("widget-show-in-folder")) {
+            if menu_action(
+                ui,
+                Some(icon::FOLDER_OPEN),
+                crate::tr!("widget-show-in-folder"),
+            ) {
                 crate::downloads::show_file(&path);
             }
         }
@@ -1228,12 +1910,19 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
         ui.spacing_mut().item_spacing.x = gap;
         let cell = |ui: &mut Ui, label: &str| {
             let (r, resp) = ui.allocate_exact_size(vec2(w, 36.0), Sense::click());
-            let resp = named(resp, label).on_hover_text(label).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let resp = named(resp, label)
+                .on_hover_text(label)
+                .on_hover_cursor(egui::CursorIcon::PointingHand);
             let m = crate::preset::active().app.menu_look;
             if resp.hovered() {
-                ui.painter().rect_filled(r, m.row_radius, theme::glass(m.hover));
+                ui.painter()
+                    .rect_filled(r, m.row_radius, theme::glass(m.hover));
             }
-            let color = if resp.hovered() { theme::text() } else { theme::text_dim() };
+            let color = if resp.hovered() {
+                theme::text()
+            } else {
+                theme::text_dim()
+            };
             (r, resp, color)
         };
         // Each closes the menu, as its row does.
@@ -1287,9 +1976,10 @@ pub fn song_actions_rest(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
         acts.push(Action::Open(Target::Album(id)));
     }
     if let Some(id) = t.first_artist_id()
-        && menu_action(ui, Some(icon::USER), crate::tr!("player-go-to-artist")) {
-            acts.push(Action::Open(Target::Artist(id.to_owned())));
-        }
+        && menu_action(ui, Some(icon::USER), crate::tr!("player-go-to-artist"))
+    {
+        acts.push(Action::Open(Target::Artist(id.to_owned())));
+    }
     if crate::ytm::upload_entity(&t.id).is_some() {
         menu_divider(ui);
         if menu_action(ui, Some(icon::TRASH_2), crate::tr!("dialog-delete-upload")) {
@@ -1318,7 +2008,10 @@ pub fn disc_shadow(ui: &Ui, center: Pos2, r: f32, blur: f32, alpha: f32) {
         let fade = (1.0 - t) * (1.0 - t);
         for i in 0..STEPS {
             let (s, c) = (i as f32 / STEPS as f32 * std::f32::consts::TAU).sin_cos();
-            mesh.colored_vertex(center + vec2(c, s) * (r - 4.0 + (blur + 4.0) * t), theme::shade(alpha * fade));
+            mesh.colored_vertex(
+                center + vec2(c, s) * (r - 4.0 + (blur + 4.0) * t),
+                theme::shade(alpha * fade),
+            );
         }
     }
     let at = |ring: usize, i: usize| (ring * STEPS + i % STEPS) as u32;
@@ -1332,8 +2025,14 @@ pub fn disc_shadow(ui: &Ui, center: Pos2, r: f32, blur: f32, alpha: f32) {
 }
 
 fn shadow_dropped(ui: &Ui, rect: Rect, radius: f32, blur: f32, alpha: f32, drop: i8) {
-    let s = egui::epaint::Shadow { offset: [0, drop], blur: blur as u8, spread: 0, color: theme::shade(alpha) };
-    ui.painter().add(s.as_shape(rect, CornerRadius::same(radius as u8)));
+    let s = egui::epaint::Shadow {
+        offset: [0, drop],
+        blur: blur as u8,
+        spread: 0,
+        color: theme::shade(alpha),
+    };
+    ui.painter()
+        .add(s.as_shape(rect, CornerRadius::same(radius as u8)));
 }
 
 /// What's playing, published by the app each frame so cards can show a pause button
@@ -1354,7 +2053,9 @@ impl NowPlaying {
 /// `Some(playing)` when `target` is what's loaded: the current song, or the album /
 /// playlist / artist the queue came from.
 pub fn active_state(ui: &Ui, target: &Target) -> Option<bool> {
-    let np = ui.ctx().data(|d| d.get_temp::<NowPlaying>(NowPlaying::id()))?;
+    let np = ui
+        .ctx()
+        .data(|d| d.get_temp::<NowPlaying>(NowPlaying::id()))?;
     let hit = match target {
         Target::Song(t) => np.song.as_deref() == Some(t.id.as_str()),
         t => np.source.as_ref() == Some(t),
@@ -1380,7 +2081,8 @@ pub fn play_triangle(ui: &Ui, center: Pos2, r: f32, color: Color32) {
         center + vec2(r * 1.0, 0.0),
         center + vec2(-r * 0.6, r),
     ];
-    ui.painter().add(egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE));
+    ui.painter()
+        .add(egui::Shape::convex_polygon(pts, color, egui::Stroke::NONE));
 }
 
 pub fn pause_bars(ui: &Ui, center: Pos2, r: f32, color: Color32) {
@@ -1417,8 +2119,13 @@ pub fn equalizer(ui: &Ui, rect: Rect, time: f64, playing: bool, color: Color32) 
         // read as stutter on bars this small.
         let h = (rect.height() * amp).max(bar_w);
         let x = left + i as f32 * (bar_w + gap);
-        let bar = Rect::from_min_max(pos2(x, snap(rect.bottom()) - h), pos2(x + bar_w, snap(rect.bottom())));
-        ui.painter().add(egui::epaint::RectShape::filled(bar, bar_w / 2.0, color).with_round_to_pixels(false));
+        let bar = Rect::from_min_max(
+            pos2(x, snap(rect.bottom()) - h),
+            pos2(x + bar_w, snap(rect.bottom())),
+        );
+        ui.painter().add(
+            egui::epaint::RectShape::filled(bar, bar_w / 2.0, color).with_round_to_pixels(false),
+        );
     }
 }
 
@@ -1430,7 +2137,8 @@ pub fn equalizer_id() -> egui::Id {
 /// Whether the playing bars were on screen last frame.
 pub fn equalizer_shown(ctx: &egui::Context) -> bool {
     let now = ctx.cumulative_frame_nr();
-    ctx.data(|d| d.get_temp::<u64>(equalizer_id())).is_some_and(|f| f + 1 >= now)
+    ctx.data(|d| d.get_temp::<u64>(equalizer_id()))
+        .is_some_and(|f| f + 1 >= now)
 }
 
 pub struct RowOpts {
@@ -1456,7 +2164,6 @@ pub struct RowOpts {
     pub queue_remove: Option<usize>,
 }
 
-
 /// A song row's height with the space to the next.
 pub fn row_height(ui: &Ui) -> f32 {
     crate::preset::active().app.row_look.height + ui.spacing().item_spacing.y
@@ -1470,7 +2177,13 @@ pub fn visible_rows(ui: &mut Ui, n: usize, row: impl FnMut(&mut Ui, usize)) {
 }
 
 /// `visible_rows`, with `gap` of space under row `after`.
-pub fn visible_rows_gap(ui: &mut Ui, n: usize, after: usize, gap: f32, mut row: impl FnMut(&mut Ui, usize)) {
+pub fn visible_rows_gap(
+    ui: &mut Ui,
+    n: usize,
+    after: usize,
+    gap: f32,
+    mut row: impl FnMut(&mut Ui, usize),
+) {
     let h = row_height(ui);
     let top = ui.cursor().top();
     let clip = ui.clip_rect();
@@ -1478,7 +2191,11 @@ pub fn visible_rows_gap(ui: &mut Ui, n: usize, after: usize, gap: f32, mut row: 
     // Rows past `after` sit `gap` lower.
     let below = (after + 1) as f32;
     let f = (clip.top() - top) / h;
-    let first = if f < below { f.floor() } else { ((clip.top() - top - gap) / h).floor().max(below) };
+    let first = if f < below {
+        f.floor()
+    } else {
+        ((clip.top() - top - gap) / h).floor().max(below)
+    };
     let first = (first.max(0.0) as usize).min(n);
     let last = ((((clip.bottom() - top) / h).ceil().max(0.0)) as usize + 1).clamp(first, n);
     // The gap is in what's skipped once its row is.
@@ -1495,15 +2212,28 @@ pub fn visible_rows_gap(ui: &mut Ui, n: usize, after: usize, gap: f32, mut row: 
 /// Song row: cover (or index), title, artists, album, duration. Click plays.
 pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) -> Response {
     let in_queue;
-    let rl = match ui.data(|d| d.get_temp::<bool>(egui::Id::unique("in-queue"))).filter(|on| *on).map(|_| crate::preset::active().app.queue_look) {
+    let rl = match ui
+        .data(|d| d.get_temp::<bool>(egui::Id::unique("in-queue")))
+        .filter(|on| *on)
+        .map(|_| crate::preset::active().app.queue_look)
+    {
         Some(q) => {
             let base = &crate::preset::active().app.row_look;
-            in_queue = crate::preset::RowLook { thumb_radius: q.thumb_radius.or(base.thumb_radius), radius: q.radius.unwrap_or(base.radius), pad: q.pad.unwrap_or(base.pad), hover_border: q.hover_border.unwrap_or(base.hover_border), image_zoom: q.image_zoom.unwrap_or(base.image_zoom), image_dim: q.image_dim.unwrap_or(base.image_dim), ..base.clone() };
+            in_queue = crate::preset::RowLook {
+                thumb_radius: q.thumb_radius.or(base.thumb_radius),
+                radius: q.radius.unwrap_or(base.radius),
+                pad: q.pad.unwrap_or(base.pad),
+                hover_border: q.hover_border.unwrap_or(base.hover_border),
+                image_zoom: q.image_zoom.unwrap_or(base.image_zoom),
+                image_dim: q.image_dim.unwrap_or(base.image_dim),
+                ..base.clone()
+            };
             &in_queue
         }
         None => &crate::preset::active().app.row_look,
     };
-    let (rect, base) = ui.allocate_exact_size(vec2(ui.available_width(), rl.height), Sense::hover());
+    let (rect, base) =
+        ui.allocate_exact_size(vec2(ui.available_width(), rl.height), Sense::hover());
     if !ui.is_rect_visible(rect) {
         return base;
     }
@@ -1516,38 +2246,91 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     let dur_w = 52.0;
     let rating_w = if show_rating { 28.0 } else { 0.0 };
     // Picking: the cover (left 54 px) plays, the rest of the row picks.
-    let hit_left = if o.pick && o.number.is_none() { rect.left() + 54.0 } else { rect.left() };
-    let hit_rect = Rect::from_min_max(pos2(hit_left, rect.top()), pos2(rect.right() - 42.0, rect.bottom()));
-    let resp = named(ui.interact(hit_rect, base.id.with("play"), Sense::click()), &song_name(&t.title, t.explicit)).on_hover_cursor(egui::CursorIcon::PointingHand);
+    let hit_left = if o.pick && o.number.is_none() {
+        rect.left() + 54.0
+    } else {
+        rect.left()
+    };
+    let hit_rect = Rect::from_min_max(
+        pos2(hit_left, rect.top()),
+        pos2(rect.right() - 42.0, rect.bottom()),
+    );
+    let resp = named(
+        ui.interact(hit_rect, base.id.with("play"), Sense::click()),
+        &song_name(&t.title, t.explicit),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), base.id.with("h"), hovered, 0.15);
     // Grows or shrinks on the row's own place, the list around it staying put.
-    let press = if resp.is_pointer_button_down_on() { crate::preset::active().app.controls.press_rows } else { 1.0 };
-    let rect = if rl.hover_scale != 1.0 || press != 1.0 { Rect::from_center_size(rect.center(), rect.size() * (1.0 + (rl.hover_scale - 1.0) * h) * press) } else { rect };
+    let press = if resp.is_pointer_button_down_on() {
+        crate::preset::active().app.controls.press_rows
+    } else {
+        1.0
+    };
+    let rect = if rl.hover_scale != 1.0 || press != 1.0 {
+        Rect::from_center_size(
+            rect.center(),
+            rect.size() * (1.0 + (rl.hover_scale - 1.0) * h) * press,
+        )
+    } else {
+        rect
+    };
     let rect = rect.translate(vec2(0.0, -rl.hover_lift * h));
     if h > 0.0 || o.current {
-        let a = if o.current { rl.current + 0.05 * h } else { rl.hover * h };
-        let fill = if o.current && !rl.current_color.is_empty() { theme::with_alpha(crate::preset::paint(&rl.current_color, o.accent), a) } else { theme::glass(a) };
+        let a = if o.current {
+            rl.current + 0.05 * h
+        } else {
+            rl.hover * h
+        };
+        let fill = if o.current && !rl.current_color.is_empty() {
+            theme::with_alpha(crate::preset::paint(&rl.current_color, o.accent), a)
+        } else {
+            theme::glass(a)
+        };
         fill_rounded(ui, rect, rl.radius, fill);
-        let outline = crate::preset::active().app.controls.ghost_outline.max(rl.hover_border);
+        let outline = crate::preset::active()
+            .app
+            .controls
+            .ghost_outline
+            .max(rl.hover_border);
         if outline > 0.0 && h > 0.0 {
-            ui.painter().rect_stroke(rect, rl.radius, egui::Stroke::new(1.0, theme::glass(outline * h)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                rl.radius,
+                egui::Stroke::new(1.0, theme::glass(outline * h)),
+                egui::StrokeKind::Inside,
+            );
         }
         if o.current && rl.current_bar > 0.0 {
-            ui.painter().rect_filled(Rect::from_min_size(rect.min, vec2(rl.current_bar, rect.height())), rl.current_bar / 2.0, o.accent);
+            ui.painter().rect_filled(
+                Rect::from_min_size(rect.min, vec2(rl.current_bar, rect.height())),
+                rl.current_bar / 2.0,
+                o.accent,
+            );
         }
     }
     if rl.separator > 0.0 {
-        ui.painter().hline(rect.x_range(), rect.bottom(), egui::Stroke::new(1.0, theme::glass(rl.separator)));
+        ui.painter().hline(
+            rect.x_range(),
+            rect.bottom(),
+            egui::Stroke::new(1.0, theme::glass(rl.separator)),
+        );
     }
     // While selecting, the cover only shows the song (clicks pick) and picked rows are tinted.
     let h = if o.selected.is_some() { 0.0 } else { h };
     if o.selected == Some(true) {
-        ui.painter().rect_filled(rect, 8.0, theme::with_alpha(o.accent, 0.14));
+        ui.painter()
+            .rect_filled(rect, 8.0, theme::with_alpha(o.accent, 0.14));
     }
     if o.pick {
         let p = theme::anim_bool(ui.ctx(), base.id.with("p"), resp.hovered(), 0.12);
         if p > 0.0 {
-            ui.painter().rect_stroke(rect, 8.0, egui::Stroke::new(1.5, theme::with_alpha(o.accent, p)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                rect,
+                8.0,
+                egui::Stroke::new(1.5, theme::with_alpha(o.accent, p)),
+                egui::StrokeKind::Inside,
+            );
         }
     }
     let mut x = rect.left() + rl.pad;
@@ -1559,11 +2342,23 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     if let Some(n) = o.number {
         let slot = Rect::from_center_size(pos2(x + 12.0, cy), vec2(24.0, 24.0));
         if o.current {
-            equalizer(ui, slot.shrink(4.0), o.time, o.playing, theme::with_alpha(o.accent, opacity));
+            equalizer(
+                ui,
+                slot.shrink(4.0),
+                o.time,
+                o.playing,
+                theme::with_alpha(o.accent, opacity),
+            );
         } else if h > 0.5 {
             play_triangle(ui, slot.center(), 6.0, theme::text());
         } else {
-            ui.painter().text(slot.center(), Align2::CENTER_CENTER, n.to_string(), theme::regular(14.0), theme::with_alpha(theme::text_dim(), opacity));
+            ui.painter().text(
+                slot.center(),
+                Align2::CENTER_CENTER,
+                n.to_string(),
+                theme::regular(14.0),
+                theme::with_alpha(theme::text_dim(), opacity),
+            );
         }
         x += 36.0;
     } else {
@@ -1571,10 +2366,16 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         let tr = rl.thumb_radius.unwrap_or_else(theme::thumb_radius);
         paint_cover(ui, img, &t.thumbs, tr, 1.0 + rl.image_zoom * h);
         if dimmed {
-            ui.painter().rect_filled(img, tr, theme::panel(1.0 - opacity));
+            ui.painter()
+                .rect_filled(img, tr, theme::panel(1.0 - opacity));
         }
         if o.pick {
-            let play = named(ui.interact(img, base.id.with("cover"), Sense::click()), crate::tr!("ui-play")).on_hover_text(crate::tr!("ui-play")).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let play = named(
+                ui.interact(img, base.id.with("cover"), Sense::click()),
+                crate::tr!("ui-play"),
+            )
+            .on_hover_text(crate::tr!("ui-play"))
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             if play.clicked() {
                 acts.push(Action::Play(vec![t.clone()], 0));
             }
@@ -1583,7 +2384,8 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
             ui.painter().rect_filled(img, tr, theme::shade(0.45));
             equalizer(ui, img.shrink(10.0), o.time, o.playing, Color32::WHITE);
         } else if h > 0.0 {
-            ui.painter().rect_filled(img, tr, theme::shade(rl.image_dim * h));
+            ui.painter()
+                .rect_filled(img, tr, theme::shade(rl.image_dim * h));
             play_triangle(ui, img.center(), 7.0, theme::with_alpha(Color32::WHITE, h));
         }
         x += rl.thumb_px + 14.0;
@@ -1602,8 +2404,16 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         (true, false, true) => (avail * 0.78, Some(x + avail * 0.82), None),
         _ => (avail, None, None),
     };
-    let plays = t.plays.map(|n| format!("{} plays", crate::backend::compact(n)));
-    let title_col = if dimmed { theme::with_alpha(theme::text_dim(), opacity) } else if o.current { o.accent } else { theme::text() };
+    let plays = t
+        .plays
+        .map(|n| format!("{} plays", crate::backend::compact(n)));
+    let title_col = if dimmed {
+        theme::with_alpha(theme::text_dim(), opacity)
+    } else if o.current {
+        o.accent
+    } else {
+        theme::text()
+    };
     let sub = match (album_row, &plays, plays_x) {
         (true, Some(p), None) => Some(p.clone()),
         (true, _, _) => None,
@@ -1617,12 +2427,35 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         (sub, _) => sub,
     };
     let title_y = if sub.is_some() { cy - 18.0 } else { cy - 9.0 };
-    title_at(ui, pos2(x, title_y), &t.title, t.explicit, theme::semibold(14.5), title_col, title_w);
+    title_at(
+        ui,
+        pos2(x, title_y),
+        &t.title,
+        t.explicit,
+        theme::semibold(14.5),
+        title_col,
+        title_w,
+    );
     if let Some(sub) = &sub {
-        linked_text(ui, pos2(x, cy + 2.0), sub, &t.artists, theme::regular(13.0), dim, title_w, acts);
+        linked_text(
+            ui,
+            pos2(x, cy + 2.0),
+            sub,
+            &t.artists,
+            theme::regular(13.0),
+            dim,
+            title_w,
+            acts,
+        );
     }
     if let (Some(px), Some(p)) = (plays_x, &plays) {
-        ui.painter().text(pos2(px, cy), Align2::LEFT_CENTER, p, theme::regular(13.5), dim);
+        ui.painter().text(
+            pos2(px, cy),
+            Align2::LEFT_CENTER,
+            p,
+            theme::regular(13.5),
+            dim,
+        );
     }
     if let (Some(ax), Some(album)) = (album_x, &t.album) {
         let w = plays_x.unwrap_or(text_right) - ax - 10.0;
@@ -1632,10 +2465,17 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         ui.painter().galley(ar.min, g.clone(), album_color);
         // Album name opens the album, like the artist names.
         if let Some(id) = &album.id {
-            let r = named(ui.interact(ar, resp.id.with("album"), Sense::click()), &album.name);
+            let r = named(
+                ui.interact(ar, resp.id.with("album"), Sense::click()),
+                &album.name,
+            );
             let r = r.on_hover_cursor(egui::CursorIcon::PointingHand);
             if r.hovered() {
-                ui.painter().hline(ar.x_range(), ar.bottom() - 1.0, egui::Stroke::new(1.0, album_color));
+                ui.painter().hline(
+                    ar.x_range(),
+                    ar.bottom() - 1.0,
+                    egui::Stroke::new(1.0, album_color),
+                );
             }
             if r.clicked() {
                 acts.push(Action::Open(Target::Album(id.clone())));
@@ -1650,20 +2490,38 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
             SongRating::Indifferent => crate::tr!("ui-like-song"),
         };
         let slot = Rect::from_center_size(pos2(text_right + rating_w / 2.0, cy), Vec2::splat(26.0));
-        let button = named(ui.interact(slot, base.id.with(("rating", label)), Sense::click()), label)
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        let gesture = super::ratings::like_gesture(ui, &button, super::ratings::rating_id(t), rating == SongRating::Like, None);
+        let button = named(
+            ui.interact(slot, base.id.with(("rating", label)), Sense::click()),
+            label,
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+        let gesture = super::ratings::like_gesture(
+            ui,
+            &button,
+            super::ratings::rating_id(t),
+            rating == SongRating::Like,
+            None,
+        );
         let highlighted = button.hovered() || button.has_focus();
         if rating != SongRating::Indifferent || hovered || button.has_focus() {
             if highlighted && theme::light() {
-                ui.painter().circle_filled(slot.center(), 11.0, theme::shade(0.68));
+                ui.painter()
+                    .circle_filled(slot.center(), 11.0, theme::shade(0.68));
             }
             let ink = if highlighted { Color32::WHITE } else { dim };
             if rating == SongRating::Dislike {
                 super::vector::dislike(ui, slot.center(), 14.0, true, ink);
             } else {
                 let fill = if rating == SongRating::Like { 1.0 } else { 0.0 };
-                super::ratings::unlike_heart(ui, slot.center(), 14.0, fill, ink, ink, gesture.progress);
+                super::ratings::unlike_heart(
+                    ui,
+                    slot.center(),
+                    14.0,
+                    fill,
+                    ink,
+                    ink,
+                    gesture.progress,
+                );
             }
             focus_ring(ui, &button, slot, 13.0);
         }
@@ -1675,7 +2533,9 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         if gesture.activate {
             acts.push(match rating {
                 SongRating::Like => Action::RemoveLike(super::ratings::rated_track(t)),
-                SongRating::Dislike => Action::RemoveDislike(super::ratings::rating_id(t).to_owned()),
+                SongRating::Dislike => {
+                    Action::RemoveDislike(super::ratings::rating_id(t).to_owned())
+                }
                 SongRating::Indifferent => Action::Like(super::ratings::rated_track(t), true),
             });
         }
@@ -1685,18 +2545,39 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     match o.queue_remove.filter(|_| base.contains_pointer()) {
         Some(i) => {
             let x = Rect::from_center_size(pos2(right - 14.0, cy), Vec2::splat(28.0));
-            let xr = named(ui.interact(x, base.id.with("rm"), Sense::click()), crate::tr!("ui-remove-queue")).on_hover_cursor(egui::CursorIcon::PointingHand);
+            let xr = named(
+                ui.interact(x, base.id.with("rm"), Sense::click()),
+                crate::tr!("ui-remove-queue"),
+            )
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
             if xr.hovered() {
-                ui.painter().circle_filled(x.center(), 14.0, theme::glass(0.16));
+                ui.painter()
+                    .circle_filled(x.center(), 14.0, theme::glass(0.16));
             }
-            icon_at(ui, x.center(), icon::X, 15.0, if xr.hovered() { theme::text() } else { theme::text_dim() });
+            icon_at(
+                ui,
+                x.center(),
+                icon::X,
+                15.0,
+                if xr.hovered() {
+                    theme::text()
+                } else {
+                    theme::text_dim()
+                },
+            );
             if xr.clicked() {
                 acts.push(Action::QueueRemove(i));
             }
         }
         None => {
             if let Some(d) = t.duration {
-                digits_at(ui, pos2(right, cy), &super::fmt_time(d), theme::regular(13.0), dim);
+                digits_at(
+                    ui,
+                    pos2(right, cy),
+                    &super::fmt_time(d),
+                    theme::regular(13.0),
+                    dim,
+                );
             }
         }
     }
@@ -1706,21 +2587,27 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     let open_id = more_id.with("open");
     if !rl.hover_menu || hovered || ui.data(|d| d.get_temp::<bool>(open_id).unwrap_or(false)) {
         let more = more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"));
-        menu_popup(&more).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| song_menu(ui, t, o.remove, acts));
+        menu_popup(&more)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| song_menu(ui, t, o.remove, acts));
         if rl.hover_menu {
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&more));
             ui.data_mut(|d| d.insert_temp(open_id, open));
         }
     }
     // Right-click anywhere on the row opens the same menu.
-    context_popup(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| song_menu(ui, t, o.remove, acts));
+    context_popup(&resp)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .show(|ui| song_menu(ui, t, o.remove, acts));
     resp
 }
 
 /// A time ending at `right`, in even-width digits when the theme has them.
 pub fn digits_at(ui: &Ui, right: Pos2, s: &str, font: egui::FontId, color: Color32) -> Rect {
     if !crate::preset::active().app.tabular_digits {
-        return ui.painter().text(right, Align2::RIGHT_CENTER, s, font, color);
+        return ui
+            .painter()
+            .text(right, Align2::RIGHT_CENTER, s, font, color);
     }
     time_at(ui, right, Align2::RIGHT_CENTER, s, font, color)
 }
@@ -1728,11 +2615,21 @@ pub fn digits_at(ui: &Ui, right: Pos2, s: &str, font: egui::FontId, color: Color
 /// `s` with every digit centred in a cell as wide as the widest digit, so a running time
 /// keeps its width and doesn't shuffle sideways each second (egui can't ask the font for
 /// its tabular figures). Everything else keeps its own width.
-pub fn time_galley(ui: &Ui, s: &str, font: egui::FontId, color: Color32) -> std::sync::Arc<egui::Galley> {
+pub fn time_galley(
+    ui: &Ui,
+    s: &str,
+    font: egui::FontId,
+    color: Color32,
+) -> std::sync::Arc<egui::Galley> {
     use egui::text::{LayoutJob, TextFormat};
     // The exact advance, not the galley's rounded-out size.
     let advance = |g: &egui::Galley| g.rows.first().map_or(0.0, |r| r.row.size.x);
-    let width_of = |c: char| advance(&ui.painter().layout_no_wrap(c.to_string(), font.clone(), color));
+    let width_of = |c: char| {
+        advance(
+            &ui.painter()
+                .layout_no_wrap(c.to_string(), font.clone(), color),
+        )
+    };
     let widths: [f32; 10] = std::array::from_fn(|d| width_of(char::from(b'0' + d as u8)));
     let cell = widths.iter().copied().fold(0.0, f32::max);
     let format = TextFormat::simple(font.clone(), color);
@@ -1744,7 +2641,11 @@ pub fn time_galley(ui: &Ui, s: &str, font: egui::FontId, color: Color32) -> std:
     let mut buf = [0u8; 4];
     for c in s.chars() {
         let pad = c.to_digit(10).map_or(0.0, |d| cell - widths[d as usize]);
-        target += if c.is_ascii_digit() { cell } else { width_of(c) };
+        target += if c.is_ascii_digit() {
+            cell
+        } else {
+            width_of(c)
+        };
         job.append(c.encode_utf8(&mut buf), carry + pad / 2.0, format.clone());
         carry = pad / 2.0;
     }
@@ -1765,9 +2666,24 @@ pub fn time_galley(ui: &Ui, s: &str, font: egui::FontId, color: Color32) -> std:
 /// A running time `g` painted at `at` that's a button too (on `hit`): a click swaps the
 /// song's length for the time left and back (`left`). Its own target, over the player
 /// bar's click for now playing; brighter while hovered or focused.
-pub fn time_toggle(ui: &Ui, hit: Rect, at: Pos2, g: std::sync::Arc<egui::Galley>, [rest, hover]: [Color32; 2], left: &mut bool) {
-    let name = if *left { tr!("player-time-show-length", time = g.text()) } else { tr!("player-time-show-left", time = g.text()) };
-    let resp = named(ui.interact(hit, ui.scope_id().with("time-toggle"), Sense::click()), &name).on_hover_cursor(egui::CursorIcon::PointingHand);
+pub fn time_toggle(
+    ui: &Ui,
+    hit: Rect,
+    at: Pos2,
+    g: std::sync::Arc<egui::Galley>,
+    [rest, hover]: [Color32; 2],
+    left: &mut bool,
+) {
+    let name = if *left {
+        tr!("player-time-show-length", time = g.text())
+    } else {
+        tr!("player-time-show-left", time = g.text())
+    };
+    let resp = named(
+        ui.interact(hit, ui.scope_id().with("time-toggle"), Sense::click()),
+        &name,
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand);
     if resp.clicked() {
         *left = !*left;
     }
@@ -1775,14 +2691,27 @@ pub fn time_toggle(ui: &Ui, hit: Rect, at: Pos2, g: std::sync::Arc<egui::Galley>
     focus_ring(ui, &resp, ring, 4.0);
     // Themes without a focus ring still show where focus is, white text over video included.
     if resp.has_focus() && crate::preset::active().app.controls.focus.is_none() {
-        ui.painter().rect_stroke(ring, 4.0, egui::Stroke::new(1.0, hover), egui::StrokeKind::Outside);
+        ui.painter().rect_stroke(
+            ring,
+            4.0,
+            egui::Stroke::new(1.0, hover),
+            egui::StrokeKind::Outside,
+        );
     }
     let lit = resp.hovered() || resp.has_focus();
-    ui.painter().galley_with_override_text_color(at, g, if lit { hover } else { rest });
+    ui.painter()
+        .galley_with_override_text_color(at, g, if lit { hover } else { rest });
 }
 
 /// [`time_galley`] painted with `align` at `pos`, as `Painter::text` would.
-pub fn time_at(ui: &Ui, pos: Pos2, align: Align2, s: &str, font: egui::FontId, color: Color32) -> Rect {
+pub fn time_at(
+    ui: &Ui,
+    pos: Pos2,
+    align: Align2,
+    s: &str,
+    font: egui::FontId,
+    color: Color32,
+) -> Rect {
     let g = time_galley(ui, s, font, color);
     let rect = align.anchor_size(pos, g.size());
     ui.painter().galley(rect.min, g, color);
@@ -1796,34 +2725,78 @@ fn checkbox(ui: &Ui, c: Pos2, on: bool) {
         ui.painter().rect_filled(r, 5.0, theme::text());
         icon_at(ui, c, icon::CHECK, 13.0, theme::on_text());
     } else {
-        ui.painter().rect_stroke(r, 5.0, egui::Stroke::new(1.5, theme::text_dim()), egui::StrokeKind::Inside);
+        ui.painter().rect_stroke(
+            r,
+            5.0,
+            egui::Stroke::new(1.5, theme::text_dim()),
+            egui::StrokeKind::Inside,
+        );
     }
 }
 
 /// Section header with optional strapline/avatar and ‹ › scroll arrows.
 /// Returns (scroll left, scroll right) clicks.
-pub fn shelf_header(ui: &mut Ui, title: &str, strap: Option<&str>, strap_thumb: Option<&str>, arrows: bool) -> (bool, bool) {
+pub fn shelf_header(
+    ui: &mut Ui,
+    title: &str,
+    strap: Option<&str>,
+    strap_thumb: Option<&str>,
+    arrows: bool,
+) -> (bool, bool) {
     let mut res = (false, false);
     let look = &crate::preset::active().app;
     ui.add_space(26.0);
     ui.horizontal(|ui| {
         if let Some(url) = strap_thumb {
             let (r, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-            ui.painter().circle_filled(r.center(), 20.0, theme::glass(0.1));
-            paint_remote(ui, url, r, 20.0, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter()
+                .circle_filled(r.center(), 20.0, theme::glass(0.1));
+            paint_remote(
+                ui,
+                url,
+                r,
+                20.0,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
             ui.add_space(4.0);
         }
         ui.vertical(|ui| {
             if let Some(s) = strap {
-                ui.label(egui::RichText::new(s.to_uppercase()).font(theme::semibold(12.0)).color(theme::with_alpha(theme::text_dim(), look.strap_alpha)));
+                ui.label(
+                    egui::RichText::new(s.to_uppercase())
+                        .font(theme::semibold(12.0))
+                        .color(theme::with_alpha(theme::text_dim(), look.strap_alpha)),
+                );
             }
-            ui.label(egui::RichText::new(title).font(theme::weighted(look.heading_weight, look.heading_px)).extra_letter_spacing(look.heading_tracking_em * look.heading_px).color(theme::text()));
+            ui.label(
+                egui::RichText::new(title)
+                    .font(theme::weighted(look.heading_weight, look.heading_px))
+                    .extra_letter_spacing(look.heading_tracking_em * look.heading_px)
+                    .color(theme::text()),
+            );
         });
         if arrows {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let turn = crate::preset::active().app.controls.arrow_hover;
-                res.1 = icon_button_turning(ui, icon::CHEVRON_RIGHT, 18.0, &crate::tr!("ui-scroll-right", title = title), false, turn).clicked();
-                res.0 = icon_button_turning(ui, icon::CHEVRON_LEFT, 18.0, &crate::tr!("ui-scroll-left", title = title), false, turn).clicked();
+                res.1 = icon_button_turning(
+                    ui,
+                    icon::CHEVRON_RIGHT,
+                    18.0,
+                    &crate::tr!("ui-scroll-right", title = title),
+                    false,
+                    turn,
+                )
+                .clicked();
+                res.0 = icon_button_turning(
+                    ui,
+                    icon::CHEVRON_LEFT,
+                    18.0,
+                    &crate::tr!("ui-scroll-left", title = title),
+                    false,
+                    turn,
+                )
+                .clicked();
             });
         }
     });
@@ -1849,30 +2822,53 @@ fn shelf_page_starts(count: usize, visible: usize) -> Vec<usize> {
 
 fn shelf_page_target(starts: &[usize], step: f32, from: f32, nudge: i32) -> f32 {
     let next = if nudge > 0 {
-        starts.iter().copied().find(|&start| start as f32 * step > from + 0.5).unwrap_or(*starts.last().unwrap())
+        starts
+            .iter()
+            .copied()
+            .find(|&start| start as f32 * step > from + 0.5)
+            .unwrap_or(*starts.last().unwrap())
     } else {
-        starts.iter().copied().rev().find(|&start| (start as f32 * step) < from - 0.5).unwrap_or(starts[0])
+        starts
+            .iter()
+            .copied()
+            .rev()
+            .find(|&start| (start as f32 * step) < from - 0.5)
+            .unwrap_or(starts[0])
     };
     next as f32 * step
 }
 
 /// Horizontal scroller that animates between aligned pages of cards or song columns.
-pub fn h_scroll<R>(ui: &mut Ui, id: &str, nudge: i32, count: usize, item_width: f32, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> (R, bool) {
+pub fn h_scroll<R>(
+    ui: &mut Ui,
+    id: &str,
+    nudge: i32,
+    count: usize,
+    item_width: f32,
+    gap: f32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> (R, bool) {
     let sid = egui::Id::unique(("hscroll", id));
     let anim_id = sid.with("anim");
     // ScrollArea hashes its id_salt once more. Read that same ID, or left clicks
     // always appear to start from zero.
     let state_id = ui.make_persistent_id(egui::IdSalt::new(sid));
-    let current = egui::scroll_area::State::load(ui.ctx(), state_id).map_or(0.0, |s| s.clamped_offset().x);
+    let current =
+        egui::scroll_area::State::load(ui.ctx(), state_id).map_or(0.0, |s| s.clamped_offset().x);
     let target_id = sid.with("target");
     let coast_id = sid.with("coast");
     // Calls off a glide: the arrows' and a flick's.
-    let stop_glide = |ctx: &egui::Context| ctx.data_mut(|d| {
-        d.remove::<f32>(target_id);
-        d.remove::<f32>(coast_id);
-    });
+    let stop_glide = |ctx: &egui::Context| {
+        ctx.data_mut(|d| {
+            d.remove::<f32>(target_id);
+            d.remove::<f32>(coast_id);
+        })
+    };
     let viewport_id = sid.with("viewport");
-    let viewport = ui.ctx().data(|d| d.get_temp::<f32>(viewport_id)).unwrap_or_else(|| ui.available_width());
+    let viewport = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(viewport_id))
+        .unwrap_or_else(|| ui.available_width());
     let step = item_width + gap;
     let visible = ((viewport + gap) / step).floor().max(1.0) as usize;
     let starts = shelf_page_starts(count, visible);
@@ -1903,13 +2899,21 @@ pub fn h_scroll<R>(ui: &mut Ui, id: &str, nudge: i32, count: usize, item_width: 
     let mut area = egui::ScrollArea::horizontal()
         .id_salt(sid)
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
-        .scroll_source(ScrollSource { drag: DragScroll::Never, ..ScrollSource::default() });
+        .scroll_source(ScrollSource {
+            drag: DragScroll::Never,
+            ..ScrollSource::default()
+        });
     let size_id = sid.with("size");
     let mut held = None;
-    let cards = ui.ctx().data(|d| d.get_temp::<Vec2>(size_id)).map(|size| Rect::from_min_size(ui.cursor().min, size));
+    let cards = ui
+        .ctx()
+        .data(|d| d.get_temp::<Vec2>(size_id))
+        .map(|size| Rect::from_min_size(ui.cursor().min, size));
     // Sideways scrolling over the shelf (touchpad, Shift+wheel) takes over from any glide,
     // or the glide would put it back.
-    if cards.is_some_and(|r| ui.rect_contains_pointer(r)) && ui.input(|i| i.smooth_scroll_delta.x != 0.0) {
+    if cards.is_some_and(|r| ui.rect_contains_pointer(r))
+        && ui.input(|i| i.smooth_scroll_delta.x != 0.0)
+    {
         (target, coast) = (None, None);
         stop_glide(ui.ctx());
     }
@@ -1934,16 +2938,21 @@ pub fn h_scroll<R>(ui: &mut Ui, id: &str, nudge: i32, count: usize, item_width: 
     if let Some(x) = held {
         area = area.horizontal_scroll_offset(x);
     } else if let Some(t) = target.or(coast) {
-        let v = ui.ctx().animate_value_with_time(anim_id, t, 0.35 * theme::SPEED);
+        let v = ui
+            .ctx()
+            .animate_value_with_time(anim_id, t, 0.35 * theme::SPEED);
         area = area.horizontal_scroll_offset(v);
         if (v - t).abs() < 0.5 {
             stop_glide(ui.ctx());
         }
     }
-    let out = area.show(ui, |ui| ui.horizontal_top(|ui| {
-        ui.set_min_width(content_width);
-        add(ui)
-    }).inner);
+    let out = area.show(ui, |ui| {
+        ui.horizontal_top(|ui| {
+            ui.set_min_width(content_width);
+            add(ui)
+        })
+        .inner
+    });
     ui.ctx().data_mut(|d| {
         d.insert_temp(viewport_id, out.inner_rect.width());
         // Not `inner_rect`'s height: that's all the room left below, over the next shelves.
@@ -1969,7 +2978,10 @@ pub(super) fn shelf_drag(ui: &Ui, resp: &Response, state_id: egui::Id) -> ShelfD
     const LOCK: f32 = 6.0;
     /// How much of the speed at letting go it coasts on: points per point/second.
     const COAST: f32 = 0.3;
-    let (mut moved, mut axis, mut finger): (Vec2, Option<usize>, bool) = ui.ctx().data(|d| d.get_temp(state_id)).unwrap_or((Vec2::ZERO, None, false));
+    let (mut moved, mut axis, mut finger): (Vec2, Option<usize>, bool) = ui
+        .ctx()
+        .data(|d| d.get_temp(state_id))
+        .unwrap_or((Vec2::ZERO, None, false));
     if resp.drag_started() {
         // Told once: the frame a finger lifts has no touches left in it.
         (moved, axis, finger) = (Vec2::ZERO, None, ui.input(|i| i.any_touches()));
@@ -1977,7 +2989,11 @@ pub(super) fn shelf_drag(ui: &Ui, resp: &Response, state_id: egui::Id) -> ShelfD
     let mut out = ShelfDrag::Idle;
     if resp.dragged_by(egui::PointerButton::Primary) {
         // From the press on: the pointer's own delta would count a move made just before it.
-        let delta = if resp.drag_started() { resp.total_drag_delta().unwrap_or_default() } else { resp.drag_delta() };
+        let delta = if resp.drag_started() {
+            resp.total_drag_delta().unwrap_or_default()
+        } else {
+            resp.drag_delta()
+        };
         moved += delta;
         let step = match axis {
             Some(_) => delta,
@@ -2012,7 +3028,8 @@ pub(super) fn shelf_drag(ui: &Ui, resp: &Response, state_id: egui::Id) -> ShelfD
         }
         (moved, axis) = (Vec2::ZERO, None);
     }
-    ui.ctx().data_mut(|d| d.insert_temp(state_id, (moved, axis, finger)));
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(state_id, (moved, axis, finger)));
     out
 }
 
@@ -2020,9 +3037,13 @@ pub(super) fn shelf_drag(ui: &Ui, resp: &Response, state_id: egui::Id) -> ShelfD
 pub fn shimmer_band(ui: &Ui, r: Rect, radius: f32, time: f64) {
     let phase = ((time * 0.8) % 1.6) as f32 - 0.3;
     let x = r.left() + (r.width() + 400.0) * phase - 200.0;
-    let band = Rect::from_min_max(pos2((x - 120.0).max(r.left()), r.top()), pos2((x + 120.0).min(r.right()), r.bottom()));
+    let band = Rect::from_min_max(
+        pos2((x - 120.0).max(r.left()), r.top()),
+        pos2((x + 120.0).min(r.right()), r.bottom()),
+    );
     if band.width() > 0.0 {
-        ui.painter().rect_filled(band, radius, theme::glass_panel(0.04));
+        ui.painter()
+            .rect_filled(band, radius, theme::glass_panel(0.04));
     }
 }
 
@@ -2051,7 +3072,11 @@ pub fn paint_remote(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect, tint:
             if crate::preset::active().app.squircle && radius >= 6.0 {
                 paint_squircle_image(ui, texture.id, rect, radius, uv, tint);
             } else {
-                egui::Image::from_texture(texture).uv(uv).corner_radius(CornerRadius::same(radius as u8)).tint(tint).paint_at(ui, rect);
+                egui::Image::from_texture(texture)
+                    .uv(uv)
+                    .corner_radius(CornerRadius::same(radius as u8))
+                    .tint(tint)
+                    .paint_at(ui, rect);
             }
         }
         Ok(egui::load::TexturePoll::Pending { .. }) => {
@@ -2065,20 +3090,44 @@ pub fn paint_remote(ui: &Ui, url: &str, rect: Rect, radius: f32, uv: Rect, tint:
 }
 
 /// A picture in a squircle: a fan with a soft edge.
-fn paint_squircle_image(ui: &Ui, tex: egui::TextureId, rect: Rect, radius: f32, uv: Rect, tint: Color32) {
+fn paint_squircle_image(
+    ui: &Ui,
+    tex: egui::TextureId,
+    rect: Rect,
+    radius: f32,
+    uv: Rect,
+    tint: Color32,
+) {
     let pts = squircle(rect, radius);
-    let uv_at = |p: Pos2| pos2(egui::remap(p.x, rect.x_range(), uv.x_range()), egui::remap(p.y, rect.y_range(), uv.y_range()));
+    let uv_at = |p: Pos2| {
+        pos2(
+            egui::remap(p.x, rect.x_range(), uv.x_range()),
+            egui::remap(p.y, rect.y_range(), uv.y_range()),
+        )
+    };
     let mut mesh = egui::Mesh::with_texture(tex);
     let c = rect.center();
-    mesh.vertices.push(egui::epaint::Vertex { pos: c, uv: uv_at(c), color: tint });
+    mesh.vertices.push(egui::epaint::Vertex {
+        pos: c,
+        uv: uv_at(c),
+        color: tint,
+    });
     let n = pts.len() as u32;
     let feather = 0.7 / ui.ctx().pixels_per_point();
     for p in &pts {
-        mesh.vertices.push(egui::epaint::Vertex { pos: *p, uv: uv_at(*p), color: tint });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: *p,
+            uv: uv_at(*p),
+            color: tint,
+        });
     }
     for p in &pts {
         let out = *p + (*p - c).normalized() * feather;
-        mesh.vertices.push(egui::epaint::Vertex { pos: out, uv: uv_at(*p), color: Color32::TRANSPARENT });
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos: out,
+            uv: uv_at(*p),
+            color: Color32::TRANSPARENT,
+        });
     }
     for i in 0..n {
         let j = (i + 1) % n;
@@ -2092,27 +3141,51 @@ fn paint_squircle_image(ui: &Ui, tex: egui::TextureId, rect: Rect, radius: f32, 
 /// Song rows still on their way, at the end of a list that's coming in.
 pub fn skeleton_rows(ui: &mut Ui, time: f64, rows: usize) {
     for _ in 0..rows {
-        let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), crate::preset::active().app.row_look.height), Sense::hover());
+        let (r, _) = ui.allocate_exact_size(
+            vec2(
+                ui.available_width(),
+                crate::preset::active().app.row_look.height,
+            ),
+            Sense::hover(),
+        );
         if !ui.is_rect_visible(r) {
             continue;
         }
         let cy = r.center().y;
         for (b, radius) in [
-            (Rect::from_min_size(pos2(r.left() + 10.0, cy - 20.0), Vec2::splat(40.0)), theme::thumb_radius()),
-            (Rect::from_min_size(pos2(r.left() + 64.0, cy - 13.0), vec2((r.width() * 0.3).min(260.0), 11.0)), 4.0),
-            (Rect::from_min_size(pos2(r.left() + 64.0, cy + 4.0), vec2((r.width() * 0.18).min(160.0), 9.0)), 4.0),
+            (
+                Rect::from_min_size(pos2(r.left() + 10.0, cy - 20.0), Vec2::splat(40.0)),
+                theme::thumb_radius(),
+            ),
+            (
+                Rect::from_min_size(
+                    pos2(r.left() + 64.0, cy - 13.0),
+                    vec2((r.width() * 0.3).min(260.0), 11.0),
+                ),
+                4.0,
+            ),
+            (
+                Rect::from_min_size(
+                    pos2(r.left() + 64.0, cy + 4.0),
+                    vec2((r.width() * 0.18).min(160.0), 9.0),
+                ),
+                4.0,
+            ),
         ] {
-            ui.painter().rect_filled(b, radius, theme::glass_panel(0.06));
+            ui.painter()
+                .rect_filled(b, radius, theme::glass_panel(0.06));
             shimmer_band(ui, b, radius, time);
         }
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(66));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(66));
     }
 }
 
 /// Shimmering placeholder blocks while a page loads.
 pub fn skeleton(ui: &mut Ui, time: f64, rows: usize, card: f32) {
     let shimmer = |ui: &Ui, r: Rect, radius: f32| {
-        ui.painter().rect_filled(r, radius, theme::glass_panel(0.06));
+        ui.painter()
+            .rect_filled(r, radius, theme::glass_panel(0.06));
         shimmer_band(ui, r, radius, time);
     };
     let top = ui.cursor().top();
@@ -2125,14 +3198,26 @@ pub fn skeleton(ui: &mut Ui, time: f64, rows: usize, card: f32) {
             for _ in 0..8 {
                 let (r, _) = ui.allocate_exact_size(vec2(card, card + 50.0), Sense::hover());
                 shimmer(ui, Rect::from_min_size(r.min, Vec2::splat(card)), 8.0);
-                shimmer(ui, Rect::from_min_size(r.min + vec2(0.0, card + 12.0), vec2(card * 0.8, 12.0)), 4.0);
-                shimmer(ui, Rect::from_min_size(r.min + vec2(0.0, card + 32.0), vec2(card * 0.5, 10.0)), 4.0);
+                shimmer(
+                    ui,
+                    Rect::from_min_size(r.min + vec2(0.0, card + 12.0), vec2(card * 0.8, 12.0)),
+                    4.0,
+                );
+                shimmer(
+                    ui,
+                    Rect::from_min_size(r.min + vec2(0.0, card + 32.0), vec2(card * 0.5, 10.0)),
+                    4.0,
+                );
             }
         });
     }
     // The shimmer needs frames only while it's on screen, and 15 fps is plenty.
-    if ui.is_rect_visible(Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=ui.cursor().top())) {
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(66));
+    if ui.is_rect_visible(Rect::from_x_y_ranges(
+        ui.max_rect().x_range(),
+        top..=ui.cursor().top(),
+    )) {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(66));
     }
 }
 
@@ -2141,8 +3226,11 @@ mod shelf_scroll_tests {
     use super::{shelf_page_starts, shelf_page_target};
 
     #[test]
-    fn a_squircle_has_only_real_points(){
-        let pts = crate::ui::widgets::squircle(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(100.0)), 20.0);
+    fn a_squircle_has_only_real_points() {
+        let pts = crate::ui::widgets::squircle(
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(100.0)),
+            20.0,
+        );
         assert!(pts.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
     }
 
@@ -2164,13 +3252,19 @@ mod shelf_scroll_tests {
         assert_eq!(shelf_page_starts(3, 3), [0]);
         assert_eq!(shelf_page_starts(1, 3), [0]);
         // The old last page is between new page starts after more picks arrive.
-        assert_eq!(shelf_page_target(&shelf_page_starts(11, 3), 436.0, 2.0 * 436.0, 1), 3.0 * 436.0);
+        assert_eq!(
+            shelf_page_target(&shelf_page_starts(11, 3), 436.0, 2.0 * 436.0, 1),
+            3.0 * 436.0
+        );
     }
 }
 
 #[cfg(test)]
 mod shelf_touch_tests {
-    use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase, Vec2, pos2, vec2};
+    use egui::{
+        Event, Modifiers, PointerButton, Pos2, RawInput, Rect, TouchDeviceId, TouchId, TouchPhase,
+        Vec2, pos2, vec2,
+    };
 
     /// A page that scrolls up and down with two shelves of cards in it, under a finger
     /// or a mouse.
@@ -2204,10 +3298,21 @@ mod shelf_touch_tests {
 
     impl Page {
         fn new(touch_screen: bool) -> Self {
-            let mut p = Self { ctx: egui::Context::default(), time: 0.0, above: 100.0, nudge: 0, cards: [Rect::NOTHING; 2], start: [Pos2::ZERO; 2], clicks: 0 };
+            let mut p = Self {
+                ctx: egui::Context::default(),
+                time: 0.0,
+                above: 100.0,
+                nudge: 0,
+                cards: [Rect::NOTHING; 2],
+                start: [Pos2::ZERO; 2],
+                clicks: 0,
+            };
             if touch_screen {
                 // A touch elsewhere first, so the page knows there's a touch screen.
-                p.frame(vec![touch(TouchPhase::Start, pos2(790.0, 590.0)), touch(TouchPhase::End, pos2(790.0, 590.0))]);
+                p.frame(vec![
+                    touch(TouchPhase::Start, pos2(790.0, 590.0)),
+                    touch(TouchPhase::End, pos2(790.0, 590.0)),
+                ]);
             }
             p.idle(3);
             p.start = p.cards.map(|c| c.min);
@@ -2215,29 +3320,49 @@ mod shelf_touch_tests {
         }
 
         fn frame(&mut self, events: Vec<Event>) {
-            let raw = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))), time: Some(self.time), predicted_dt: 1.0 / 60.0, events, ..Default::default() };
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                time: Some(self.time),
+                predicted_dt: 1.0 / 60.0,
+                events,
+                ..Default::default()
+            };
             self.time += 1.0 / 60.0;
             let ctx = self.ctx.clone();
             let (above, nudge) = (self.above, std::mem::take(&mut self.nudge));
             let mut cards = [Rect::NOTHING; 2];
             let mut clicks = 0;
             let mut out = ctx.run_ui(raw, |ui| {
-                egui::ScrollArea::vertical().id_salt("page").auto_shrink(false).show(ui, |ui| {
-                    ui.add_space(above);
-                    for (s, card) in cards.iter_mut().enumerate() {
-                        super::h_scroll(ui, ["shelf-a", "shelf-b"][s], if s == 0 { nudge } else { 0 }, 20, 150.0, 10.0, |ui| {
-                            for i in 0..20 {
-                                let (r, resp) = ui.allocate_exact_size(vec2(150.0, 150.0), egui::Sense::click());
-                                if i == 0 {
-                                    *card = r;
-                                }
-                                clicks += usize::from(resp.clicked());
-                            }
-                        });
-                        ui.add_space(50.0);
-                    }
-                    ui.add_space(2000.0);
-                });
+                egui::ScrollArea::vertical()
+                    .id_salt("page")
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        ui.add_space(above);
+                        for (s, card) in cards.iter_mut().enumerate() {
+                            super::h_scroll(
+                                ui,
+                                ["shelf-a", "shelf-b"][s],
+                                if s == 0 { nudge } else { 0 },
+                                20,
+                                150.0,
+                                10.0,
+                                |ui| {
+                                    for i in 0..20 {
+                                        let (r, resp) = ui.allocate_exact_size(
+                                            vec2(150.0, 150.0),
+                                            egui::Sense::click(),
+                                        );
+                                        if i == 0 {
+                                            *card = r;
+                                        }
+                                        clicks += usize::from(resp.clicked());
+                                    }
+                                },
+                            );
+                            ui.add_space(50.0);
+                        }
+                        ui.add_space(2000.0);
+                    });
             });
             out.textures_delta.clear();
             self.cards = cards;
@@ -2252,7 +3377,10 @@ mod shelf_touch_tests {
 
         fn seen(&self) -> Seen {
             let moved = |s: usize| self.start[s] - self.cards[s].min;
-            Seen { shelf: [moved(0).x, moved(1).x], page: moved(0).y }
+            Seen {
+                shelf: [moved(0).x, moved(1).x],
+                page: moved(0).y,
+            }
         }
 
         /// On shelf `s`, `x` points from the window's left.
@@ -2267,12 +3395,23 @@ mod shelf_touch_tests {
                 How::Finger => PointerButton::Primary,
                 How::Mouse(b) => b,
             };
-            let press = |pos, pressed| Event::PointerButton { pos, button, pressed, modifiers: Modifiers::NONE };
+            let press = |pos, pressed| Event::PointerButton {
+                pos,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            };
             let finger = |phase, pos| match how {
                 How::Finger => vec![touch(phase, pos)],
                 How::Mouse(_) => vec![],
             };
-            self.frame([finger(TouchPhase::Start, from), vec![Event::PointerMoved(from), press(from, true)]].concat());
+            self.frame(
+                [
+                    finger(TouchPhase::Start, from),
+                    vec![Event::PointerMoved(from), press(from, true)],
+                ]
+                .concat(),
+            );
             let mut at = from;
             for _ in 0..steps {
                 at += by / steps as f32;
@@ -2285,7 +3424,13 @@ mod shelf_touch_tests {
     }
 
     fn touch(phase: TouchPhase, pos: Pos2) -> Event {
-        Event::Touch { device_id: TouchDeviceId(1), id: TouchId(1), phase, pos, force: None }
+        Event::Touch {
+            device_id: TouchDeviceId(1),
+            id: TouchId(1),
+            phase,
+            pos,
+            force: None,
+        }
     }
 
     #[test]
@@ -2311,7 +3456,10 @@ mod shelf_touch_tests {
         p.idle(60);
         let after = p.seen();
         assert_eq!(after.shelf, [0.0, 0.0], "a shelf moved: {after:?}");
-        assert!(after.page > held.page + 50.0, "the page didn't coast on: {held:?} then {after:?}");
+        assert!(
+            after.page > held.page + 50.0,
+            "the page didn't coast on: {held:?} then {after:?}"
+        );
     }
 
     #[test]
@@ -2322,7 +3470,10 @@ mod shelf_touch_tests {
         p.idle(1);
         let seen = p.drag(How::Finger, p.on(1, 400.0), vec2(-150.0, 0.0), 10);
         assert_eq!(seen.shelf[0], 0.0, "the upper shelf moved: {seen:?}");
-        assert!(seen.shelf[1] > 100.0, "the lower shelf didn't scroll: {seen:?}");
+        assert!(
+            seen.shelf[1] > 100.0,
+            "the lower shelf didn't scroll: {seen:?}"
+        );
     }
 
     #[test]
@@ -2330,7 +3481,11 @@ mod shelf_touch_tests {
         let mut p = Page::new(false);
         let seen = p.drag(LEFT, p.on(1, 400.0), vec2(-150.0, 20.0), 10);
         assert!(seen.shelf[1] > 100.0, "the shelf didn't scroll: {seen:?}");
-        assert_eq!((seen.shelf[0], seen.page), (0.0, 0.0), "something else moved: {seen:?}");
+        assert_eq!(
+            (seen.shelf[0], seen.page),
+            (0.0, 0.0),
+            "something else moved: {seen:?}"
+        );
     }
 
     #[test]
@@ -2356,10 +3511,16 @@ mod shelf_touch_tests {
     fn swiping_back_while_it_coasts_turns_it_around() {
         let mut p = Page::new(true);
         let forward = p.drag(How::Finger, p.on(0, 400.0), vec2(-250.0, 0.0), 10);
-        assert!(forward.shelf[0] > 100.0, "the shelf didn't scroll: {forward:?}");
+        assert!(
+            forward.shelf[0] > 100.0,
+            "the shelf didn't scroll: {forward:?}"
+        );
         let gone = p.seen().shelf[0];
         let back = p.drag(How::Finger, p.on(0, 100.0), vec2(250.0, 0.0), 10);
-        assert!(back.shelf[0] < gone - 100.0, "the shelf didn't come back: from {gone} to {back:?}");
+        assert!(
+            back.shelf[0] < gone - 100.0,
+            "the shelf didn't come back: from {gone} to {back:?}"
+        );
     }
 
     #[test]
@@ -2381,7 +3542,13 @@ mod shelf_touch_tests {
             p.drag(LEFT, p.on(0, 600.0), vec2(-200.0, 0.0), 4);
             if swipe_back {
                 for _ in 0..5 {
-                    p.frame(vec![Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta: vec2(26.0, 0.0), phase: TouchPhase::Move, modifiers: Modifiers::NONE, source: egui::MouseWheelSource::Unknown }]);
+                    p.frame(vec![Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: vec2(26.0, 0.0),
+                        phase: TouchPhase::Move,
+                        modifiers: Modifiers::NONE,
+                        source: egui::MouseWheelSource::Unknown,
+                    }]);
                 }
             }
             p.idle(90);
@@ -2401,7 +3568,10 @@ mod shelf_touch_tests {
         p.idle(90);
         let to = p.seen().shelf[0];
         // Cards are 160 apart and four or five fit, so the next page is past `from`, within 800.
-        assert!(to > from && to - from <= 800.0 && to % 160.0 == 0.0, "from {from} to {to}");
+        assert!(
+            to > from && to - from <= 800.0 && to % 160.0 == 0.0,
+            "from {from} to {to}"
+        );
     }
 }
 
@@ -2426,14 +3596,20 @@ mod wrap_tests {
 
     #[test]
     fn too_many_rows_end_in_an_ellipsis() {
-        assert_eq!(wrap_rows("one two three four five", 9.0, 2, width), ["one two", "three…"]);
+        assert_eq!(
+            wrap_rows("one two three four five", 9.0, 2, width),
+            ["one two", "three…"]
+        );
         assert_eq!(wrap_rows("a\nb\nc", 9.0, 2, width), ["a", "b…"]);
         assert_eq!(wrap_rows("a\nb", 9.0, 2, width), ["a", "b"]);
     }
 
     #[test]
     fn a_long_word_has_a_row_to_itself() {
-        assert_eq!(wrap_rows("hi extraordinarily so", 5.0, 9, width), ["hi", "extraordinarily", "so"]);
+        assert_eq!(
+            wrap_rows("hi extraordinarily so", 5.0, 9, width),
+            ["hi", "extraordinarily", "so"]
+        );
     }
 }
 
@@ -2444,20 +3620,47 @@ mod time_tests {
         let ctx = egui::Context::default();
         // Inter, the app's own font, whose figures are proportional unless asked otherwise.
         let mut fonts = egui::FontDefinitions::default();
-        fonts.font_data.insert("inter".into(), std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../../assets/fonts/Inter-Regular.ttf"))));
-        fonts.families.insert(egui::FontFamily::Proportional, vec!["inter".into()]);
+        fonts.font_data.insert(
+            "inter".into(),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../../assets/fonts/Inter-Regular.ttf"
+            ))),
+        );
+        fonts
+            .families
+            .insert(egui::FontFamily::Proportional, vec!["inter".into()]);
         ctx.set_fonts(fonts);
         // Nothing paints these frames: their texture uploads are let go on purpose.
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::FontId::proportional(13.0);
-            let width = |s: &str| super::time_galley(ui, s, font.clone(), egui::Color32::WHITE).rows[0].row.size.x;
+            let width = |s: &str| {
+                super::time_galley(ui, s, font.clone(), egui::Color32::WHITE).rows[0]
+                    .row
+                    .size
+                    .x
+            };
             // Inter's 1 is narrower than its 0, so these differ as plain text.
-            let plain = |s: &str| ui.painter().layout_no_wrap(s.to_owned(), font.clone(), egui::Color32::WHITE).size().x;
+            let plain = |s: &str| {
+                ui.painter()
+                    .layout_no_wrap(s.to_owned(), font.clone(), egui::Color32::WHITE)
+                    .size()
+                    .x
+            };
             assert!((plain("1:11") - plain("0:00")).abs() > 0.5);
             for s in ["1:11", "0:00", "2:47", "9:58", "4:44 / 3:21"] {
-                let base = if s.len() > 4 { width("0:00 / 0:00") } else { width("0:00") };
-                assert!((width(s) - base).abs() < 0.01, "{s}: {} vs {base}", width(s));
+                let base = if s.len() > 4 {
+                    width("0:00 / 0:00")
+                } else {
+                    width("0:00")
+                };
+                assert!(
+                    (width(s) - base).abs() < 0.01,
+                    "{s}: {} vs {base}",
+                    width(s)
+                );
             }
         });
         out.textures_delta.clear();
@@ -2466,7 +3669,9 @@ mod time_tests {
     #[test]
     fn elided_detects_single_and_multiline_truncation() {
         let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::FontId::proportional(13.0);
             let long = "A long setting description that cannot fit in a narrow column without being cut off";
@@ -2488,11 +3693,17 @@ mod time_tests {
     #[test]
     fn right_to_left_text_is_cut_at_its_end() {
         let ctx = egui::Context::default();
-        ctx.run_ui(egui::RawInput::default(), |_| {}).textures_delta.clear();
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
         let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
             let font = egui::FontId::proportional(20.0);
             let text = "التالي في الانتظار";
-            let full = ui.fonts_mut(|f| f.layout_job(crate::bidi::job(text, font.clone(), egui::Color32::WHITE)).size().x);
+            let full = ui.fonts_mut(|f| {
+                f.layout_job(crate::bidi::job(text, font.clone(), egui::Color32::WHITE))
+                    .size()
+                    .x
+            });
             let cut = super::rtl_fit(ui, text, &font, full / 2.0);
             assert!(cut.starts_with("التالي") && cut.ends_with('…'), "{cut}");
         });

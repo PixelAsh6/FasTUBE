@@ -50,7 +50,11 @@ pub(crate) fn boxes(b: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
 pub(crate) fn find<'a>(b: &'a [u8], path: &[&str]) -> Option<&'a [u8]> {
     let (head, rest) = path.split_first()?;
     let body = boxes(b).find(|(kind, _)| *kind == head.as_bytes())?.1;
-    if rest.is_empty() { Some(body) } else { find(body, rest) }
+    if rest.is_empty() {
+        Some(body)
+    } else {
+        find(body, rest)
+    }
 }
 
 /// What the start of the file says about all of it.
@@ -90,12 +94,27 @@ struct ToRgb {
 
 impl Colors {
     fn to_rgb(self) -> ToRgb {
-        let (kr, kb) = if self.bt601 { (0.299, 0.114) } else { (0.2126, 0.0722) };
+        let (kr, kb) = if self.bt601 {
+            (0.299, 0.114)
+        } else {
+            (0.2126, 0.0722)
+        };
         let kg = 1.0 - kr - kb;
         // TV range spreads 16..=235 (and colour's ±112) out over all of 0..=255.
-        let (black, y, c) = if self.full_range { (0, 1.0, 1.0) } else { (16, 255.0 / 219.0, 255.0 / 224.0) };
+        let (black, y, c) = if self.full_range {
+            (0, 1.0, 1.0)
+        } else {
+            (16, 255.0 / 219.0, 255.0 / 224.0)
+        };
         let f = |x: f64| (x * 65536.0).round() as i32;
-        ToRgb { black, y: f(y), rv: f(2.0 * (1.0 - kr) * c), gu: f(2.0 * (1.0 - kb) * kb / kg * c), gv: f(2.0 * (1.0 - kr) * kr / kg * c), bu: f(2.0 * (1.0 - kb) * c) }
+        ToRgb {
+            black,
+            y: f(y),
+            rv: f(2.0 * (1.0 - kr) * c),
+            gu: f(2.0 * (1.0 - kb) * kb / kg * c),
+            gv: f(2.0 * (1.0 - kr) * kr / kg * c),
+            bu: f(2.0 * (1.0 - kb) * c),
+        }
     }
 }
 
@@ -105,7 +124,11 @@ impl ToRgb {
         let l = (y - self.black) * self.y + 32768;
         let (u, v) = (u as i32 - 128, v as i32 - 128);
         let c = |x: i32| (x >> 16).clamp(0, 255) as u8;
-        egui::Color32::from_rgb(c(l + self.rv * v), c(l - self.gu * u - self.gv * v), c(l + self.bu * u))
+        egui::Color32::from_rgb(
+            c(l + self.rv * v),
+            c(l - self.gu * u - self.gv * v),
+            c(l + self.bu * u),
+        )
     }
 }
 
@@ -130,7 +153,10 @@ fn sps_colors(nal: &[u8]) -> Option<Colors> {
     let profile = r.bits(8)?;
     r.bits(16)?; // constraint flags, level
     r.ue()?; // id
-    if matches!(profile, 100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135) {
+    if matches!(
+        profile,
+        100 | 110 | 122 | 244 | 44 | 83 | 86 | 118 | 128 | 138 | 139 | 134 | 135
+    ) {
         let chroma = r.ue()?;
         if chroma == 3 {
             r.bit()?;
@@ -201,7 +227,10 @@ fn sps_colors(nal: &[u8]) -> Option<Colors> {
     let full_range = r.bit()? == 1;
     // Primaries and transfer, then the matrix: 5 and 6 are BT.601's, 1 (and unsaid) BT.709's.
     let matrix = if r.bit()? == 1 { r.bits(24)? & 0xff } else { 2 };
-    Some(Colors { full_range, bt601: matches!(matrix, 5 | 6) })
+    Some(Colors {
+        full_range,
+        bt601: matches!(matrix, 5 | 6),
+    })
 }
 
 /// Reads an SPS bit by bit.
@@ -243,13 +272,21 @@ impl Bits<'_> {
 fn parse_track(moov: &[u8]) -> Option<Track> {
     let mdia = ["trak", "mdia"];
     let mdhd = find(moov, &[mdia[0], mdia[1], "mdhd"])?;
-    let timescale = if mdhd[0] == 1 { be32(mdhd, 20)? } else { be32(mdhd, 12)? };
+    let timescale = if mdhd[0] == 1 {
+        be32(mdhd, 20)?
+    } else {
+        be32(mdhd, 12)?
+    };
     let stsd = find(moov, &["trak", "mdia", "minf", "stbl", "stsd"])?;
     let at = stsd.windows(4).position(|w| w == b"avcC")? + 4;
     let c = stsd.get(at..)?;
     let nal_len = (*c.get(4)? & 3) as usize + 1;
     // The first SPS's: the one a stream starts with.
-    let colors = c.get(6..8).and_then(|n| c.get(8..8 + u16::from_be_bytes([n[0], n[1]]) as usize)).and_then(sps_colors).unwrap_or_default();
+    let colors = c
+        .get(6..8)
+        .and_then(|n| c.get(8..8 + u16::from_be_bytes([n[0], n[1]]) as usize))
+        .and_then(sps_colors)
+        .unwrap_or_default();
     let mut params = Vec::new();
     let mut o = 6;
     let mut copy = |count: usize, o: &mut usize| -> Option<()> {
@@ -265,10 +302,28 @@ fn parse_track(moov: &[u8]) -> Option<Track> {
     let pps = *c.get(o)? as usize;
     o += 1;
     copy(pps, &mut o)?;
-    let default_duration = find(moov, &["mvex", "trex"]).and_then(|t| be32(t, 12)).unwrap_or(0);
+    let default_duration = find(moov, &["mvex", "trex"])
+        .and_then(|t| be32(t, 12))
+        .unwrap_or(0);
     // With B-frames the first frame shows late; the edit list takes that back out.
-    let start = find(moov, &["trak", "edts", "elst"]).and_then(|e| if e[0] == 1 { be64(e, 16).map(|v| v as i64) } else { be32(e, 12).map(|v| v as i32 as i64) }).filter(|v| *v > 0).unwrap_or(0);
-    Some(Track { params, nal_len, timescale, default_duration, start, colors })
+    let start = find(moov, &["trak", "edts", "elst"])
+        .and_then(|e| {
+            if e[0] == 1 {
+                be64(e, 16).map(|v| v as i64)
+            } else {
+                be32(e, 12).map(|v| v as i32 as i64)
+            }
+        })
+        .filter(|v| *v > 0)
+        .unwrap_or(0);
+    Some(Track {
+        params,
+        nal_len,
+        timescale,
+        default_duration,
+        start,
+        colors,
+    })
 }
 
 /// One piece of the file, from its index.
@@ -284,14 +339,22 @@ pub struct Fragment {
 fn parse_index(sidx: &[u8], after: u64) -> Option<Vec<Fragment>> {
     let v1 = *sidx.first()? == 1;
     let timescale = be32(sidx, 8)? as f64;
-    let (mut time, first, mut at) = if v1 { (be64(sidx, 12)?, be64(sidx, 20)?, 28) } else { (be32(sidx, 12)? as u64, be32(sidx, 16)? as u64, 20) };
+    let (mut time, first, mut at) = if v1 {
+        (be64(sidx, 12)?, be64(sidx, 20)?, 28)
+    } else {
+        (be32(sidx, 12)? as u64, be32(sidx, 16)? as u64, 20)
+    };
     let count = u16::from_be_bytes(sidx.get(at + 2..at + 4)?.try_into().ok()?) as usize;
     at += 4;
     let mut offset = after + first;
     let mut out = Vec::with_capacity(count);
     for _ in 0..count {
         let size = be32(sidx, at)? & 0x7fff_ffff;
-        out.push(Fragment { offset, size, start: time as f64 / timescale });
+        out.push(Fragment {
+            offset,
+            size,
+            start: time as f64 / timescale,
+        });
         offset += size as u64;
         time += be32(sidx, at + 4)? as u64;
         at += 12;
@@ -301,7 +364,9 @@ fn parse_index(sidx: &[u8], after: u64) -> Option<Vec<Fragment>> {
 
 /// The fragment holding `secs`.
 fn fragment_at(fragments: &[Fragment], secs: f64) -> usize {
-    fragments.partition_point(|f| f.start <= secs).saturating_sub(1)
+    fragments
+        .partition_point(|f| f.start <= secs)
+        .saturating_sub(1)
 }
 
 /// A frame's bytes in the fragment, and when it shows.
@@ -348,13 +413,20 @@ fn parse_moof(moof: &[u8], moof_at: usize, track: &Track, out: &mut Vec<Sample>)
     };
     let default_size = if flags & 0x10 != 0 { be32(tfhd, o)? } else { 0 };
     let tfdt = find(traf, &["tfdt"])?;
-    let mut time = if tfdt[0] == 1 { be64(tfdt, 4)? as i64 } else { be32(tfdt, 4)? as i64 };
+    let mut time = if tfdt[0] == 1 {
+        be64(tfdt, 4)? as i64
+    } else {
+        be32(tfdt, 4)? as i64
+    };
     let scale = track.timescale.max(1) as f64;
     // Counted from the start of the `moof`, as YouTube's and Apple's files say to.
     let mut at = moof_at;
     // Every run of samples: Apple's clips have two in each fragment, and a run without
     // an offset of its own carries on from the one before.
-    for trun in boxes(traf).filter(|(kind, _)| *kind == b"trun").map(|(_, body)| body) {
+    for trun in boxes(traf)
+        .filter(|(kind, _)| *kind == b"trun")
+        .map(|(_, body)| body)
+    {
         let flags = be32(trun, 0)? & 0xff_ffff;
         let count = be32(trun, 4)? as usize;
         let mut o = 8;
@@ -387,7 +459,11 @@ fn parse_moof(moof: &[u8], moof_at: usize, track: &Track, out: &mut Vec<Sample>)
             } else {
                 0
             };
-            out.push(Sample { at, size, pts: (time + offset - track.start) as f64 / scale });
+            out.push(Sample {
+                at,
+                size,
+                pts: (time + offset - track.start) as f64 / scale,
+            });
             at += size;
             time += duration as i64;
         }
@@ -400,9 +476,13 @@ fn annex_b(sample: &[u8], nal_len: usize) -> Vec<u8> {
     let mut out = Vec::with_capacity(sample.len() + 16);
     let mut i = 0;
     while i + nal_len <= sample.len() {
-        let len = sample[i..i + nal_len].iter().fold(0usize, |n, b| n << 8 | *b as usize);
+        let len = sample[i..i + nal_len]
+            .iter()
+            .fold(0usize, |n, b| n << 8 | *b as usize);
         i += nal_len;
-        let Some(nal) = sample.get(i..i + len) else { break };
+        let Some(nal) = sample.get(i..i + len) else {
+            break;
+        };
         out.extend_from_slice(&[0, 0, 0, 1]);
         out.extend_from_slice(nal);
         i += len;
@@ -453,8 +533,16 @@ pub fn content_uv(frame: &egui::ColorImage) -> Option<egui::Rect> {
         return None;
     }
     let dark = |c: egui::Color32| c.r().max(c.g()).max(c.b()) < 28;
-    let col = |x: usize| (0..h).step_by((h / 48).max(1)).all(|y| dark(frame.pixels[y * w + x]));
-    let row = |y: usize| (0..w).step_by((w / 64).max(1)).all(|x| dark(frame.pixels[y * w + x]));
+    let col = |x: usize| {
+        (0..h)
+            .step_by((h / 48).max(1))
+            .all(|y| dark(frame.pixels[y * w + x]))
+    };
+    let row = |y: usize| {
+        (0..w)
+            .step_by((w / 64).max(1))
+            .all(|x| dark(frame.pixels[y * w + x]))
+    };
     let (cap_x, cap_y) = (w / 4, h / 4);
     let left = (0..cap_x).take_while(|&x| col(x)).count();
     let right = (0..cap_x).take_while(|&x| col(w - 1 - x)).count();
@@ -504,7 +592,11 @@ impl Player {
                 }
             })
             .expect("a thread for the video");
-        Self { shared, status, height }
+        Self {
+            shared,
+            status,
+            height,
+        }
     }
 
     /// How tall the stream it plays is: the quality it plays at.
@@ -574,19 +666,51 @@ fn to_image(yuv: &openh264::decoder::DecodedYUV, colors: Colors) -> egui::ColorI
         let (yr, ur, vr) = (&y[row * ys..], &u[row / 2 * us..], &v[row / 2 * vs..]);
         pixels.extend((0..w).map(|x| m.rgb(yr[x] as i32, ur[x / 2], vr[x / 2])));
     }
-    egui::ColorImage { size: [w, h], source_size: egui::vec2(w as f32, h as f32), pixels }
+    egui::ColorImage {
+        size: [w, h],
+        source_size: egui::vec2(w as f32, h as f32),
+        pixels,
+    }
 }
 
-fn run(stream: &VideoStream, http: &reqwest::Client, status: &AudioStatus, shared: &Shared) -> anyhow::Result<()> {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-    let download = |from: u64, to: u64| Download { rt: &rt, http, url: &stream.url, from, to, resp: None, tries: 0 };
+fn run(
+    stream: &VideoStream,
+    http: &reqwest::Client,
+    status: &AudioStatus,
+    shared: &Shared,
+) -> anyhow::Result<()> {
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let download = |from: u64, to: u64| Download {
+        rt: &rt,
+        http,
+        url: &stream.url,
+        from,
+        to,
+        resp: None,
+        tries: 0,
+    };
     // The header and the index after it, in one request.
     let start = download(0, stream.index.1).all()?;
-    let head = start.get(..=stream.init_end as usize).ok_or_else(|| anyhow::anyhow!("short header"))?;
-    let index = start.get(stream.index.0 as usize..).ok_or_else(|| anyhow::anyhow!("short index"))?;
-    let track = parse_track(find(head, &["moov"]).ok_or_else(|| anyhow::anyhow!("no moov"))?).ok_or_else(|| anyhow::anyhow!("not H.264 in MP4"))?;
-    let fragments = find(index, &["sidx"]).and_then(|s| parse_index(s, stream.index.1 + 1)).filter(|f| !f.is_empty()).ok_or_else(|| anyhow::anyhow!("no index"))?;
-    log::info!("video: {}x{}, {} fragments", stream.width, stream.height, fragments.len());
+    let head = start
+        .get(..=stream.init_end as usize)
+        .ok_or_else(|| anyhow::anyhow!("short header"))?;
+    let index = start
+        .get(stream.index.0 as usize..)
+        .ok_or_else(|| anyhow::anyhow!("short index"))?;
+    let track = parse_track(find(head, &["moov"]).ok_or_else(|| anyhow::anyhow!("no moov"))?)
+        .ok_or_else(|| anyhow::anyhow!("not H.264 in MP4"))?;
+    let fragments = find(index, &["sidx"])
+        .and_then(|s| parse_index(s, stream.index.1 + 1))
+        .filter(|f| !f.is_empty())
+        .ok_or_else(|| anyhow::anyhow!("no index"))?;
+    log::info!(
+        "video: {}x{}, {} fragments",
+        stream.width,
+        stream.height,
+        fragments.len()
+    );
 
     let mut decoder = new_decoder(&track)?;
     let mut next = fragment_at(&fragments, status.position_smooth().as_secs_f64());
@@ -598,10 +722,20 @@ fn run(stream: &VideoStream, http: &reqwest::Client, status: &AudioStatus, share
     // Since starting or starting over, until there's a picture: for the log.
     let mut waiting_since = Some((std::time::Instant::now(), fragments[next].start));
     // The earliest frame still to show.
-    let showing_from = |last_out: f64| shared.frames.lock().unwrap().front().map_or(last_out, |f| f.pts);
+    let showing_from = |last_out: f64| {
+        shared
+            .frames
+            .lock()
+            .unwrap()
+            .front()
+            .map_or(last_out, |f| f.pts)
+    };
     'play: while !shared.stop.load(Ordering::Relaxed) {
         let clock = status.position_smooth().as_secs_f64();
-        if let Some(at) = restart.take().or_else(|| seek_target(&fragments, next, clock, showing_from(last_out))) {
+        if let Some(at) = restart
+            .take()
+            .or_else(|| seek_target(&fragments, next, clock, showing_from(last_out)))
+        {
             next = at;
             last_out = fragments[at].start;
             waiting_since = Some((std::time::Instant::now(), clock));
@@ -636,20 +770,29 @@ fn run(stream: &VideoStream, http: &reqwest::Client, status: &AudioStatus, share
                     continue;
                 }
                 pending.push(Pts(sample.pts));
-                let Ok(Some(yuv)) = decoder.decode(&annex_b(data, track.nal_len)) else { continue };
-                let Some(Pts(pts)) = pending.pop() else { continue };
+                let Ok(Some(yuv)) = decoder.decode(&annex_b(data, track.nal_len)) else {
+                    continue;
+                };
+                let Some(Pts(pts)) = pending.pop() else {
+                    continue;
+                };
                 last_out = pts;
                 if pts < clock - LATE {
                     continue;
                 }
-                let frame = Frame { pts, image: to_image(&yuv, track.colors) };
+                let frame = Frame {
+                    pts,
+                    image: to_image(&yuv, track.colors),
+                };
                 // Paused, or decoding ahead: wait with this frame for room.
                 loop {
                     if shared.stop.load(Ordering::Relaxed) {
                         break 'play;
                     }
                     let now = status.position_smooth().as_secs_f64();
-                    if let Some(at) = seek_target(&fragments, next - 1, now, showing_from(pts).min(pts)) {
+                    if let Some(at) =
+                        seek_target(&fragments, next - 1, now, showing_from(pts).min(pts))
+                    {
                         restart = Some(at);
                         continue 'play;
                     }
@@ -660,7 +803,10 @@ fn run(stream: &VideoStream, http: &reqwest::Client, status: &AudioStatus, share
                 }
                 shared.frames.lock().unwrap().push_back(frame);
                 if let Some((since, from)) = waiting_since.take() {
-                    log::info!("video: picture {:.0} ms after starting at {from:.1} s", since.elapsed().as_secs_f64() * 1000.0);
+                    log::info!(
+                        "video: picture {:.0} ms after starting at {from:.1} s",
+                        since.elapsed().as_secs_f64() * 1000.0
+                    );
                 }
             }
             if !more {
@@ -674,7 +820,12 @@ fn run(stream: &VideoStream, http: &reqwest::Client, status: &AudioStatus, share
 /// Where to start decoding over when the clock has jumped: back before what's waiting to
 /// show, or on past the fragment being decoded, `current` (decoding the rest of it would
 /// only make pictures too late to show, and each fragment starts with one of its own).
-fn seek_target(fragments: &[Fragment], current: usize, clock: f64, showing_from: f64) -> Option<usize> {
+fn seek_target(
+    fragments: &[Fragment],
+    current: usize,
+    clock: f64,
+    showing_from: f64,
+) -> Option<usize> {
     let at = fragment_at(fragments, clock);
     (clock < showing_from - SEEK_BACK || (at > current && current < fragments.len())).then_some(at)
 }
@@ -684,7 +835,9 @@ fn seek_target(fragments: &[Fragment], current: usize, clock: f64, showing_from:
 fn disposable(sample: &[u8], nal_len: usize) -> bool {
     let (mut i, mut slices) = (0, 0);
     while i + nal_len <= sample.len() {
-        let len = sample[i..i + nal_len].iter().fold(0usize, |n, b| n << 8 | *b as usize);
+        let len = sample[i..i + nal_len]
+            .iter()
+            .fold(0usize, |n, b| n << 8 | *b as usize);
         i += nal_len;
         let Some(&header) = sample.get(i) else { break };
         // Coded slices: 1, and 5 for the pictures everything after starts from.
@@ -722,7 +875,15 @@ impl Download<'_> {
             let got = self.rt.block_on(async {
                 if self.resp.is_none() {
                     let url = format!("{}&range={at}-{}", self.url, self.to);
-                    self.resp = Some(self.http.get(&url).header("User-Agent", crate::innertube::UA).timeout(Duration::from_secs(30)).send().await?.error_for_status()?);
+                    self.resp = Some(
+                        self.http
+                            .get(&url)
+                            .header("User-Agent", crate::innertube::UA)
+                            .timeout(Duration::from_secs(30))
+                            .send()
+                            .await?
+                            .error_for_status()?,
+                    );
                 }
                 anyhow::Ok(self.resp.as_mut().expect("just set").chunk().await?)
             });
@@ -760,7 +921,11 @@ const LOOP_READY: usize = 3;
 /// `yuv` at 1/`step` of its size, as [`to_image`] has its colours. Smaller in the
 /// conversion itself: it costs as much as decoding at full size, and the cover shows no
 /// more than its own size. Each pixel's light is the average of the 2×2 it starts.
-fn scaled_image(yuv: &openh264::decoder::DecodedYUV, step: usize, colors: Colors) -> egui::ColorImage {
+fn scaled_image(
+    yuv: &openh264::decoder::DecodedYUV,
+    step: usize,
+    colors: Colors,
+) -> egui::ColorImage {
     let (w, h) = yuv.dimensions();
     let step = step.max(1);
     let m = colors.to_rgb();
@@ -774,11 +939,20 @@ fn scaled_image(yuv: &openh264::decoder::DecodedYUV, step: usize, colors: Colors
         let (ur, vr) = (&u[sy / 2 * us..], &v[sy / 2 * vs..]);
         for ox in 0..ow {
             let sx = ox * step;
-            let l = if step > 1 { (row[sx] as i32 + row[sx + 1] as i32 + below[sx] as i32 + below[sx + 1] as i32 + 2) >> 2 } else { row[sx] as i32 };
+            let l = if step > 1 {
+                (row[sx] as i32 + row[sx + 1] as i32 + below[sx] as i32 + below[sx + 1] as i32 + 2)
+                    >> 2
+            } else {
+                row[sx] as i32
+            };
             pixels.push(m.rgb(l, ur[sx / 2], vr[sx / 2]));
         }
     }
-    egui::ColorImage { size: [ow, oh], source_size: egui::vec2(ow as f32, oh as f32), pixels }
+    egui::ColorImage {
+        size: [ow, oh],
+        source_size: egui::vec2(ow as f32, oh as f32),
+        pixels,
+    }
 }
 
 /// An animated cover: a clip looping on its own clock, which only runs while the music
@@ -805,7 +979,12 @@ impl Loop {
                 }
             })
             .expect("a thread for the cover clip");
-        Self { shared, clock: 0.0, last: None, started: false }
+        Self {
+            shared,
+            clock: 0.0,
+            last: None,
+            started: false,
+        }
     }
 
     /// The frame to show at `now` (s), if a newer one is due. Paused, the clip holds.
@@ -818,7 +997,10 @@ impl Loop {
             self.clock += dt;
         }
         let mut due = None;
-        while frames.front().is_some_and(|f| f.pts <= self.clock || !self.started) {
+        while frames
+            .front()
+            .is_some_and(|f| f.pts <= self.clock || !self.started)
+        {
             due = frames.pop_front();
             self.started = true;
         }
@@ -832,7 +1014,6 @@ impl Loop {
     pub fn failed(&self) -> bool {
         self.shared.failed.load(Ordering::Relaxed)
     }
-
 }
 
 impl Drop for Loop {
@@ -846,7 +1027,9 @@ impl Drop for Loop {
 fn loop_times(pts: &[f64]) -> (Vec<f64>, f64) {
     let mut sorted = pts.to_vec();
     sorted.sort_by(f64::total_cmp);
-    let (Some(first), Some(last)) = (sorted.first().copied(), sorted.last().copied()) else { return (Vec::new(), 0.0) };
+    let (Some(first), Some(last)) = (sorted.first().copied(), sorted.last().copied()) else {
+        return (Vec::new(), 0.0);
+    };
     // The step most frames are apart, counted by whole milliseconds and averaged.
     let mut counts: std::collections::HashMap<i64, (usize, f64)> = std::collections::HashMap::new();
     for w in sorted.windows(2) {
@@ -857,26 +1040,42 @@ fn loop_times(pts: &[f64]) -> (Vec<f64>, f64) {
             *c = (c.0 + 1, c.1 + d);
         }
     }
-    let step = counts.into_values().max_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1))).map_or(1.0 / 30.0, |(n, sum)| sum / n as f64);
+    let step = counts
+        .into_values()
+        .max_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)))
+        .map_or(1.0 / 30.0, |(n, sum)| sum / n as f64);
     (pts.iter().map(|p| p - first).collect(), last - first + step)
 }
 
 fn run_loop(url: &str, http: &reqwest::Client, side: u32, shared: &Shared) -> anyhow::Result<()> {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
     let clip = rt.block_on(crate::canvas::load(http, url, side))?;
-    let track = parse_track(find(&clip.init, &["moov"]).ok_or_else(|| anyhow::anyhow!("no moov"))?).ok_or_else(|| anyhow::anyhow!("not H.264 in MP4"))?;
+    let track = parse_track(find(&clip.init, &["moov"]).ok_or_else(|| anyhow::anyhow!("no moov"))?)
+        .ok_or_else(|| anyhow::anyhow!("not H.264 in MP4"))?;
     // Every frame of the clip, as the decoder takes it: a cover's clip is short, and this
     // is a few MB at most.
     let samples: Vec<(Vec<u8>, f64)> = clip
         .segments
         .iter()
-        .flat_map(|seg| parse_fragment(seg, &track).into_iter().filter_map(move |s| Some((annex_b(seg.get(s.at..s.at + s.size)?, track.nal_len), s.pts))))
+        .flat_map(|seg| {
+            parse_fragment(seg, &track)
+                .into_iter()
+                .filter_map(move |s| {
+                    Some((annex_b(seg.get(s.at..s.at + s.size)?, track.nal_len), s.pts))
+                })
+        })
         .collect();
     if samples.is_empty() {
         anyhow::bail!("no frames");
     }
     let (times, length) = loop_times(&samples.iter().map(|s| s.1).collect::<Vec<_>>());
-    let samples: Vec<(Vec<u8>, f64)> = samples.into_iter().zip(times).map(|((data, _), t)| (data, t)).collect();
+    let samples: Vec<(Vec<u8>, f64)> = samples
+        .into_iter()
+        .zip(times)
+        .map(|((data, _), t)| (data, t))
+        .collect();
     log::info!("animated cover: {} frames, {length:.1} s", samples.len());
     // Waits for room for a frame; false once stopped.
     let room = || loop {
@@ -895,22 +1094,47 @@ fn run_loop(url: &str, http: &reqwest::Client, side: u32, shared: &Shared) -> an
         let at = |pts: f64| lap as f64 * length + pts;
         for (data, pts) in &samples {
             pending.push(Pts(*pts));
-            let Ok(Some(yuv)) = decoder.decode(data) else { continue };
-            let Some(Pts(pts)) = pending.pop() else { continue };
-            let image = scaled_image(&yuv, (yuv.dimensions().0 / side as usize).max(1), track.colors);
+            let Ok(Some(yuv)) = decoder.decode(data) else {
+                continue;
+            };
+            let Some(Pts(pts)) = pending.pop() else {
+                continue;
+            };
+            let image = scaled_image(
+                &yuv,
+                (yuv.dimensions().0 / side as usize).max(1),
+                track.colors,
+            );
             if !room() {
                 return Ok(());
             }
-            shared.frames.lock().unwrap().push_back(Frame { pts: at(pts), image });
+            shared.frames.lock().unwrap().push_back(Frame {
+                pts: at(pts),
+                image,
+            });
         }
         // The last few, which the decoder holds back for reordering.
-        let rest: Vec<egui::ColorImage> = decoder.flush_remaining().unwrap_or_default().iter().map(|yuv| scaled_image(yuv, (yuv.dimensions().0 / side as usize).max(1), track.colors)).collect();
+        let rest: Vec<egui::ColorImage> = decoder
+            .flush_remaining()
+            .unwrap_or_default()
+            .iter()
+            .map(|yuv| {
+                scaled_image(
+                    yuv,
+                    (yuv.dimensions().0 / side as usize).max(1),
+                    track.colors,
+                )
+            })
+            .collect();
         for image in rest {
             let Some(Pts(pts)) = pending.pop() else { break };
             if !room() {
                 return Ok(());
             }
-            shared.frames.lock().unwrap().push_back(Frame { pts: at(pts), image });
+            shared.frames.lock().unwrap().push_back(Frame {
+                pts: at(pts),
+                image,
+            });
         }
     }
     Ok(())
@@ -932,14 +1156,33 @@ mod tests {
     }
 
     fn track() -> Track {
-        Track { params: vec![], nal_len: 4, timescale: 1000, default_duration: 40, start: 80, colors: Colors::default() }
+        Track {
+            params: vec![],
+            nal_len: 4,
+            timescale: 1000,
+            default_duration: 40,
+            start: 80,
+            colors: Colors::default(),
+        }
     }
 
     #[test]
     fn the_glow_follows_the_colours_where_they_are() {
         let (w, h) = (64, 36);
-        let pixels = (0..w * h).map(|i| if i % w < w / 2 { egui::Color32::from_rgb(200, 0, 0) } else { egui::Color32::from_rgb(0, 0, 200) }).collect();
-        let glow = glow_colors(&egui::ColorImage { size: [w, h], source_size: egui::vec2(w as f32, h as f32), pixels });
+        let pixels = (0..w * h)
+            .map(|i| {
+                if i % w < w / 2 {
+                    egui::Color32::from_rgb(200, 0, 0)
+                } else {
+                    egui::Color32::from_rgb(0, 0, 200)
+                }
+            })
+            .collect();
+        let glow = glow_colors(&egui::ColorImage {
+            size: [w, h],
+            source_size: egui::vec2(w as f32, h as f32),
+            pixels,
+        });
         assert_eq!(glow.len(), GLOW_SIZE[0] * GLOW_SIZE[1]);
         assert_eq!(glow[0], [200.0, 0.0, 0.0]);
         assert_eq!(glow[GLOW_SIZE[0] - 1], [0.0, 0.0, 200.0]);
@@ -951,14 +1194,24 @@ mod tests {
     #[ignore]
     async fn clip_timing_live() {
         let url = std::env::var("YTM_CLIP").expect("YTM_CLIP");
-        let clip = crate::canvas::load(&reqwest::Client::new(), &url, 400).await.unwrap();
+        let clip = crate::canvas::load(&reqwest::Client::new(), &url, 400)
+            .await
+            .unwrap();
         if let Ok(out) = std::env::var("YTM_CLIP_OUT") {
             std::fs::write(out, clip.segments.concat()).unwrap();
         }
         let track = parse_track(find(&clip.init, &["moov"]).unwrap()).unwrap();
-        println!("timescale {} default_duration {} start {}", track.timescale, track.default_duration, track.start);
+        println!(
+            "timescale {} default_duration {} start {}",
+            track.timescale, track.default_duration, track.start
+        );
         let mvhd = find(&clip.init, &["moov", "mvhd"]).unwrap();
-        println!("mvhd v{} timescale {} duration {}", mvhd[0], be32(mvhd, 12).unwrap(), be32(mvhd, 16).unwrap());
+        println!(
+            "mvhd v{} timescale {} duration {}",
+            mvhd[0],
+            be32(mvhd, 12).unwrap(),
+            be32(mvhd, 16).unwrap()
+        );
         if let Some(e) = find(&clip.init, &["moov", "trak", "edts", "elst"]) {
             println!("elst {:?}", &e[..e.len().min(40)]);
         }
@@ -969,7 +1222,9 @@ mod tests {
                 if size < 8 || start + size > seg.len() {
                     break;
                 }
-                let kind = std::str::from_utf8(&seg[start + 4..start + 8]).unwrap_or("?").to_owned();
+                let kind = std::str::from_utf8(&seg[start + 4..start + 8])
+                    .unwrap_or("?")
+                    .to_owned();
                 if kind == "moof" {
                     let mut s = Vec::new();
                     parse_moof(&seg[start + 8..start + size], start, &track, &mut s);
@@ -979,7 +1234,16 @@ mod tests {
                     let tfdt = find(traf, &["tfdt"]).unwrap();
                     let mut pts: Vec<f64> = s.iter().map(|x| x.pts).collect();
                     pts.sort_by(f64::total_cmp);
-                    println!("moof: tfhd flags {:#x} trun flags {:#x} tfdt v{} {:?}  {} samples, pts {:.3}..{:.3}", be32(tfhd, 0).unwrap() & 0xffffff, be32(trun, 0).unwrap() & 0xffffff, tfdt[0], &tfdt[4..], s.len(), pts.first().unwrap_or(&0.0), pts.last().unwrap_or(&0.0));
+                    println!(
+                        "moof: tfhd flags {:#x} trun flags {:#x} tfdt v{} {:?}  {} samples, pts {:.3}..{:.3}",
+                        be32(tfhd, 0).unwrap() & 0xffffff,
+                        be32(trun, 0).unwrap() & 0xffffff,
+                        tfdt[0],
+                        &tfdt[4..],
+                        s.len(),
+                        pts.first().unwrap_or(&0.0),
+                        pts.last().unwrap_or(&0.0)
+                    );
                     all.extend(s);
                 } else {
                     println!("box {kind} {size}");
@@ -990,10 +1254,27 @@ mod tests {
         let mut pts: Vec<f64> = all.iter().map(|s| s.pts).collect();
         pts.sort_by(f64::total_cmp);
         let gaps: Vec<f64> = pts.windows(2).map(|w| w[1] - w[0]).collect();
-        let big: Vec<(usize, f64)> = gaps.iter().copied().enumerate().filter(|(_, g)| *g > 0.06).collect();
+        let big: Vec<(usize, f64)> = gaps
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|(_, g)| *g > 0.06)
+            .collect();
         let (times, length) = loop_times(&pts);
-        println!("played: {:.3}..{:.3}, loops every {length:.3} s", times.iter().cloned().fold(f64::MAX, f64::min), times.iter().cloned().fold(0.0, f64::max));
-        println!("{} frames, pts {:.3}..{:.3}; step min {:.4} max {:.4}; big steps {:?}", pts.len(), pts[0], pts[pts.len() - 1], gaps.iter().cloned().fold(f64::MAX, f64::min), gaps.iter().cloned().fold(0.0, f64::max), big);
+        println!(
+            "played: {:.3}..{:.3}, loops every {length:.3} s",
+            times.iter().cloned().fold(f64::MAX, f64::min),
+            times.iter().cloned().fold(0.0, f64::max)
+        );
+        println!(
+            "{} frames, pts {:.3}..{:.3}; step min {:.4} max {:.4}; big steps {:?}",
+            pts.len(),
+            pts[0],
+            pts[pts.len() - 1],
+            gaps.iter().cloned().fold(f64::MAX, f64::min),
+            gaps.iter().cloned().fold(0.0, f64::max),
+            big
+        );
     }
 
     /// `YTM_CLIP_FILE=<saved clip> YTM_CLIP_SIG=<out> cargo test --release -- --ignored clip_order_live --nocapture`:
@@ -1004,7 +1285,10 @@ mod tests {
     fn clip_order_live() {
         let file = std::fs::read(std::env::var("YTM_CLIP_FILE").unwrap()).unwrap();
         let track = parse_track(find(&file, &["moov"]).unwrap()).unwrap();
-        let samples: Vec<(Vec<u8>, f64)> = parse_fragment(&file, &track).into_iter().map(|s| (annex_b(&file[s.at..s.at + s.size], track.nal_len), s.pts)).collect();
+        let samples: Vec<(Vec<u8>, f64)> = parse_fragment(&file, &track)
+            .into_iter()
+            .map(|s| (annex_b(&file[s.at..s.at + s.size], track.nal_len), s.pts))
+            .collect();
         let (times, _) = loop_times(&samples.iter().map(|s| s.1).collect::<Vec<_>>());
         let mut decoder = new_decoder(&track).unwrap();
         let mut pending: BinaryHeap<Pts> = BinaryHeap::new();
@@ -1015,7 +1299,12 @@ mod tests {
             let ys = yuv.strides().0;
             for by in 0..16 {
                 for bx in 0..16 {
-                    let (x0, x1, y0, y1) = (bx * w / 16, (bx + 1) * w / 16, by * h / 16, (by + 1) * h / 16);
+                    let (x0, x1, y0, y1) = (
+                        bx * w / 16,
+                        (bx + 1) * w / 16,
+                        by * h / 16,
+                        (by + 1) * h / 16,
+                    );
                     let mut sum = 0u64;
                     for y in y0..y1 {
                         for x in x0..x1 {
@@ -1028,8 +1317,12 @@ mod tests {
         };
         for ((data, _), t) in samples.iter().zip(&times) {
             pending.push(Pts(*t));
-            let Ok(Some(yuv)) = decoder.decode(data) else { continue };
-            let Some(Pts(t)) = pending.pop() else { continue };
+            let Ok(Some(yuv)) = decoder.decode(data) else {
+                continue;
+            };
+            let Some(Pts(t)) = pending.pop() else {
+                continue;
+            };
             sig(&yuv, &mut out);
             shown.push(t);
         }
@@ -1040,7 +1333,12 @@ mod tests {
         }
         std::fs::write(std::env::var("YTM_CLIP_SIG").unwrap(), &out).unwrap();
         let backwards = shown.windows(2).filter(|w| w[1] < w[0]).count();
-        println!("{} samples in, {} frames out; times going backwards {backwards}; first {:?}", samples.len(), shown.len(), &shown[..shown.len().min(6)]);
+        println!(
+            "{} samples in, {} frames out; times going backwards {backwards}; first {:?}",
+            samples.len(),
+            shown.len(),
+            &shown[..shown.len().min(6)]
+        );
     }
 
     #[test]
@@ -1066,10 +1364,20 @@ mod tests {
         let second = boxed(b"trun", &u32s(&[0, 3]));
         let traf = boxed(b"traf", &[tfhd, tfdt, first, second].concat());
         let moof = boxed(b"moof", &traf);
-        let track = Track { params: vec![], nal_len: 4, timescale: 30, default_duration: 0, start: 0, colors: Colors::default() };
+        let track = Track {
+            params: vec![],
+            nal_len: 4,
+            timescale: 30,
+            default_duration: 0,
+            start: 0,
+            colors: Colors::default(),
+        };
         let samples = parse_fragment(&moof, &track);
         assert_eq!(samples.len(), 5);
-        assert_eq!(samples.iter().map(|s| s.at).collect::<Vec<_>>(), [200, 210, 220, 230, 240]);
+        assert_eq!(
+            samples.iter().map(|s| s.at).collect::<Vec<_>>(),
+            [200, 210, 220, 230, 240]
+        );
         assert!((samples[4].pts - 4.0 / 30.0).abs() < 1e-9);
     }
 
@@ -1078,9 +1386,23 @@ mod tests {
         // A 4×4 frame through the real decoder would need a whole H.264 stream; the
         // conversion is checked on its own against the full-size one instead.
         let (w, h) = (64usize, 32usize);
-        let mut enc = openh264::encoder::Encoder::with_api_config(OpenH264API::from_source(), openh264::encoder::EncoderConfig::new()).unwrap();
-        let rgb: Vec<u8> = (0..w * h).flat_map(|i| if i % w < w / 2 { [220u8, 40, 30] } else { [30, 60, 200] }).collect();
-        let yuv = openh264::formats::YUVBuffer::from_rgb_source(openh264::formats::RgbSliceU8::new(&rgb, (w, h)));
+        let mut enc = openh264::encoder::Encoder::with_api_config(
+            OpenH264API::from_source(),
+            openh264::encoder::EncoderConfig::new(),
+        )
+        .unwrap();
+        let rgb: Vec<u8> = (0..w * h)
+            .flat_map(|i| {
+                if i % w < w / 2 {
+                    [220u8, 40, 30]
+                } else {
+                    [30, 60, 200]
+                }
+            })
+            .collect();
+        let yuv = openh264::formats::YUVBuffer::from_rgb_source(
+            openh264::formats::RgbSliceU8::new(&rgb, (w, h)),
+        );
         let stream = enc.encode(&yuv).unwrap().to_vec();
         let mut dec = Decoder::new().unwrap();
         let frame = dec.decode(&stream).unwrap().expect("a frame");
@@ -1088,26 +1410,52 @@ mod tests {
         let half = scaled_image(&frame, 2, Colors::default());
         assert_eq!(half.size, [w / 2, h / 2]);
         assert_eq!(scaled_image(&frame, 1, Colors::default()).size, [w, h]);
-        let near = |a: egui::Color32, b: egui::Color32| a.to_array().iter().zip(b.to_array()).all(|(x, y)| (*x as i32 - y as i32).abs() <= 4);
+        let near = |a: egui::Color32, b: egui::Color32| {
+            a.to_array()
+                .iter()
+                .zip(b.to_array())
+                .all(|(x, y)| (*x as i32 - y as i32).abs() <= 4)
+        };
         for (x, y) in [(4, 4), (28, 10), (40, 12), (60, 28)] {
-            assert!(near(half.pixels[(y / 2) * (w / 2) + x / 2], full.pixels[y * w + x]), "at {x},{y}");
+            assert!(
+                near(
+                    half.pixels[(y / 2) * (w / 2) + x / 2],
+                    full.pixels[y * w + x]
+                ),
+                "at {x},{y}"
+            );
         }
     }
 
     // SPS NAL units from YouTube's H.264 (a 360p Main and a 1080p High stream), which say
     // TV range and BT.709.
-    const SPS_360: [u8; 29] = [0x67, 0x4d, 0x40, 0x1e, 0xe8, 0x80, 0x50, 0x17, 0xfc, 0xb8, 0x0b, 0x50, 0x10, 0x10, 0x14, 0x00, 0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0xc8, 0x3c, 0x58, 0xb4, 0x48];
-    const SPS_1080: [u8; 30] = [0x67, 0x64, 0x00, 0x28, 0xac, 0xd1, 0x00, 0x78, 0x02, 0x27, 0xe5, 0xc0, 0x5a, 0x80, 0x80, 0x80, 0xa0, 0x00, 0x00, 0x03, 0x00, 0x20, 0x00, 0x00, 0x06, 0x41, 0xe3, 0x06, 0x22, 0x40];
+    const SPS_360: [u8; 29] = [
+        0x67, 0x4d, 0x40, 0x1e, 0xe8, 0x80, 0x50, 0x17, 0xfc, 0xb8, 0x0b, 0x50, 0x10, 0x10, 0x14,
+        0x00, 0x00, 0x03, 0x00, 0x04, 0x00, 0x00, 0x03, 0x00, 0xc8, 0x3c, 0x58, 0xb4, 0x48,
+    ];
+    const SPS_1080: [u8; 30] = [
+        0x67, 0x64, 0x00, 0x28, 0xac, 0xd1, 0x00, 0x78, 0x02, 0x27, 0xe5, 0xc0, 0x5a, 0x80, 0x80,
+        0x80, 0xa0, 0x00, 0x00, 0x03, 0x00, 0x20, 0x00, 0x00, 0x06, 0x41, 0xe3, 0x06, 0x22, 0x40,
+    ];
 
     #[test]
     fn a_streams_header_says_what_range_and_matrix_its_colours_are_in() {
-        let tv_709 = Colors { full_range: false, bt601: false };
+        let tv_709 = Colors {
+            full_range: false,
+            bt601: false,
+        };
         assert_eq!(sps_colors(&SPS_360), Some(tv_709));
         assert_eq!(sps_colors(&SPS_1080), Some(tv_709));
         // The same header with its full-range bit set.
         let mut full = SPS_360;
         full[11] |= 0x20;
-        assert_eq!(sps_colors(&full), Some(Colors { full_range: true, bt601: false }));
+        assert_eq!(
+            sps_colors(&full),
+            Some(Colors {
+                full_range: true,
+                bt601: false
+            })
+        );
         // Cut off before it gets there; not an SPS at all.
         assert_eq!(sps_colors(&SPS_360[..8]), None);
         assert_eq!(sps_colors(&[0x68, 0xee, 0x3c, 0x80]), None);
@@ -1123,7 +1471,11 @@ mod tests {
         let [r, g, b, _] = tv.rgb(63, 102, 240).to_array();
         assert!(r >= 253 && g <= 2 && b <= 2, "{r} {g} {b}");
         // Full range is as it was.
-        let full = Colors { full_range: true, bt601: true }.to_rgb();
+        let full = Colors {
+            full_range: true,
+            bt601: true,
+        }
+        .to_rgb();
         assert_eq!(full.rgb(0, 128, 128), egui::Color32::BLACK);
         assert_eq!(full.rgb(255, 128, 128), egui::Color32::WHITE);
     }
@@ -1138,7 +1490,13 @@ mod tests {
 
     #[test]
     fn any_jump_outside_whats_decoded_starts_over_where_the_clock_is() {
-        let fragments: Vec<Fragment> = (0..5).map(|i| Fragment { offset: i * 100, size: 100, start: i as f64 * 6.0 }).collect();
+        let fragments: Vec<Fragment> = (0..5)
+            .map(|i| Fragment {
+                offset: i * 100,
+                size: 100,
+                start: i as f64 * 6.0,
+            })
+            .collect();
         // Playing along in fragment 1, frames ready from 7 s.
         assert_eq!(seek_target(&fragments, 1, 7.0, 7.0), None);
         // A skip of a few seconds on, into the next fragment: from there, not decoding
@@ -1155,7 +1513,12 @@ mod tests {
     #[test]
     fn only_pictures_nothing_is_made_from_can_be_left_out() {
         // Length-prefixed NAL units: a header byte each (ref_idc in bits 5-6, type below).
-        let sample = |headers: &[u8]| headers.iter().flat_map(|&h| [0, 0, 0, 2, h, 0xAA]).collect::<Vec<u8>>();
+        let sample = |headers: &[u8]| {
+            headers
+                .iter()
+                .flat_map(|&h| [0, 0, 0, 2, h, 0xAA])
+                .collect::<Vec<u8>>()
+        };
         assert!(disposable(&sample(&[0x01]), 4)); // a B slice nothing refers to
         assert!(!disposable(&sample(&[0x21]), 4)); // a slice that's referred to
         assert!(!disposable(&sample(&[0x65]), 4)); // the picture a fragment starts from
@@ -1170,7 +1533,21 @@ mod tests {
         sidx.extend_from_slice(&[0, 0, 0, 2]);
         sidx.extend(u32s(&[500, 5000, 0, 700, 4000, 0]));
         let f = parse_index(&sidx, 100).unwrap();
-        assert_eq!(f, [Fragment { offset: 110, size: 500, start: 0.0 }, Fragment { offset: 610, size: 700, start: 5.0 }]);
+        assert_eq!(
+            f,
+            [
+                Fragment {
+                    offset: 110,
+                    size: 500,
+                    start: 0.0
+                },
+                Fragment {
+                    offset: 610,
+                    size: 700,
+                    start: 5.0
+                }
+            ]
+        );
         assert_eq!(fragment_at(&f, 0.0), 0);
         assert_eq!(fragment_at(&f, 4.9), 0);
         assert_eq!(fragment_at(&f, 5.0), 1);
@@ -1188,7 +1565,21 @@ mod tests {
         let moof = boxed(b"moof", &traf);
         let samples = parse_fragment(&moof, &track());
         // First: decode time 0 + 80 - start 80. Second: decode time 40 + 120 - 80.
-        assert_eq!(samples, [Sample { at: 500, size: 10, pts: 0.0 }, Sample { at: 510, size: 20, pts: 0.08 }]);
+        assert_eq!(
+            samples,
+            [
+                Sample {
+                    at: 500,
+                    size: 10,
+                    pts: 0.0
+                },
+                Sample {
+                    at: 510,
+                    size: 20,
+                    pts: 0.08
+                }
+            ]
+        );
     }
 
     #[test]
@@ -1204,29 +1595,62 @@ mod tests {
         for p in [0.2, 0.0, 0.1] {
             heap.push(Pts(p));
         }
-        assert_eq!([heap.pop().unwrap().0, heap.pop().unwrap().0, heap.pop().unwrap().0], [0.0, 0.1, 0.2]);
+        assert_eq!(
+            [
+                heap.pop().unwrap().0,
+                heap.pop().unwrap().0,
+                heap.pop().unwrap().0
+            ],
+            [0.0, 0.1, 0.2]
+        );
     }
 
     /// A 160×90 frame, grey inside `inner` (in pixels) and black around it.
     fn framed(inner: egui::Rect) -> egui::ColorImage {
         let (w, h) = (160, 90);
-        let pixels = (0..w * h).map(|i| if inner.contains(egui::pos2((i % w) as f32 + 0.5, (i / w) as f32 + 0.5)) { egui::Color32::from_gray(120) } else { egui::Color32::BLACK }).collect();
-        egui::ColorImage { size: [w, h], source_size: egui::vec2(w as f32, h as f32), pixels }
+        let pixels = (0..w * h)
+            .map(|i| {
+                if inner.contains(egui::pos2((i % w) as f32 + 0.5, (i / w) as f32 + 0.5)) {
+                    egui::Color32::from_gray(120)
+                } else {
+                    egui::Color32::BLACK
+                }
+            })
+            .collect();
+        egui::ColorImage {
+            size: [w, h],
+            source_size: egui::vec2(w as f32, h as f32),
+            pixels,
+        }
     }
 
     #[test]
     fn a_4_3_video_sent_as_16_9_has_its_side_bars_found() {
         // 120 of 160 wide: 20 px bars each side, plus 2 for their edge.
-        let uv = content_uv(&framed(egui::Rect::from_min_max(egui::pos2(20.0, 0.0), egui::pos2(140.0, 90.0)))).unwrap();
-        assert!((uv.left() - 22.0 / 160.0).abs() < 1e-4 && (uv.right() - 138.0 / 160.0).abs() < 1e-4, "{uv:?}");
+        let uv = content_uv(&framed(egui::Rect::from_min_max(
+            egui::pos2(20.0, 0.0),
+            egui::pos2(140.0, 90.0),
+        )))
+        .unwrap();
+        assert!(
+            (uv.left() - 22.0 / 160.0).abs() < 1e-4 && (uv.right() - 138.0 / 160.0).abs() < 1e-4,
+            "{uv:?}"
+        );
         assert_eq!((uv.top(), uv.bottom()), (0.0, 1.0));
     }
 
     #[test]
     fn darkness_at_one_edge_or_all_over_isnt_bars() {
         // Dark down the left only: a dark scene, so nothing is cut.
-        let uv = content_uv(&framed(egui::Rect::from_min_max(egui::pos2(30.0, 0.0), egui::pos2(160.0, 90.0)))).unwrap();
-        assert_eq!(uv, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)));
+        let uv = content_uv(&framed(egui::Rect::from_min_max(
+            egui::pos2(30.0, 0.0),
+            egui::pos2(160.0, 90.0),
+        )))
+        .unwrap();
+        assert_eq!(
+            uv,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
+        );
         // All black: can't tell.
         assert_eq!(content_uv(&framed(egui::Rect::NOTHING)), None);
     }
