@@ -88,6 +88,13 @@ pub struct FastubeApp {
     /// Set by the custom title bar's close button: the next ui pass hides
     /// the window to the tray (playback keeps going).
     pub hide_to_tray: bool,
+    /// The song-recognition run (one 15 s window per chip click).
+    pub recognize: crate::state::recognize::Recognizer,
+    /// True while a loopback window has the player paused; the resume
+    /// fires when the window ends (or the run is cancelled).
+    paused_for_recognition: bool,
+    /// WASAPI device names for the settings pickers, cached.
+    pub audio_devices: Option<crate::recognize::Devices>,
 }
 
 impl Default for FastubeApp {
@@ -172,6 +179,9 @@ impl FastubeApp {
             tray,
             exiting: false,
             hide_to_tray: false,
+            recognize: crate::state::recognize::Recognizer::default(),
+            paused_for_recognition: false,
+            audio_devices: None,
         }
     }
 
@@ -653,6 +663,81 @@ impl FastubeApp {
         }
     }
 
+    /// Drains the recognition run: live bars, phase moves, and the
+    /// verdict. A match fills the search field and runs the search
+    /// exactly the way pressing Enter does (the debounce clock is
+    /// backdated, so maybe_search sends it this same pass).
+    fn poll_recognize(&mut self, ctx: &egui::Context) {
+        match self.recognize.poll() {
+            Some(crate::state::recognize::Signal::Found(query)) => {
+                self.nav.search_text = query.clone();
+                self.prev_search = query;
+                self.search_edited = Some(Instant::now() - SEARCH_DEBOUNCE);
+                if !matches!(self.nav.route, Route::Search) {
+                    self.nav.go(Route::Search);
+                }
+                self.resume_after_recognition();
+            }
+            Some(crate::state::recognize::Signal::WindowEnded) => {
+                self.resume_after_recognition();
+            }
+            None => {}
+        }
+        // The strip animates: keep the frames coming faster than the
+        // idle poll would.
+        if self.recognize.busy() {
+            ctx.request_repaint_after(Duration::from_millis(33));
+        }
+    }
+
+    /// Playback resumes once the loopback window is over.
+    fn resume_after_recognition(&mut self) {
+        if self.paused_for_recognition {
+            self.paused_for_recognition = false;
+            if let Some(player) = &mut self.player {
+                player.resume();
+            }
+        }
+    }
+
+    /// A listen chip: one capture window off the selected device. A
+    /// loopback run pauses our own playback first, so the fingerprint
+    /// hears only what plays elsewhere.
+    pub fn start_recognition(&mut self, source: crate::recognize::Source) {
+        if self.recognize.busy() || self.jobs.is_none() {
+            return;
+        }
+        if source.is_loopback()
+            && let Some(player) = &mut self.player
+            && player.status().playing
+        {
+            player.pause();
+            self.paused_for_recognition = true;
+        }
+        let http = self.client.clone();
+        let key = self.settings.get().audd_api_key.trim().to_owned();
+        self.recognize
+            .start(source, http, (!key.is_empty()).then_some(key));
+    }
+
+    /// The chip click while listening: end the run, resume what the
+    /// window paused.
+    pub fn cancel_recognition(&mut self) {
+        if self.recognize.cancel() {
+            self.resume_after_recognition();
+        }
+    }
+
+    /// The chip click on "Nothing found": put the pill back.
+    pub fn dismiss_recognition(&mut self) {
+        self.recognize.dismiss();
+    }
+
+    /// The settings pickers' device list (a few ms of WASAPI walking).
+    pub fn refresh_audio_devices(&mut self) {
+        self.audio_devices = Some(crate::recognize::list_devices());
+    }
+
     /// The accent the UI paints with: artwork-derived when the dynamic
     /// switch is on, the user's default purple otherwise.
     pub fn accent(&self) -> Color32 {
@@ -1027,6 +1112,7 @@ impl eframe::App for FastubeApp {
         }
         self.drain_tray(ctx);
         self.poll_signin();
+        self.poll_recognize(ctx);
         self.maybe_search();
         self.ensure_playlists();
         self.drain_jobs(ctx);

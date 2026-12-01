@@ -14,6 +14,7 @@ pub mod http_source;
 pub mod innertube;
 pub mod library;
 pub mod models;
+pub mod recognize;
 pub mod resolver;
 pub mod session;
 
