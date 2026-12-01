@@ -6,28 +6,25 @@
 use anyhow::Context as _;
 use image::{Rgba, RgbaImage, imageops::FilterType};
 
-const SIZE: u32 = 256;
+/// One big render, Lanczos down per size (the magick recipe: -density 384 + resize).
+const MASTER: u32 = 1024;
+/// The sizes the .ico carries.
+const ICO_SIZES: [u32; 8] = [256, 64, 48, 40, 32, 24, 20, 16];
 /// The radial gradient's darkest stop: what the badge's corners fill with, so a badge
 /// cut to a circle has no see-through notches.
 const BADGE_FILL: [u8; 3] = [0x2E, 0x10, 0x65];
 
 fn main() -> anyhow::Result<()> {
     let svg = std::fs::read("assets/icon/icon.svg")?;
-    let img = render(&svg, SIZE)?;
+    let master = render(&svg, MASTER)?;
+    let img = image::imageops::resize(&master, 256, 256, FilterType::Lanczos3);
     img.save("assets/icon/icon.png")?;
 
     // The .ico: one PNG blob per size, in an ICO container (Vista+ reads PNG entries).
-    let mut sizes = vec![SIZE];
-    for s in [128u32, 64, 48, 32, 16] {
-        sizes.push(s);
-    }
+    let sizes = ICO_SIZES.to_vec();
     let mut blobs = Vec::new();
     for s in &sizes {
-        let scaled = if *s == SIZE {
-            img.clone()
-        } else {
-            image::imageops::resize(&img, *s, *s, FilterType::Lanczos3)
-        };
+        let scaled = image::imageops::resize(&master, *s, *s, FilterType::Lanczos3);
         let mut png = std::io::Cursor::new(Vec::new());
         scaled.write_to(&mut png, image::ImageFormat::Png)?;
         blobs.push(png.into_inner());
@@ -54,12 +51,17 @@ fn main() -> anyhow::Result<()> {
     }
     std::fs::write("assets/icon/icon.ico", ico)?;
 
-    // The badge: the same square, corners filled from the gradient's dark stop.
-    let mut badge = render(&svg, 128)?;
+    // The badge: the same square, corners filled from the gradient's dark stop. The
+    // YT Music variant (upstream's) gets its badge from its own SVG, same way.
+    let mut badge = image::imageops::resize(&master, 128, 128, FilterType::Lanczos3);
     flatten_transparent(&mut badge);
     badge.save("assets/badge/classic.png")?;
+    let official = std::fs::read("assets/icon/variants/official.svg")?;
+    let mut badge = render(&official, 128)?;
+    flatten_transparent(&mut badge);
+    badge.save("assets/badge/official.png")?;
     println!(
-        "wrote assets/icon/icon.png, assets/icon/icon.ico ({} sizes) and assets/badge/classic.png",
+        "wrote assets/icon/icon.png, assets/icon/icon.ico ({} sizes) and the classic + official badges",
         sizes.len()
     );
     Ok(())

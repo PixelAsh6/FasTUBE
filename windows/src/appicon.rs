@@ -39,6 +39,7 @@ pub static ALL: &[Variant] = &[
         ico: include_bytes!("../assets/icon/icon.ico"),
         badge: include_bytes!("../assets/badge/classic.png"),
     },
+    variant!("official", "YT Music"),
     variant!("smilering", "Smile ring"),
     variant!("gear", "Rust gear"),
     variant!("wave", "Waveform"),
