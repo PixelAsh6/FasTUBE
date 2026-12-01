@@ -72,11 +72,7 @@ pub(crate) fn identify(
     }
     let heard = heard(&value);
     match &heard {
-        Some(m) => tracing::info!(
-            "recognize: audd: match \"{}\" - \"{}\"",
-            m.title,
-            m.artist
-        ),
+        Some(m) => tracing::info!("recognize: audd: match \"{}\" - \"{}\"", m.title, m.artist),
         None => tracing::info!(
             "recognize: audd: no match (HTTP {status}): {}",
             body_head(&raw)
