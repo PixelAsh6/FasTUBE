@@ -179,9 +179,13 @@ impl Jobs {
                                     video_id,
                                     stream_url: audio.stream_url,
                                 },
+                                // The id rides along so the app releases
+                                // the resolve's in-flight marker (a
+                                // failed prefetch must not wedge the
+                                // dedupe guard shut).
                                 Err(e) => Msg::Failed {
                                     what: format!("resolve: {e}"),
-                                    video_id: None,
+                                    video_id: Some(video_id),
                                 },
                             }
                         }
