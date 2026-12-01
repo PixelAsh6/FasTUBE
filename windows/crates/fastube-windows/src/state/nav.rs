@@ -180,7 +180,9 @@ mod tests {
         assert_eq!(nav.route, Route::Album("MPREbdisco".into()));
         nav.go(Route::Collection("PLdrive".into()));
         assert!(!nav.can_go_forward());
-        assert!(nav.forward());
+        // A fresh go branches history: nothing to forward into.
+        assert!(!nav.forward());
+        assert!(nav.back());
         assert_eq!(nav.route, Route::Album("MPREbdisco".into()));
         // Mood routes carry params + title; equality covers both.
         nav.go(Route::Mood("AAgB".into(), "Chill".into()));
