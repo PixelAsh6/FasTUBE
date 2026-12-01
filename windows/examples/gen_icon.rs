@@ -1,15 +1,19 @@
-//! Regenerates the app icon from geometry: a dark rounded square with an accent "FT",
-//! written as `assets/icon/icon.png` and a multi-size `assets/icon/icon.ico`.
-//! Run: `cargo run --example gen_icon`
+//! Regenerates the app icon from the brand SVG: `assets/icon/icon.svg` rendered as
+//! `assets/icon/icon.png`, a multi-size `assets/icon/icon.ico`, and the square badge
+//! (`assets/badge/classic.png`) with its corners filled from the logo's dark stop.
+//! Run: `cargo run --example gen_icon` (resvg is a dev dependency for this).
 
+use anyhow::Context as _;
 use image::{Rgba, RgbaImage, imageops::FilterType};
 
 const SIZE: u32 = 256;
-const BG: [u8; 3] = [23, 23, 30];
-const ACCENT: [u8; 3] = [101, 5, 153];
+/// The radial gradient's darkest stop: what the badge's corners fill with, so a badge
+/// cut to a circle has no see-through notches.
+const BADGE_FILL: [u8; 3] = [0x2E, 0x10, 0x65];
 
 fn main() -> anyhow::Result<()> {
-    let img = draw(SIZE);
+    let svg = std::fs::read("assets/icon/icon.svg")?;
+    let img = render(&svg, SIZE)?;
     img.save("assets/icon/icon.png")?;
 
     // The .ico: one PNG blob per size, in an ICO container (Vista+ reads PNG entries).
@@ -49,77 +53,78 @@ fn main() -> anyhow::Result<()> {
         ico.extend_from_slice(blob);
     }
     std::fs::write("assets/icon/icon.ico", ico)?;
+
+    // The badge: the same square, corners filled from the gradient's dark stop.
+    let mut badge = render(&svg, 128)?;
+    flatten_transparent(&mut badge);
+    badge.save("assets/badge/classic.png")?;
     println!(
-        "wrote assets/icon/icon.png and assets/icon/icon.ico ({} sizes)",
+        "wrote assets/icon/icon.png, assets/icon/icon.ico ({} sizes) and assets/badge/classic.png",
         sizes.len()
     );
     Ok(())
 }
 
-/// The rounded square with the accent "FT" monogram, one opaque pixel at a time.
-fn draw(size: u32) -> RgbaImage {
-    let mut img = RgbaImage::new(size, size);
-    let scale = |v: f32| v * size as f32 / 256.0;
-    let bg_r = scale(56.0);
-    let bar_r = scale(10.0);
-    // The "FT" monogram: an F on the left, a T on the right, rounded bars.
-    let bars = [
-        // F: spine, top arm, middle arm
-        (scale(78.0), scale(64.0), scale(104.0), scale(192.0)),
-        (scale(78.0), scale(64.0), scale(130.0), scale(88.0)),
-        (scale(78.0), scale(116.0), scale(122.0), scale(112.0)),
-        // T: top bar, spine
-        (scale(140.0), scale(64.0), scale(196.0), scale(88.0)),
-        (scale(154.0), scale(64.0), scale(182.0), scale(192.0)),
-    ];
-    for y in 0..size {
-        for x in 0..size {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            let px = if in_rounded(
-                fx,
-                fy,
-                scale(8.0),
-                scale(8.0),
-                size as f32 - scale(16.0),
-                size as f32 - scale(16.0),
-                bg_r,
-            ) {
-                let in_bar = bars
-                    .iter()
-                    .any(|(x0, y0, x1, y1)| in_rounded(fx, fy, *x0, *y0, *x1, *y1, bar_r));
-                if in_bar {
-                    rgba(ACCENT, 255)
-                } else {
-                    rgba(BG, 255)
-                }
-            } else {
-                Rgba([0, 0, 0, 0])
-            };
-            img.put_pixel(x, y, px);
+/// The SVG, rendered opaque onto transparency at `size`.
+fn render(svg: &[u8], size: u32) -> anyhow::Result<RgbaImage> {
+    let tree = resvg::usvg::Tree::from_data(svg, &Default::default())?;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(size, size).context("a pixmap of that size")?;
+    let scale = size as f32 / tree.size().width();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    let mut out = RgbaImage::new(size, size);
+    for (i, px) in pixmap.pixels().iter().enumerate() {
+        out.put_pixel(
+            (i % size as usize) as u32,
+            (i / size as usize) as u32,
+            Rgba([px.red(), px.green(), px.blue(), px.alpha()]),
+        );
+    }
+    Ok(out)
+}
+
+/// Transparent pixels take the nearest opaque pixel's colour: the badge reads as one
+/// filled square when it's cut to a circle.
+fn flatten_transparent(img: &mut RgbaImage) {
+    let (w, h) = (img.width(), img.height());
+    for y in 0..h {
+        for x in 0..w {
+            if img.get_pixel(x, y).0[3] == 0 {
+                let src = nearest_opaque(img, x, y).unwrap_or(Rgba([
+                    BADGE_FILL[0],
+                    BADGE_FILL[1],
+                    BADGE_FILL[2],
+                    255,
+                ]));
+                img.put_pixel(x, y, src);
+            }
         }
     }
-    img
 }
 
-fn rgba(c: [u8; 3], a: u8) -> Rgba<u8> {
-    Rgba([c[0], c[1], c[2], a])
-}
-
-/// Inside the rounded rectangle with corners at (`x0`,`y0`)-(`x1`,`y1`), radius `r`.
-fn in_rounded(x: f32, y: f32, x0: f32, y0: f32, x1: f32, y1: f32, r: f32) -> bool {
-    if x < x0 || x > x1 || y < y0 || y > y1 {
-        return false;
+/// The nearest pixel with alpha, scanning outward in rings.
+fn nearest_opaque(img: &RgbaImage, x: u32, y: u32) -> Option<Rgba<u8>> {
+    let (w, h) = (img.width(), img.height());
+    for r in 1u32..=(w.max(h) + 1) {
+        let ri = r as i32;
+        for dy in -ri..=ri {
+            for dx in -ri..=ri {
+                if dx.abs() != ri && dy.abs() != ri {
+                    continue;
+                }
+                let (nx, ny) = (x as i32 + dx, y as i32 + dy);
+                if nx < 0 || ny < 0 || nx >= w as i32 || ny >= h as i32 {
+                    continue;
+                }
+                let p = *img.get_pixel(nx as u32, ny as u32);
+                if p.0[3] != 0 {
+                    return Some(p);
+                }
+            }
+        }
     }
-    let (cx, cy) = if x < x0 + r && y < y0 + r {
-        (x0 + r, y0 + r)
-    } else if x > x1 - r && y < y0 + r {
-        (x1 - r, y0 + r)
-    } else if x < x0 + r && y > y1 - r {
-        (x0 + r, y1 - r)
-    } else if x > x1 - r && y > y1 - r {
-        (x1 - r, y1 - r)
-    } else {
-        return true;
-    };
-    (x - cx).powi(2) + (y - cy).powi(2) <= r * r
+    None
 }

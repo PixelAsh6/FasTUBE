@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <radialGradient id="yt-purple" cx="50%" cy="50%" r="68%">
+      <stop offset="0%" stop-color="#2E1065" />
+      <stop offset="55%" stop-color="#6B21A8" />
+      <stop offset="100%" stop-color="#C084FC" />
+    </radialGradient>
+  </defs>
+
+  
+  <path transform="translate(8, 8) scale(10)" fill="url(#yt-purple)" d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814z" />
+
+  <g fill="#FFFFFF">
+    
+    <polygon points="42,66 54,66 118,194 106,194" />
+
+    
+    <path fill-rule="evenodd" d="M 64 66 H 192 L 128 194 Z
+         M 101.44 70.16 H 128 V 78.24 H 109.52 V 91.52 H 124.54 V 99.61 H 109.52 V 112.89 H 134.93 V 70.16 H 143.02 V 112.89 H 154.56 V 132.50
+         H 146.48 V 120.98 H 132.04 V 132.50 H 123.96 V 120.98 H 109.52 V 132.50 H 101.44 Z" />
+
+    
+    <polygon points="202,66 214,66 150,194 138,194" />
+  </g>
+</svg>
