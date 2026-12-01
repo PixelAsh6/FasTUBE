@@ -580,6 +580,16 @@ impl App {
                     && i.events.iter().any(|e| matches!(e, egui::Event::Key { key: which, pressed: true, repeat: false, modifiers, .. } if *which == key &&!modifiers.ctrl && !modifiers.alt && !modifiers.command))
             };
             let ctrl = |key| !editing && i.modifiers.ctrl && i.key_pressed(key);
+            // Shift+arrows, the keyboard's own media row: nothing opens while they're
+            // held, and they don't move a text cursor.
+            let shift = |key| {
+                !editing
+                    && i.modifiers.shift
+                    && !i.modifiers.ctrl
+                    && !i.modifiers.alt
+                    && !i.modifiers.command
+                    && i.key_pressed(key)
+            };
             (
                 k(egui::Key::Space),
                 (!backup_prompt_open && i.pointer.button_pressed(egui::PointerButton::Extra1))
@@ -595,6 +605,10 @@ impl App {
                 i.key_pressed(egui::Key::Escape),
                 ctrl(egui::Key::ArrowUp),
                 ctrl(egui::Key::ArrowDown),
+                shift(egui::Key::ArrowUp),
+                shift(egui::Key::ArrowRight),
+                shift(egui::Key::ArrowLeft),
+                shift(egui::Key::ArrowDown),
                 // Once per press: holding it doesn't flip back and forth.
                 i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::M, pressed: true, repeat: false, modifiers, .. } if modifiers.ctrl)),
                 // Once per press too: holding it doesn't fire a request every repeat.
@@ -620,6 +634,10 @@ impl App {
             esc,
             vol_up,
             vol_down,
+            sh_play,
+            sh_next,
+            sh_prev,
+            sh_device,
             mini,
             refresh,
             quit,
@@ -718,6 +736,39 @@ impl App {
         if vol_up || vol_down {
             self.nudge_volume(vol_up);
         }
+        if sh_play {
+            self.toggle();
+        }
+        if sh_next {
+            self.next();
+        }
+        if sh_prev {
+            self.prev();
+        }
+        if sh_device {
+            self.toggle_pinned_device();
+        }
+    }
+
+    /// Shift+Down: jump between the two pinned devices (Settings › Playback pins
+    /// them). The pin the app isn't playing through wins.
+    pub(super) fn toggle_pinned_device(&mut self) {
+        let (Some(a), Some(b)) = (self.pinned_a.clone(), self.pinned_b.clone()) else {
+            return;
+        };
+        let to = if self
+            .output_device
+            .as_ref()
+            .is_some_and(|(id, _)| *id == a.0)
+        {
+            b
+        } else {
+            a
+        };
+        self.audio
+            .send(crate::audio::AudioCmd::SetDevice(Some(to.0.clone())));
+        self.output_device = Some(to.clone());
+        self.toast(crate::tr!("settings-pinned-switched", name = to.1.as_str()));
     }
 
     /// The side lyrics panel (L, and the bar's button); with Now playing open, its tab.

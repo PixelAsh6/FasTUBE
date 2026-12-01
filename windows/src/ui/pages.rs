@@ -3325,6 +3325,17 @@ fn settings_playback(app: &mut App, ui: &mut Ui) {
         setting_row(ui, tr!("settings-output-device"), Some(desc), |ui| {
             output_device_picker(app, ui);
         });
+        divider(ui);
+        setting_row(
+            ui,
+            tr!("settings-pinned-devices"),
+            Some(tr!("settings-pinned-devices-desc")),
+            |ui| {
+                pinned_device_picker(app, ui, Slot::A);
+                ui.add_space(8.0);
+                pinned_device_picker(app, ui, Slot::B);
+            },
+        );
     });
     settings_equalizer(app, ui);
     settings_tempo(app, ui);
@@ -5582,6 +5593,66 @@ fn output_device_picker(app: &mut App, ui: &mut Ui) {
     };
     let btn = dropdown_button(ui, &current, 210.0, tr!("settings-output-device"));
     output_device_menu(app, &btn, widgets::menu_popup(&btn), 340.0);
+}
+
+/// Which of the two pins a picker edits.
+#[derive(Clone, Copy, PartialEq)]
+enum Slot {
+    A,
+    B,
+}
+
+/// The picker for a pinned device (Settings › Playback): the sound cards alone,
+/// and None to unpin. Shift+Down jumps between the two pins.
+fn pinned_device_picker(app: &mut App, ui: &mut Ui, slot: Slot) {
+    let picked = match slot {
+        Slot::A => &app.pinned_a,
+        Slot::B => &app.pinned_b,
+    };
+    let label = match slot {
+        Slot::A => tr!("settings-pin-a"),
+        Slot::B => tr!("settings-pin-b"),
+    };
+    let current = match picked {
+        None => tr!("settings-pin-none").to_owned(),
+        Some((id, name)) => match app
+            .output_devices
+            .iter()
+            .map(|d| (&d.id, &d.name))
+            .find(|(d, _)| *d == id)
+        {
+            Some((_, n)) => device_label(id, n),
+            None if app.output_devices.is_empty() => device_label(id, name),
+            None => tr!("settings-not-connected", name = device_label(id, name)),
+        },
+    };
+    let btn = dropdown_button(ui, &current, 160.0, label);
+    if btn.clicked() {
+        app.output_devices = crate::audio::output_devices(None);
+    }
+    let mut pick: Option<Option<(String, String)>> = None;
+    widgets::menu_popup(&btn).show(|ui| {
+        widgets::menu_body(ui, 300.0);
+        dropdown_list(ui, 300.0, |ui| {
+            if option_row(ui, tr!("settings-pin-none"), picked.is_none()).clicked() {
+                pick = Some(None);
+                ui.close();
+            }
+            for d in &app.output_devices {
+                let checked = picked.as_ref().is_some_and(|(cur, _)| cur == &d.id);
+                if option_row(ui, &d.name, checked).clicked() {
+                    pick = Some(Some((d.id.clone(), d.name.clone())));
+                    ui.close();
+                }
+            }
+        });
+    });
+    if let Some(pick) = pick {
+        match slot {
+            Slot::A => app.pinned_a = pick.clone(),
+            Slot::B => app.pinned_b = pick.clone(),
+        }
+    }
 }
 
 /// The output devices to pick from in `popup` (opened by `btn`): the system default, then

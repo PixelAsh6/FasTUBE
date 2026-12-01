@@ -893,6 +893,12 @@ struct Output {
     /// Set by the device's error callback.
     lost: Arc<AtomicBool>,
     checked: Instant,
+    /// Failed open attempts in a row for the picked device; the next try waits
+    /// `device_retry_delay` of this. 0 = playing fine.
+    attempt: u32,
+    /// The user has been told the picked device isn't playing (once per run of
+    /// failures, not once a second).
+    toast_sent: bool,
 }
 
 impl Output {
@@ -920,6 +926,8 @@ impl Output {
             preferred,
             lost,
             checked: Instant::now(),
+            attempt: 0,
+            toast_sent: false,
         };
         (output, found)
     }
@@ -1010,6 +1018,8 @@ impl Output {
         log::info!("audio: output device {:?} at {} Hz", id, rate);
         self.sink = Some(sink);
         self.device = id;
+        self.attempt = 0;
+        self.toast_sent = false;
         true
     }
 
@@ -1250,6 +1260,31 @@ impl Drop for Bridge {
 
 /// How often to look for a new default device while playing.
 const DEVICE_CHECK: Duration = Duration::from_secs(1);
+
+/// How long the next try for the picked device waits, by the failures in a row so
+/// far: 1 s, then 2 s, then 5 s, then 30 s for every try after. A device that
+/// isn't there shouldn't be knocked on once a second.
+fn device_retry_delay(attempt: u32) -> Duration {
+    match attempt {
+        0 | 1 => Duration::from_secs(1),
+        2 => Duration::from_secs(2),
+        3 => Duration::from_secs(5),
+        _ => Duration::from_secs(30),
+    }
+}
+
+/// A failed open of the picked device: counts toward the backoff and tells the
+/// user once. True when this failure was the first of its run.
+fn note_open_failed(output: &mut Output, events: &Sender<AudioEvent>) -> bool {
+    output.attempt = output.attempt.saturating_add(1);
+    let first = !std::mem::replace(&mut output.toast_sent, true);
+    if first && output.preferred.is_some() {
+        let _ = events.send(AudioEvent::Error(
+            crate::tr!("audio-device-missing").to_owned(),
+        ));
+    }
+    first
+}
 
 /// How long nothing plays before the output device is let go. An open stream counts as
 /// audio playing to the OS (on Windows it keeps the computer from sleeping), even paused.
@@ -1813,7 +1848,10 @@ fn run(
             }
             Ok(AudioCmd::DeviceLost) => {
                 let was = output.device.clone();
-                output.open(tx.clone(), &status);
+                let ok = output.open(tx.clone(), &status);
+                if !ok && output.preferred.is_some() {
+                    note_open_failed(&mut output, &events);
+                }
                 // The device itself went away, not a hiccup on the same one: pause, as
                 // unplugging headphones does, rather than carry on out of the speakers.
                 if output.device != was
@@ -1833,12 +1871,18 @@ fn run(
             }
             Ok(AudioCmd::SetDevice(id)) => {
                 log::info!("audio: output device set to {id:?}");
-                output.preferred = id;
+                output.preferred = id.clone();
+                // The pick starts from no failures: it hasn't been tried yet.
+                output.attempt = 0;
+                output.toast_sent = false;
                 // A device let go while idle opens again with the next song.
                 if (output.is_open() || idle_since.is_none())
                     && (!output.is_open() || output.default_changed())
                 {
-                    output.open(tx.clone(), &status);
+                    let ok = output.open(tx.clone(), &status);
+                    if !ok && id.is_some() {
+                        note_open_failed(&mut output, &events);
+                    }
                 }
             }
             Ok(AudioCmd::Volume | AudioCmd::Refresh) => {
@@ -1896,15 +1940,26 @@ fn run(
             player.pause();
             fading.iter().for_each(|f| f.player.pause());
         }
-        // Follow the default device while playing (headphones connecting take over).
-        // A failed device is `DeviceLost`'s to handle (it decides whether to pause).
+        // Follow the device while playing: the picked one when one is set (a device
+        // that isn't there gets knocked on ever more slowly, not once a second), else
+        // the default as it changes (headphones connecting take over). A failed
+        // device is `DeviceLost`'s to handle (it decides whether to pause).
         if (current != 0 || !fading.is_empty())
             && !player.is_paused()
-            && output.checked.elapsed() >= DEVICE_CHECK
             && !output.lost.load(Ordering::Relaxed)
-            && (!output.is_open() || output.default_changed())
         {
-            output.open(tx.clone(), &status);
+            let due = if output.preferred.is_some() && !output.is_open() {
+                output.checked.elapsed() >= device_retry_delay(output.attempt)
+            } else {
+                output.checked.elapsed() >= DEVICE_CHECK
+                    && (!output.is_open() || output.default_changed())
+            };
+            if due {
+                let ok = output.open(tx.clone(), &status);
+                if !ok && output.preferred.is_some() {
+                    note_open_failed(&mut output, &events);
+                }
+            }
         }
         // Let go of the device once nothing has played for a while; playing opens it again.
         if (current != 0 || !fading.is_empty()) && !player.is_paused() {
@@ -2084,6 +2139,14 @@ mod tests {
 
     fn ids(list: &[OutputDevice]) -> Vec<&str> {
         list.iter().map(|d| d.id.as_str()).collect()
+    }
+
+    #[test]
+    fn a_missing_picked_device_waits_longer_each_time() {
+        let secs = |a: u32| device_retry_delay(a).as_secs();
+        assert_eq!((secs(0), secs(1), secs(2), secs(3)), (1, 1, 2, 5));
+        assert_eq!(secs(4), 30);
+        assert_eq!(secs(40), 30, "capped");
     }
 
     #[test]
@@ -2405,6 +2468,8 @@ mod tests {
             preferred: None,
             lost: Default::default(),
             checked: Instant::now(),
+            attempt: 0,
+            toast_sent: false,
         };
         let mut player = Player::connect_new(&output.mixer);
         player.set_volume(0.5);
@@ -2439,6 +2504,8 @@ mod tests {
             preferred: None,
             lost: Default::default(),
             checked: Instant::now(),
+            attempt: 0,
+            toast_sent: false,
         };
         let mut player = Player::connect_new(&output.mixer);
         player.set_volume(0.25);

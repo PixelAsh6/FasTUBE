@@ -680,6 +680,9 @@ pub struct App {
     /// connected), and the devices last listed there.
     output_device: Option<(String, String)>,
     output_devices: Vec<crate::audio::OutputDevice>,
+    /// The two devices Shift+Down jumps between (Settings › Playback pins them).
+    pinned_a: Option<(String, String)>,
+    pinned_b: Option<(String, String)>,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -949,6 +952,13 @@ fn parse_gains(s: &str) -> Option<crate::audio::eq::Gains> {
     parts.next().is_none().then_some(out)
 }
 
+/// A pinned device from its saved keys: the id and its name together, and an
+/// empty id = nothing pinned.
+fn pinned(id: Option<String>, name: Option<String>) -> Option<(String, String)> {
+    let id = id.filter(|i| !i.is_empty())?;
+    Some((id, name.unwrap_or_default()))
+}
+
 impl App {
     pub fn new(
         backend: Backend,
@@ -1166,6 +1176,8 @@ impl App {
                 .filter(|d| !d.is_empty())
                 .map(|id| (id, get("output_device_name").unwrap_or_default())),
             output_devices: Vec::new(),
+            pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
+            pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
             language,
             updater: None,
             storage: Default::default(),
@@ -2729,6 +2741,15 @@ impl eframe::App for App {
         let (device, device_name) = self.output_device.clone().unzip();
         storage.set_string("output_device", device.unwrap_or_default());
         storage.set_string("output_device_name", device_name.unwrap_or_default());
+        for (slot, prefix) in [
+            (self.pinned_a.clone(), "pinned_a"),
+            (self.pinned_b.clone(), "pinned_b"),
+        ] {
+            let (id, name) = slot.unzip();
+            storage.set_string(prefix, id.unwrap_or_default());
+            let key = format!("{prefix}_name");
+            storage.set_string(&key, name.unwrap_or_default());
+        }
         storage.set_string("language", self.language.clone().unwrap_or_default());
         storage.set_string("auto_update", b(self.auto_update));
         // eframe has just saved the window's geometry. Minimized or in the tray that's
