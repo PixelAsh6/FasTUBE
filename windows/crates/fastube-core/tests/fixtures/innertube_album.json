@@ -51,8 +51,7 @@
                  "browseEndpointContextMusicConfig": {
                   "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                  }
-                },
-                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
                }
               }
              },
@@ -111,8 +110,7 @@
                        "browseEndpointContextMusicConfig": {
                         "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                        }
-                      },
-                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                      }
                      }
                     }
                    },
@@ -202,8 +200,7 @@
                        "browseEndpointContextMusicConfig": {
                         "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                        }
-                      },
-                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                      }
                      }
                     }
                    },
@@ -275,8 +272,7 @@
                        "browseEndpointContextMusicConfig": {
                         "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                        }
-                      },
-                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                      }
                      }
                     }
                    },

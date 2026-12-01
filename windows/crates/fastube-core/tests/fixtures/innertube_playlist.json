@@ -49,10 +49,9 @@
                 "browseId": "UCowner",
                 "browseEndpointContextSupportedConfigs": {
                  "browseEndpointContextMusicConfig": {
-                  "pageType": "MUSIC_PAGE_TYPE_USER_CHANNEL"
+                  "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                  }
-                },
-                "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                }
                }
               }
              },
@@ -111,8 +110,7 @@
                        "browseEndpointContextMusicConfig": {
                         "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                        }
-                      },
-                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                      }
                      }
                     }
                    },
@@ -194,8 +192,7 @@
                        "browseEndpointContextMusicConfig": {
                         "pageType": "MUSIC_PAGE_TYPE_ARTIST"
                        }
-                      },
-                      "pageType": "MUSIC_PAGE_TYPE_ARTIST"
+                      }
                      }
                     }
                    },
