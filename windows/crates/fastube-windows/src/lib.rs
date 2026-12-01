@@ -9,6 +9,7 @@ pub mod icons;
 pub mod jobs;
 pub mod palette;
 pub mod readahead;
+pub mod recognize;
 pub mod session;
 pub mod state;
 pub mod theme;

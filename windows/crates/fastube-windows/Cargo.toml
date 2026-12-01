@@ -63,6 +63,14 @@ resvg = { version = "0.50", default-features = false }
 # the app drains each frame; winit's loop pumps the messages on Windows.
 tray-icon = "0.27"
 
+# Song recognition capture (WASAPI loopback + microphone). Pinned to the
+# same 0.16 rodio already pulls, so one copy lands in the tree; its WASAPI
+# backend builds a loopback input stream on a render endpoint. MIT OR
+# Apache-2.0, actively maintained under the RustAudio org.
+cpal = "0.16"
+# The listening strip's live FFT bars (same crate the signature uses).
+realfft = { workspace = true }
+
 [dev-dependencies]
 # Snapshot tests: headless wgpu render + PNG compare against tests/snapshots.
 egui_kittest = { version = "0.37", features = ["snapshot", "wgpu", "eframe"] }

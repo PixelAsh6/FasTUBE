@@ -68,8 +68,8 @@ impl Signature {
             .collect();
         let mut fp = Fingerprinter::new();
         for chunk in s16.chunks_exact(STEP) {
-            let window: [i16; STEP] = chunk.try_into().expect("chunks_exact STEP");
-            fp.feed(&window);
+            let fresh: [i16; STEP] = chunk.try_into().expect("chunks_exact STEP");
+            fp.feed(&fresh);
         }
         Self {
             samples: samples.len().min(u32::MAX as usize) as u32,
