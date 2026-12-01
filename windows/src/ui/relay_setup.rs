@@ -64,6 +64,19 @@ pub(crate) enum Answer {
     Gone,
 }
 
+/// A panic the deploy task caught: the app has no console to print it to, so it
+/// lands in `relay-panic.log` beside the app's data, where the user can find it.
+fn keep_panic(backend: &crate::backend::Backend, what: &str, msg: &str) {
+    let line = format!(
+        "[{}] {what}: {msg}\n",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    );
+    let _ = std::fs::write(backend.data_dir().join("relay-panic.log"), line);
+}
+
 impl Setup {
     /// Ask for the accounts the token sees; the first step of every deploy. The
     /// Remove card goes straight at the account the relay lives in instead.
@@ -84,20 +97,35 @@ impl Setup {
             };
             log::info!("relay: remove begins");
             self.step = Step::Removing;
+            let wake = backend.clone();
             backend.spawn(async move {
-                let _ = tx.send(
-                    catch(async { relay::remove(&token, &account).await.map(|_| Answer::Gone) })
-                        .await,
-                );
+                let out = catch("remove", async {
+                    relay::remove(&token, &account).await.map(|_| Answer::Gone)
+                })
+                .await;
+                if let Err(m) = &out
+                    && m.starts_with("the remove task panicked")
+                {
+                    keep_panic(&wake, "remove", m);
+                }
+                let _ = tx.send(out);
             });
             return;
         }
         log::info!("relay: start begins");
         self.step = Step::Listing;
+        let wake = backend.clone();
         backend.spawn(async move {
-            let _ = tx.send(
-                catch(async { relay::list_accounts(&token).await.map(Answer::Accounts) }).await,
-            );
+            let out = catch("list", async {
+                relay::list_accounts(&token).await.map(Answer::Accounts)
+            })
+            .await;
+            if let Err(m) = &out
+                && m.starts_with("the list task panicked")
+            {
+                keep_panic(&wake, "list", m);
+            }
+            let _ = tx.send(out);
         });
     }
 
@@ -125,18 +153,23 @@ impl Setup {
         let token = self.token.trim().to_owned();
         let account = account.id.clone();
         let account_id = account.clone();
+        let wake = backend.clone();
         backend.spawn(async move {
-            let _ = tx.send(
-                catch(async {
-                    relay::deploy(&token, &account)
-                        .await
-                        .map(|url| Answer::Live {
-                            url,
-                            account: account_id,
-                        })
-                })
-                .await,
-            );
+            let out = catch("deploy", async {
+                relay::deploy(&token, &account)
+                    .await
+                    .map(|url| Answer::Live {
+                        url,
+                        account: account_id,
+                    })
+            })
+            .await;
+            if let Err(m) = &out
+                && m.starts_with("the deploy task panicked")
+            {
+                keep_panic(&wake, "deploy", m);
+            }
+            let _ = tx.send(out);
         });
     }
 
@@ -148,14 +181,14 @@ impl Setup {
                 self.step = Step::Failed(e);
                 None
             }
-            // The task died without answering (a panic): say so once, never hang,
-            // never spam. The panic hook below puts the panic itself in the log.
+            // The task died without answering: say so once, never hang, never spam.
+            // A panic it caught lands in relay-panic.log (the app has no console).
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.inbox = None;
                 self.step = Step::Failed(
-                    "the deploy task died on the spot - the exact panic is in the log".to_owned(),
+                    "the task died without an answer. relay-panic.log in the app data folder has the details, if any.".to_owned(),
                 );
-                log::warn!("relay: the deploy task ended without an answer");
+                log::warn!("relay: the task ended without an answer");
                 None
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => None,
@@ -163,9 +196,10 @@ impl Setup {
     }
 }
 
-/// Run a deploy future, catching its panics into an error answer: a task that dies
-/// silently would otherwise leave the setup screen hanging forever.
+/// Run one of the relay calls, catching its panics into an error answer: a task
+/// that dies silently would otherwise leave the setup screen hanging forever.
 async fn catch(
+    what: &str,
     fut: impl std::future::Future<Output = Result<Answer, String>>,
 ) -> Result<Answer, String> {
     match std::panic::AssertUnwindSafe(fut).catch_unwind().await {
@@ -176,8 +210,8 @@ async fn catch(
                 .cloned()
                 .or_else(|| p.downcast_ref::<&str>().map(|s| (*s).to_owned()))
                 .unwrap_or_else(|| "unknown panic".to_owned());
-            log::error!("relay: the deploy task panicked: {msg}");
-            Err(format!("the deploy task panicked: {msg}"))
+            log::error!("relay: the {what} task panicked: {msg}");
+            Err(format!("the {what} task panicked: {msg}"))
         }
     }
 }
