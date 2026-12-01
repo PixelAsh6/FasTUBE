@@ -105,13 +105,13 @@ pub struct FastubeApp {
     pages_fetching: std::collections::HashSet<String>,
     /// The home feed (Route::Home's shelves, personalized signed-in).
     pub home: Option<fastube_core::models::HomeFeed>,
-    home_pending: bool,
+    pub(crate) home_pending: bool,
     /// The explore page's moods and genres.
     pub moods: Option<Vec<fastube_core::models::Mood>>,
-    moods_pending: bool,
+    pub(crate) moods_pending: bool,
     /// The new-releases row (explore page and signed-out home).
     pub new_releases: Option<Vec<fastube_core::models::AlbumCard>>,
-    new_releases_pending: bool,
+    pub(crate) new_releases_pending: bool,
     /// One mood's playlist list by its browse params.
     pub mood_playlists: std::collections::HashMap<String, Vec<fastube_core::models::PlaylistCard>>,
     /// The mood fetches in flight (dedup by params).
@@ -565,6 +565,9 @@ impl FastubeApp {
             PlayOrigin::Album(_) => crate::jobs::Job::FetchAlbumTracks {
                 browse_id: id.clone(),
             },
+            PlayOrigin::Playlist(_) => crate::jobs::Job::FetchPlaylistPage {
+                playlist_id: id.clone(),
+            },
             PlayOrigin::Song(_) | PlayOrigin::None => return,
         };
         if let Some(jobs) = &self.jobs {
@@ -744,7 +747,7 @@ impl FastubeApp {
     /// Whether this (playlist, video) add is still in flight (the
     /// picker's row spinner).
     pub fn is_adding_to(&self, playlist_id: &str, video_id: &str) -> bool {
-        self.playlist_adding.as_deref() == Some((playlist_id, video_id))
+        self.playlist_adding.as_ref() == Some(&(playlist_id.to_owned(), video_id.to_owned()))
     }
 
     /// Whether a mutation is in flight (the picker's create button and
@@ -1409,7 +1412,7 @@ impl FastubeApp {
                         }
                     }
                     let id = page.id.clone();
-                    self.pages.insert(id, LoadedPage::Album(page));
+                    self.pages.insert(id.clone(), LoadedPage::Album(page));
                     self.pages_fetching.remove(&id);
                 }
                 Msg::ArtistPageDone { page } => {

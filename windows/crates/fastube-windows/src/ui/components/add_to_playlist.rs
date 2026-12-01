@@ -88,7 +88,7 @@ fn playlist_row(
     video_id: &str,
 ) {
     let adding = app.is_adding_to(&playlist.id, video_id);
-    let added = app.last_added.as_deref() == Some((playlist.id.as_str(), video_id));
+    let added = app.last_added.as_ref() == Some(&(playlist.id.to_owned(), video_id.to_owned()));
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
     response.widget_info(|| {
         egui::WidgetInfo::labeled(

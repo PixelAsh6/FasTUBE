@@ -332,18 +332,20 @@ impl Jobs {
                         Job::FetchPlaylists => {
                             let result = rt.block_on(async {
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    cookie.as_deref(),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let lists = match cookie {
-                                    Some(_) => client.library_playlists().await,
-                                    None => Err(fastube_core::Error::Innertube(
-                                        "signed out; no playlist library".into(),
-                                    )),
+                                let lists = {
+                                    let client = catalog_client(
+                                        cookie.as_deref(),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    match cookie {
+                                        Some(_) => client.library_playlists().await,
+                                        None => Err(fastube_core::Error::Innertube(
+                                            "signed out; no playlist library".into(),
+                                        )),
+                                    }
                                 };
                                 session_cache = cache;
                                 lists
@@ -391,14 +393,16 @@ impl Jobs {
                         Job::FetchHome => {
                             let result = rt.block_on(async {
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    cookie.as_deref(),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let feed = client.browse_home().await;
+                                let feed = {
+                                    let client = catalog_client(
+                                        cookie.as_deref(),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    client.browse_home().await
+                                };
                                 session_cache = cache;
                                 feed
                             });
@@ -480,14 +484,16 @@ impl Jobs {
                         Job::FetchPlaylistPage { playlist_id } => {
                             let result = rt.block_on(async {
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    cookie.as_deref(),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let page = client.browse_playlist(&playlist_id).await;
+                                let page = {
+                                    let client = catalog_client(
+                                        cookie.as_deref(),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    client.browse_playlist(&playlist_id).await
+                                };
                                 session_cache = cache;
                                 page
                             });
@@ -509,17 +515,20 @@ impl Jobs {
                                     ));
                                 };
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    Some(header),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let created = client.create_playlist(&title).await?;
-                                if let Some(video_id) = &video_id {
-                                    client.add_playlist_item(&created, video_id).await?;
-                                }
+                                let created = {
+                                    let client = catalog_client(
+                                        Some(header),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    let created = client.create_playlist(&title).await?;
+                                    if let Some(video_id) = &video_id {
+                                        client.add_playlist_item(&created, video_id).await?;
+                                    }
+                                    created
+                                };
                                 session_cache = cache;
                                 Ok((created, video_id.clone()))
                             });
@@ -542,14 +551,16 @@ impl Jobs {
                                     ));
                                 };
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    Some(header),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let done = client.add_playlist_item(&playlist_id, &video_id).await;
+                                let done = {
+                                    let client = catalog_client(
+                                        Some(header),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    client.add_playlist_item(&playlist_id, &video_id).await
+                                };
                                 session_cache = cache;
                                 done
                             });
@@ -572,14 +583,16 @@ impl Jobs {
                                     ));
                                 };
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    Some(header),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let done = client.rename_playlist(&playlist_id, &title).await;
+                                let done = {
+                                    let client = catalog_client(
+                                        Some(header),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    client.rename_playlist(&playlist_id, &title).await
+                                };
                                 session_cache = cache;
                                 done
                             });
@@ -602,14 +615,16 @@ impl Jobs {
                                     ));
                                 };
                                 let mut cache = session_cache.take();
-                                let client = catalog_client(
-                                    Some(header),
-                                    &mut cache,
-                                    &innertube,
-                                    &playlist_http,
-                                )
-                                .await;
-                                let done = client.delete_playlist(&playlist_id).await;
+                                let done = {
+                                    let client = catalog_client(
+                                        Some(header),
+                                        &mut cache,
+                                        &innertube,
+                                        &playlist_http,
+                                    )
+                                    .await;
+                                    client.delete_playlist(&playlist_id).await
+                                };
                                 session_cache = cache;
                                 done
                             });
