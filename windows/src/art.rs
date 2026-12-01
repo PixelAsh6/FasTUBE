@@ -14,6 +14,9 @@ pub struct Art {
     pub rgba: Vec<u8>,
     /// Most vivid colour, lifted for use on dark backgrounds (progress bar, highlights).
     pub accent: Color32,
+    /// The second vivid colour, far from the first in hue: the gradient's other end
+    /// (the player bar's visualizer). The accent lightened, when the cover has one hue.
+    pub accent2: Color32,
     /// How bright the cover is overall, 0..1.
     pub brightness: f32,
 }
@@ -36,13 +39,14 @@ fn process_rgb(img: &image::RgbImage) -> Art {
 
 /// The accent, tint and blur of a cover already SIZE×SIZE.
 fn process_small(small: &image::RgbImage) -> Art {
-    let accent = palette(small);
+    let (accent, accent2) = palette(small);
     backdrop(
         small
             .pixels()
             .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
             .collect(),
         accent,
+        accent2,
     )
 }
 
@@ -61,7 +65,7 @@ pub fn from_cover_frame(frame: &egui::ColorImage) -> Option<Art> {
 }
 
 /// SIZE×SIZE pixels (0–255) made into the backdrop, tinted toward `accent`.
-fn backdrop(mut px: Vec<[f32; 3]>, accent: Color32) -> Art {
+fn backdrop(mut px: Vec<[f32; 3]>, accent: Color32, accent2: Color32) -> Art {
     let brightness = px
         .iter()
         .map(|p| (0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]) / 255.0)
@@ -89,6 +93,7 @@ fn backdrop(mut px: Vec<[f32; 3]>, accent: Color32) -> Art {
     Art {
         rgba,
         accent,
+        accent2,
         brightness,
     }
 }
@@ -143,6 +148,7 @@ pub fn from_frame(frame: &egui::ColorImage) -> Option<Art> {
     Some(Art {
         rgba,
         accent: Color32::WHITE,
+        accent2: Color32::WHITE,
         brightness,
     })
 }
@@ -179,10 +185,15 @@ fn box_blur(src: &[[f32; 3]], n: usize, r: usize) -> Vec<[f32; 3]> {
     pass(&pass(src, true), false)
 }
 
-/// The most vivid colour (falling back to the average for greyscale covers).
-fn palette(img: &image::RgbImage) -> Color32 {
+/// How far apart in hue the two dominant colours must sit to count as a pair.
+const MIN_HUE: f32 = 0.10;
+
+/// The two most vivid colours, far apart in hue to read as a pair (the average fills in
+/// for greyscale covers, and the accent lightened for covers with a single hue).
+fn palette(img: &image::RgbImage) -> (Color32, Color32) {
     let (mut sum, mut n) = ([0.0f32; 3], 0.0f32);
     let mut best = (0.0f32, [200.0, 60.0, 80.0]);
+    let mut second: Option<(f32, [f32; 3])> = None;
     for p in img.pixels() {
         let rgb = [
             p[0] as f32 / 255.0,
@@ -193,14 +204,58 @@ fn palette(img: &image::RgbImage) -> Color32 {
             sum[c] += rgb[c];
         }
         n += 1.0;
+        let px = [rgb[0] * 255.0, rgb[1] * 255.0, rgb[2] * 255.0];
         let score = vivid(rgb);
         if score > best.0 {
-            best = (score, [rgb[0] * 255.0, rgb[1] * 255.0, rgb[2] * 255.0]);
+            // The colour this displaces still plays second, if it's far enough in hue.
+            if hue_distance(best.1, px) >= MIN_HUE {
+                second = Some((best.0, best.1));
+            }
+            best = (score, px);
+        } else if score > second.map_or(0.0, |(s, _)| s) && hue_distance(best.1, px) >= MIN_HUE {
+            second = Some((score, px));
         }
     }
     let avg = [sum[0] / n * 255.0, sum[1] / n * 255.0, sum[2] / n * 255.0];
     let accent = if best.0 > 0.05 { best.1 } else { avg };
-    lift(accent)
+    let accent2 = match second {
+        Some((s, c)) if s > 0.05 => c,
+        // One hue only: its light end plays the gradient's other stop.
+        _ => {
+            let white = [255.0, 255.0, 255.0];
+            [
+                accent[0] * 0.65 + white[0] * 0.35,
+                accent[1] * 0.65 + white[1] * 0.35,
+                accent[2] * 0.65 + white[2] * 0.35,
+            ]
+        }
+    };
+    (lift(accent), lift(accent2))
+}
+
+/// Hue of an RGB triple (0..1); 0 when there's no saturation to speak of.
+fn hue(rgb: [f32; 3]) -> f32 {
+    let (max, min) = (
+        rgb[0].max(rgb[1]).max(rgb[2]),
+        rgb[0].min(rgb[1]).min(rgb[2]),
+    );
+    if max <= min {
+        return 0.0;
+    }
+    let d = max - min;
+    let (h, seg) = match max {
+        m if m == rgb[0] => ((rgb[1] - rgb[2]) / d, 0.0),
+        m if m == rgb[1] => ((rgb[2] - rgb[0]) / d, 2.0),
+        _ => ((rgb[0] - rgb[1]) / d, 4.0),
+    };
+    ((h / 6.0 + seg / 6.0) + 1.0) % 1.0
+}
+
+/// Distance between two hues on the colour wheel (0..0.5: a half circle is as far as
+/// hues get from each other).
+fn hue_distance(a: [f32; 3], b: [f32; 3]) -> f32 {
+    let d = (hue(a) - hue(b)).abs();
+    d.min(1.0 - d)
 }
 
 /// How vivid a colour (0–1) is as an accent: saturated, mid-to-bright pixels score highest.
@@ -241,6 +296,7 @@ pub fn idle() -> Art {
     Art {
         rgba,
         accent: crate::theme::RED,
+        accent2: crate::theme::lerp_color(crate::theme::RED, Color32::WHITE, 0.35),
         brightness: 0.0,
     }
 }
@@ -266,7 +322,34 @@ pub fn readable_dim(shown: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{READABLE_CAP, READABLE_KNEE, from_cover_frame, process_rgb, readable_dim};
+    use super::{
+        MIN_HUE, READABLE_CAP, READABLE_KNEE, from_cover_frame, hue_distance, palette, process_rgb,
+        readable_dim,
+    };
+
+    #[test]
+    fn two_hued_covers_give_two_colours_and_grey_ones_a_lightened_accent() {
+        // Left half red, right half blue: both hues win a place.
+        let mut img = image::RgbImage::new(64, 64);
+        for (x, _, p) in img.enumerate_pixels_mut() {
+            *p = if x < 32 {
+                image::Rgb([190, 40, 40])
+            } else {
+                image::Rgb([40, 60, 200])
+            };
+        }
+        let (a, b) = palette(&img);
+        let rgb = |c: egui::Color32| [c.r() as f32, c.g() as f32, c.b() as f32];
+        assert!(hue_distance(rgb(a), rgb(b)) >= MIN_HUE, "{a:?} {b:?}");
+        // A grey cover has no second hue: the accent lightened plays the other end.
+        let grey = image::RgbImage::from_pixel(64, 64, image::Rgb([120, 120, 120]));
+        let (a, b) = palette(&grey);
+        assert!(hue_distance(rgb(a), rgb(b)) < MIN_HUE);
+        assert!(
+            b.r() >= a.r() && b.g() >= a.g() && b.b() >= a.b(),
+            "{a:?} {b:?}"
+        );
+    }
 
     #[test]
     fn a_cover_frame_gives_a_still_covers_colours() {

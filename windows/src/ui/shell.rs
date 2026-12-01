@@ -2134,6 +2134,27 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         );
     }
 
+    // The visualizer: many thin bars over the bar's background, under its content, in a
+    // static gradient of the cover's two dominant colours.
+    if app.visualizer && playing && app.shown_video().is_none() {
+        let (a, b) = match app.cover_colours() {
+            Some(art) => (art.accent, art.accent2),
+            None => (
+                app.accent_color(),
+                theme::lerp_color(app.accent_color(), Color32::WHITE, 0.35),
+            ),
+        };
+        for (rect, at) in bar_viz_bars(full, &status.spectrum(), BAR_VIZ_BARS) {
+            let c = theme::lerp_color(a, b, at);
+            ui.painter()
+                .rect_filled(rect, 1.5, theme::with_alpha(c, 0.32));
+        }
+        // The bands move about every 21 ms: 30 fps keeps them alive without drawing
+        // the whole window at the screen's rate.
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(33));
+    }
+
     // Progress line along the top edge; thickens with a knob on hover.
     let above = look.chrome.progress_at == crate::preset::ProgressAt::AboveTransport;
     // Over the transport, as wide as a third of the bar.
@@ -3685,9 +3706,63 @@ pub fn toast(app: &mut App, ctx: &egui::Context, now: f64) {
     }
 }
 
+/// How many thin bars the bar's visualizer shows (the spectrum's 24 bands,
+/// interpolated between).
+const BAR_VIZ_BARS: usize = 64;
+
+/// `n` thin bars along `rect`, bottom-anchored, their heights interpolated from `bands`
+/// (the spectrum's values), each with its place in the gradient (0 left, 1 right).
+fn bar_viz_bars(rect: Rect, bands: &[f32], n: usize) -> Vec<(Rect, f32)> {
+    let gap = 2.0;
+    let w = ((rect.width() - gap * (n + 1) as f32) / n as f32).max(1.0);
+    let max_h = rect.height() * 0.9;
+    (0..n)
+        .map(|i| {
+            let t = i as f32 / (n - 1).max(1) as f32 * (bands.len().saturating_sub(1)) as f32;
+            let k = t as usize;
+            let f = t - k as f32;
+            let lo = bands.get(k).copied().unwrap_or(0.0);
+            let hi = bands.get(k + 1).copied().unwrap_or(lo);
+            let h = ((lo + (hi - lo) * f) * max_h).max(2.0);
+            let x = rect.left() + gap + i as f32 * (w + gap);
+            (
+                Rect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + w, rect.bottom())),
+                i as f32 / (n - 1).max(1) as f32,
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{BG_BRIGHTNESS, BG_SPEED, QUEUE_W, autoplay_toggle, load_factor, load_queue_w};
+    use super::{
+        BAR_VIZ_BARS, BG_BRIGHTNESS, BG_SPEED, QUEUE_W, autoplay_toggle, bar_viz_bars, load_factor,
+        load_queue_w,
+    };
+    use egui::{Rect, pos2};
+
+    #[test]
+    fn the_visualizer_bars_line_up_and_stay_inside_the_bar() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 80.0));
+        let bands: Vec<f32> = (0..24).map(|i| i as f32 / 24.0).collect();
+        let bars = bar_viz_bars(rect, &bands, BAR_VIZ_BARS);
+        assert_eq!(bars.len(), BAR_VIZ_BARS);
+        // Left to right, evenly spaced, none wider than the gap rules allow, none over
+        // the bar's top, and the gradient runs the whole width.
+        for (i, (r, at)) in bars.iter().enumerate() {
+            assert!(r.top() >= rect.top() && r.bottom() <= rect.bottom());
+            assert_eq!(r.width(), bars[0].0.width(), "bar {i} is a different width");
+            if i > 0 {
+                assert!(r.left() > bars[i - 1].0.right(), "bar {i} overlaps");
+                assert!(r.left() - bars[i - 1].0.right() >= 2.0 - 0.01);
+            }
+            assert!((0.0..=1.0).contains(at));
+        }
+        assert!((bars.first().unwrap().1 - 0.0).abs() < 0.001);
+        assert!((bars.last().unwrap().1 - 1.0).abs() < 0.001);
+        // A rising spectrum reads as rising bars.
+        assert!(bars.last().unwrap().0.top() < bars.first().unwrap().0.top());
+    }
 
     /// A long translation of the autoplay toggle stays inside Up next: wider, it would push
     /// the drawer past the window and the page beside it into the drawer (#327).

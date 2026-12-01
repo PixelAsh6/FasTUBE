@@ -216,7 +216,6 @@ settings-frosted-glass-desc = In Designs mit diesem Effekt wird der Hintergrund 
 settings-pulse-with-the-music = Im Takt pulsieren
 settings-pulse-with-the-music-desc = In Designs mit bewegtem Hintergrund dehnt er sich im Takt der Musik aus.
 settings-visualizer = Visualizer
-settings-visualizer-desc = Balken am unteren Rand der aktuellen Wiedergabe bewegen sich mit der Musik, in der Akzentfarbe.
 settings-dim-bright-covers = Helle Cover abdunkeln
 settings-dim-bright-covers-desc = Dunkelt den Hintergrund heller Cover ab, damit Texte und Titel lesbar bleiben. Dunkle Cover behalten ihre Helligkeit.
 settings-font = Schriftart
