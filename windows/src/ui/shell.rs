@@ -821,7 +821,10 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 if collapsed {
                     resp = resp.on_hover_text(&c.title);
                 }
-                let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+                // The pointer in the row's own rect, not `resp.hovered()`: the play-arrow
+                // cover is a widget of its own on top, and would steal the hover back
+                // and forth, flickering the effect.
+                let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), ui.rect_contains_pointer(rect), 0.15);
                 let selected = matches!(&c.target, Target::Playlist(id) if app.page == Page::Playlist(id.clone()));
                 let pinned = matches!(&c.target, Target::Playlist(id) if app.pinned.contains(id));
                 ui.painter().rect_filled(rect, 8.0, theme::glass(0.05 * h + if selected { 0.08 } else { 0.0 }));
@@ -840,7 +843,20 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 }
                 // The song rows' hover: the cover dims and grows a play arrow, and
                 // clicking the cover plays the playlist (the row itself still opens it).
-                if h > 0.0 {
+                // The playlist that's playing takes the song rows' equalizer instead.
+                let playing_here = app.queue_source.as_ref() == Some(&c.target);
+                if playing_here {
+                    ui.painter().rect_filled(img, theme::thumb_radius(), theme::shade(0.45));
+                    widgets::equalizer(
+                        ui,
+                        img.shrink(9.0),
+                        ui.input(|i| i.time),
+                        app.playing(),
+                        Color32::WHITE,
+                    );
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(66));
+                } else if h > 0.0 {
                     ui.painter().rect_filled(
                         img,
                         theme::thumb_radius(),
