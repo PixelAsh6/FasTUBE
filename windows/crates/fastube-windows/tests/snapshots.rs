@@ -121,11 +121,15 @@ fn fixture_search_page(query: &str) -> SearchPage {
 }
 
 /// The app every snapshot drives: shell state only, fixtures injected.
+/// The home feed rides along: with M5 the default page is the feed, and
+/// the shell baselines show it (headless tests have no workers, so the
+/// fixture data stands in for the fetch).
 fn fixture_app() -> FastubeApp {
     let mut app = FastubeApp::for_tests();
     app.search_results = FilteredResults::Sections(Box::new(fixture_search_page("daft punk")));
     app.nav.search_text = "daft punk".into();
     app.prime_search("daft punk");
+    app.home = Some(fixture_home_feed());
     app.playlists = vec![
         fastube_core::models::PlaylistSummary {
             id: "PL1".into(),
@@ -206,6 +210,42 @@ fn shell_with_queue_drawer() {
 fn shell_with_lyrics_drawer() {
     snapshot_with("shell_lyrics_drawer_1280x800", [1280.0, 800.0], |app| {
         app.settings.set(|s| s.drawer = Drawer::Lyrics);
+    });
+}
+
+/// The signed-out home: the sign-in banner over the explore content
+/// (moods tiles + new releases), the M5 spec's signed-out home.
+#[test]
+fn shell_home_signed_out_1280x800() {
+    snapshot_with("shell_home_signed_out_1280x800", [1280.0, 800.0], |app| {
+        app.signed_in = false;
+        app.playlists.clear();
+        app.moods = Some(vec![
+            Mood {
+                title: "Chill".into(),
+                params: "p1".into(),
+            },
+            Mood {
+                title: "Energy Boosters".into(),
+                params: "p2".into(),
+            },
+            Mood {
+                title: "Focus".into(),
+                params: "p3".into(),
+            },
+            Mood {
+                title: "Feel Good".into(),
+                params: "p4".into(),
+            },
+        ]);
+        app.new_releases = Some(vec![fastube_core::models::AlbumCard {
+            title: "New Wave Classics".into(),
+            browse_id: "MPREbnewrel".into(),
+            playlist_id: None,
+            artist: "The Synth Kids".into(),
+            year: Some("2026".into()),
+            thumbnail_url: None,
+        }]);
     });
 }
 
@@ -408,15 +448,6 @@ fn fixture_home_feed() -> HomeFeed {
             },
         ],
     }
-}
-
-/// The signed-in home feed: shelves as horizontal strips.
-#[test]
-fn shell_home_feed_1280x800() {
-    snapshot_with("shell_home_feed_1280x800", [1280.0, 800.0], |app| {
-        app.home = Some(fixture_home_feed());
-        app.nav.route = fastube_windows::state::nav::Route::Home;
-    });
 }
 
 /// The explore page: moods & genres tiles over the new-releases row.
