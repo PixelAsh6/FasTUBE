@@ -3,6 +3,7 @@
 # Flags: -Fix (rustfmt applies instead of checking), -Jobs N (cargo -j).
 param(
     [switch]$Fix,
+    [switch]$Quick,
     [int]$Jobs = 0
 )
 $ErrorActionPreference = 'Continue'
@@ -16,6 +17,14 @@ function Gate($name, $started) {
     if (-not $ok) { $script:failed++ }
     $elapsed = ((Get-Date) - $started).TotalSeconds
     Write-Host ("{0,-8} {1}  ({2:n0}s)" -f $name, $(if ($ok) { 'PASS' } else { 'FAIL' }), $elapsed) -ForegroundColor ($(if ($ok) { 'Green' } else { 'Red' }))
+}
+
+if ($Quick) {
+    # Type-check only: the mid-fix loop's gate, seconds not minutes.
+    $t = Get-Date
+    cargo check --workspace --all-targets @jobsArg 2>&1 | Select-String -Pattern '^error' -Context 0, 4 | ForEach-Object { $_.Context.PostContext; $_.Line }
+    Gate 'check' $t
+    exit $failed
 }
 
 $t = Get-Date
