@@ -1119,6 +1119,11 @@ impl App {
             return self.toast(crate::tr!("jam-host-only-shuffle"));
         }
         self.queue.toggle_shuffle();
+        // A playlist keeps the shuffle it was last played with.
+        if let Some(crate::model::Target::Playlist(id)) = &self.queue_source {
+            self.shuffle_memory
+                .insert(id.clone(), self.queue.shuffled());
+        }
         self.smart_mix();
         // Waiting at the end for a playlist's next page, with songs after this one now.
         if !self.queue.at_end()

@@ -608,6 +608,8 @@ pub struct App {
 
     // playback
     queue: Queue,
+    /// The shuffle each playlist was last played with: playing it keeps that choice.
+    shuffle_memory: std::collections::HashMap<String, bool>,
     generation: u64,
     /// Monotonic counter for assigning play and staged-gapless generation numbers without collisions.
     gen_counter: u64,
@@ -1112,6 +1114,9 @@ impl App {
                 Some("one") => Repeat::One,
                 _ => Repeat::Off,
             }),
+            shuffle_memory: get("shuffle_memory")
+                .and_then(|j| serde_json::from_str(&j).ok())
+                .unwrap_or_default(),
             generation: 0,
             gen_counter: 0,
             staged: None,
@@ -2647,6 +2652,10 @@ impl eframe::App for App {
             Repeat::One => "one",
         };
         storage.set_string("repeat", repeat.into());
+        storage.set_string(
+            "shuffle_memory",
+            serde_json::to_string(&self.shuffle_memory).unwrap_or_default(),
+        );
         let b = |v: bool| if v { "1" } else { "0" }.to_owned();
         storage.set_string("autoplay", b(self.autoplay));
         storage.set_string("smart_shuffle", b(self.smart_shuffle));

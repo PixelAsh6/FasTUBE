@@ -3855,15 +3855,13 @@ fn bar_viz_rects(
             let at = i as f32 / (n - 1).max(1) as f32;
             let h = (heights.get(i).copied().unwrap_or(0.0) * max_h).max(2.0);
             let bar = Rect::from_min_max(pos2(x, rect.bottom() - h), pos2(x + w, rect.bottom()));
-            // The cap hangs at the peak's top, a small block that stays clear of the bar.
+            // The cap hangs from its peak down, but never dips into the bar: its bottom
+            // edge sits at least a pixel above the bar's top, however close they are.
             let p = peaks.get(i).copied().unwrap_or(0.0);
             let ph = p * max_h;
-            let peak = (ph > h + 1.0).then(|| {
-                Rect::from_min_max(
-                    pos2(x, rect.bottom() - ph - cap_h * 0.0),
-                    pos2(x + w, rect.bottom() - ph + cap_h),
-                )
-            });
+            let cap_bottom = (rect.bottom() - ph + cap_h).min(bar.top() - 1.0);
+            let peak = (p >= heights.get(i).copied().unwrap_or(0.0) && p > 0.015)
+                .then(|| Rect::from_min_max(pos2(x, cap_bottom - cap_h), pos2(x + w, cap_bottom)));
             (bar, at, peak)
         })
         .collect()
@@ -3886,7 +3884,7 @@ mod tests {
         let bars = bar_viz_rects(rect, &heights, &heights, BAR_VIZ_BARS);
         assert_eq!(bars.len(), BAR_VIZ_BARS);
         // Left to right, evenly spaced, none over the bar's top, and the gradient runs
-        // the whole width. A bar at its own peak draws no cap.
+        // the whole width. A bar at its own peak keeps its cap a pixel clear above.
         for (i, (r, at, peak)) in bars.iter().enumerate() {
             assert!(r.top() >= rect.top() && r.bottom() <= rect.bottom());
             assert_eq!(r.width(), bars[0].0.width(), "bar {i} is a different width");
@@ -3895,10 +3893,38 @@ mod tests {
                 assert!(r.left() - bars[i - 1].0.right() >= 2.0 - 0.01);
             }
             assert!((0.0..=1.0).contains(at));
-            assert!(peak.is_none(), "bar {i} grew a cap at its own height");
+            if heights[i] > 0.015 {
+                let cap = peak.expect("bar {i} lost its cap");
+                assert!(
+                    cap.bottom() <= r.top() - 1.0,
+                    "bar {i}'s cap dips into it: {:?} over {:?}",
+                    cap,
+                    r
+                );
+            } else {
+                assert!(peak.is_none(), "a resting bar {i} grew a cap");
+            }
         }
         assert!((bars.first().unwrap().1 - 0.0).abs() < 0.001);
         assert!((bars.last().unwrap().1 - 1.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_cap_never_dips_into_its_bar_how_close_its_peak() {
+        let rect = Rect::from_min_max(pos2(0.0, 0.0), pos2(600.0, 80.0));
+        // The cap barely above the bar, at it, and far above: never an overlap.
+        for (level, peak) in [(0.5, 0.51), (0.5, 0.5), (0.5, 0.9)] {
+            let heights = [0.5; 64];
+            let peaks = [peak; 64];
+            let mut bars = bar_viz_rects(rect, &heights, &peaks, 64);
+            let (_, _, cap) = &mut bars[0];
+            let cap = cap.expect("a live bar with a live peak lost its cap");
+            assert!(
+                cap.bottom() <= bars[0].0.top() - 1.0,
+                "level {level} peak {peak}: cap {cap:?} over bar {:?}",
+                bars[0].0
+            );
+        }
     }
 
     #[test]
