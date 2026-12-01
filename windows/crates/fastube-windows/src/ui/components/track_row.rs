@@ -372,9 +372,10 @@ pub fn track_row(
 /// layout (`allocate_rect` reserves nothing, the rect is already in the
 /// row).
 fn overlay_click(ui: &mut egui::Ui, rect: Rect, label: &str) -> egui::Response {
-    let mut response = ui.allocate_rect(rect, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
-    response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    let response = ui.allocate_rect(rect, Sense::click());
+    let response = response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     response
 }
 

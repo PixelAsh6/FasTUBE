@@ -45,7 +45,8 @@ pub fn picker_contents(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palett
         .id_salt("add-to-playlist-scroll")
         .max_height(240.0)
         .show(ui, |list| {
-            for playlist in &app.playlists {
+            let playlists = app.playlists.clone();
+            for playlist in &playlists {
                 playlist_row(app, list, palette, playlist, video_id);
             }
         });

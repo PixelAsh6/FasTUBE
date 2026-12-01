@@ -201,7 +201,9 @@ pub fn media_card(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette, ca
         },
         card.title
     );
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label));
+    let response = response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), label.clone())
+    });
     response.on_hover_cursor(egui::CursorIcon::PointingHand);
 }
 

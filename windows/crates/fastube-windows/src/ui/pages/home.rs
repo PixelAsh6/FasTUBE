@@ -64,7 +64,7 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
 /// account's home feed.
 fn sign_in_banner(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 52.0), Sense::click());
-    response
+    let response = response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), "Sign in"));
     if ui.is_rect_visible(rect) {
         let fill = if response.hovered() {
