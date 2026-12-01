@@ -99,7 +99,7 @@ pub struct Devices {
 /// Enumerates WASAPI devices (a few milliseconds; the settings page
 /// caches the answer).
 pub fn list_devices() -> Devices {
-    use cpal::traits::HostTrait;
+    use cpal::traits::{DeviceTrait, HostTrait};
     let host = cpal::default_host();
     fn names(iter: Result<impl Iterator<Item = cpal::Device>, cpal::DevicesError>) -> Vec<String> {
         iter.ok()
@@ -121,7 +121,7 @@ pub fn list_devices() -> Devices {
 /// the device could not be opened; a device dying mid-window logs and
 /// ends the wait like a stop, leaving whatever it captured.
 pub fn record(source: &Source, window: Duration, capture: &Capture) -> Result<(), String> {
-    use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+    use cpal::traits::{DeviceTrait, StreamTrait};
 
     let host = cpal::default_host();
     let (device, loopback) = match source {
@@ -207,7 +207,7 @@ pub fn spawn(source: Source, window: Duration, capture: &Capture) -> Receiver<Re
 }
 
 fn open_output(host: &cpal::Host, wanted: &str) -> Result<cpal::Device, String> {
-    use cpal::traits::HostTrait;
+    use cpal::traits::{DeviceTrait, HostTrait};
     let mut default = host.default_output_device();
     if !wanted.is_empty() {
         if let Ok(devices) = host.output_devices() {
@@ -223,7 +223,7 @@ fn open_output(host: &cpal::Host, wanted: &str) -> Result<cpal::Device, String> 
 }
 
 fn open_input(host: &cpal::Host, wanted: &str) -> Result<cpal::Device, String> {
-    use cpal::traits::HostTrait;
+    use cpal::traits::{DeviceTrait, HostTrait};
     let mut default = host.default_input_device();
     if !wanted.is_empty() {
         if let Ok(devices) = host.input_devices() {

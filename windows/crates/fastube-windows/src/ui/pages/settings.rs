@@ -93,7 +93,13 @@ pub fn show(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
     if app.audio_devices.is_none() {
         app.refresh_audio_devices();
     }
-    device_picker(ui, palette, app, Side::Output, "Output device for recognition");
+    device_picker(
+        ui,
+        palette,
+        app,
+        Side::Output,
+        "Output device for recognition",
+    );
     ui.add_space(10.0);
     device_picker(ui, palette, app, Side::Input, "Microphone");
     ui.add_space(10.0);
@@ -133,74 +139,92 @@ fn device_picker(
         Side::Input => (devices.inputs, devices.default_input),
     };
     let shown = if stored.is_empty() {
-        default.clone().unwrap_or_else(|| "System default".to_owned())
+        default
+            .clone()
+            .unwrap_or_else(|| "System default".to_owned())
     } else {
         stored.clone()
     };
-    row(ui, palette, title, |note_ui| {
-        theme::subtle(
-            note_ui,
-            palette,
-            match side {
-                Side::Output => {
-                    "What recognition listens to through the speakers (the system's own mix)."
-                }
-                Side::Input => "What recognition listens to through the microphone.",
-            },
-        );
-    }, |picker_row| {
-        let id = egui::Id::NULL.with(match side {
-            Side::Output => "recognize-output-picker",
-            Side::Input => "recognize-input-picker",
-        });
-        let mut chosen = stored.clone();
-        egui::ComboBox::from_id_salt(id)
-            .selected_text(shown)
-            .width(PICKER_WIDTH)
-            .show_ui(picker_row, |menu| {
-                let default_label =
-                    default.clone().unwrap_or_else(|| "System default".to_owned());
-                if menu.selectable_label(chosen.is_empty(), default_label).clicked() {
-                    chosen.clear();
-                }
-                for name in &names {
+    row(
+        ui,
+        palette,
+        title,
+        |note_ui| {
+            theme::subtle(
+                note_ui,
+                palette,
+                match side {
+                    Side::Output => {
+                        "What recognition listens to through the speakers (the system's own mix)."
+                    }
+                    Side::Input => "What recognition listens to through the microphone.",
+                },
+            );
+        },
+        |picker_row| {
+            let id = egui::Id::NULL.with(match side {
+                Side::Output => "recognize-output-picker",
+                Side::Input => "recognize-input-picker",
+            });
+            let mut chosen = stored.clone();
+            egui::ComboBox::from_id_salt(id)
+                .selected_text(shown)
+                .width(PICKER_WIDTH)
+                .show_ui(picker_row, |menu| {
+                    let default_label = default
+                        .clone()
+                        .unwrap_or_else(|| "System default".to_owned());
                     if menu
-                        .selectable_label(chosen.as_str() == name.as_str(), name.clone())
+                        .selectable_label(chosen.is_empty(), default_label)
                         .clicked()
                     {
-                        chosen = name.clone();
+                        chosen.clear();
                     }
-                }
-            });
-        let changed = match side {
-            Side::Output => chosen != app.settings.get().recognize_output,
-            Side::Input => chosen != app.settings.get().recognize_input,
-        };
-        if changed {
-            app.settings.set(move |s| match side {
-                Side::Output => s.recognize_output = chosen,
-                Side::Input => s.recognize_input = chosen,
-            });
-        }
-    });
+                    for name in &names {
+                        if menu
+                            .selectable_label(chosen.as_str() == name.as_str(), name.clone())
+                            .clicked()
+                        {
+                            chosen = name.clone();
+                        }
+                    }
+                });
+            let changed = match side {
+                Side::Output => chosen != app.settings.get().recognize_output,
+                Side::Input => chosen != app.settings.get().recognize_input,
+            };
+            if changed {
+                app.settings.set(move |s| match side {
+                    Side::Output => s.recognize_output = chosen,
+                    Side::Input => s.recognize_input = chosen,
+                });
+            }
+        },
+    );
 }
 
 /// The AudD fallback key: a free audd.io token, blank means off.
 fn audd_key_row(ui: &mut egui::Ui, palette: &Palette, app: &mut FastubeApp) {
     let mut key = app.settings.get().audd_api_key.clone();
-    row(ui, palette, "AudD fallback key", |note_ui| {
-        theme::subtle(
-            note_ui,
-            palette,
-            "A free API key from audd.io, tried only when Shazam comes up empty. Blank turns the fallback off.",
-        );
-    }, |key_row| {
-        let edit = egui::TextEdit::singleline(&mut key)
-            .hint_text(egui::RichText::new("audd.io key").color(palette.dim))
-            .font(theme::regular(13.0))
-            .desired_width(PICKER_WIDTH);
-        key_row.add(edit);
-    });
+    row(
+        ui,
+        palette,
+        "AudD fallback key",
+        |note_ui| {
+            theme::subtle(
+                note_ui,
+                palette,
+                "A free API key from audd.io, tried only when Shazam comes up empty. Blank turns the fallback off.",
+            );
+        },
+        |key_row| {
+            let edit = egui::TextEdit::singleline(&mut key)
+                .hint_text(egui::RichText::new("audd.io key").color(palette.dim))
+                .font(theme::regular(13.0))
+                .desired_width(PICKER_WIDTH);
+            key_row.add(edit);
+        },
+    );
     if key != app.settings.get().audd_api_key {
         app.settings.set(move |s| s.audd_api_key = key);
     }
@@ -238,9 +262,6 @@ mod tests {
     #[test]
     fn the_section_size_is_the_tokens_section() {
         assert_eq!(SECTION_SIZE, 17.0);
-        assert_eq!(
-            SECTION_SIZE,
-            crate::tokens::TOKENS.type_.size_section
-        );
+        assert_eq!(SECTION_SIZE, crate::tokens::TOKENS.type_.size_section);
     }
 }

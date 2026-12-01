@@ -15,8 +15,8 @@
 
 use std::sync::{Arc, LazyLock};
 
-use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
+use realfft::num_complex::Complex;
 
 /// Samples per second the whole fingerprint stage works at.
 pub(crate) const SAMPLE_RATE: u32 = 16_000;
@@ -67,9 +67,8 @@ impl Signature {
             .map(|&s| (s * 32768.0).clamp(-32768.0, 32767.0) as i16)
             .collect();
         let mut fp = Fingerprinter::new();
-        for chunk in s16.chunks_exact(STEP) {
-            let fresh: [i16; STEP] = chunk.try_into().expect("chunks_exact STEP");
-            fp.feed(&fresh);
+        for chunk in s16.as_chunks::<STEP>().0 {
+            fp.feed(chunk);
         }
         Self {
             samples: samples.len().min(u32::MAX as usize) as u32,
@@ -107,7 +106,7 @@ impl Signature {
         }
         // Total sample count, padded by a quarter second's worth.
         word(&mut b, self.samples + (SAMPLE_RATE as f32 * 0.24) as u32);
-        word(&mut b, (15 << 19) + 0x4000_0); // fixed header words the
+        word(&mut b, (15 << 19) + 0x0004_0000); // fixed header words the
         word(&mut b, 0x4000_0000); // endpoint expects
         word(&mut b, 0); // payload size again, patched below
 
@@ -184,12 +183,16 @@ struct Fingerprinter {
 impl Fingerprinter {
     fn new() -> Self {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(FFT);
+        let fft_in = fft.make_input_vec();
+        let fft_out = fft.make_output_vec();
+        let fft_scratch = fft.make_scratch_vec();
         Self {
             ring: [0; FFT],
             ring_at: 0,
-            fft_in: fft.make_input_vec(),
-            fft_out: fft.make_output_vec(),
-            fft_scratch: fft.make_scratch_vec(),
+            fft,
+            fft_in,
+            fft_out,
+            fft_scratch,
             spectra: vec![[0.0; BINS]; RING],
             spectra_at: 0,
             spread: vec![[0.0; BINS]; RING],
@@ -208,11 +211,7 @@ impl Fingerprinter {
             self.fft_in[bin] = self.ring[(bin + self.ring_at) & (FFT - 1)] as f32 * weight;
         }
         self.fft
-            .process_with_scratch(
-                &mut self.fft_in,
-                &mut self.fft_out,
-                &mut self.fft_scratch,
-            )
+            .process_with_scratch(&mut self.fft_in, &mut self.fft_out, &mut self.fft_scratch)
             .expect("the plan's own buffers");
         // Power, scaled into a range the logarithm likes, floored away
         // from zero.
@@ -223,7 +222,7 @@ impl Fingerprinter {
         self.spectra_at = (self.spectra_at + 1) & (RING - 1);
         self.spread_row();
         self.passes += 1;
-        if self.passes >= SPECTRUM_LAG {
+        if self.passes >= SPECTRUM_LAG as u32 {
             self.pick_peaks();
         }
     }
@@ -254,12 +253,11 @@ impl Fingerprinter {
     fn pick_peaks(&mut self) {
         let spectrum = &self.spectra[(self.spectra_at + RING - SPECTRUM_LAG) & (RING - 1)];
         let reference = &self.spread[(self.spread_at + RING - SPREAD_LAG) & (RING - 1)];
-        let pass = self.passes - SPECTRUM_LAG;
+        let pass = self.passes - SPECTRUM_LAG as u32;
         let loudness = |power: f32| power.ln().max(1.0 / 64.0) * 1477.3 + 6144.0;
         // A ring index the signed lag lands on, wrapping both ways.
-        let lagged = |at: usize, lag: i32| -> usize {
-            (at as i32 + lag).rem_euclid(RING as i32) as usize
-        };
+        let lagged =
+            |at: usize, lag: i32| -> usize { (at as i32 + lag).rem_euclid(RING as i32) as usize };
         for bin in SCAN_FROM..=SCAN_TO {
             let power = spectrum[bin];
             if power < 1.0 / 64.0 || power < reference[bin - 1] {
@@ -280,7 +278,11 @@ impl Fingerprinter {
             }
             // Quadratic touch-up across the two neighbor bins, onto the
             // 64ths grid the format stores.
-            let (mid, left, right) = (loudness(power), loudness(spectrum[bin - 1]), loudness(spectrum[bin + 1]));
+            let (mid, left, right) = (
+                loudness(power),
+                loudness(spectrum[bin - 1]),
+                loudness(spectrum[bin + 1]),
+            );
             let curvature = mid * 2.0 - left - right;
             // Tested against a spread row, a "peak" can still be flat
             // or even saddle-shaped here; a flat one has nowhere to go.
@@ -322,7 +324,11 @@ fn crc32(data: &[u8]) -> u32 {
         for (i, slot) in table.iter_mut().enumerate() {
             let mut c = i as u32;
             for _ in 0..8 {
-                c = if c & 1 != 0 { 0xEDB8_8320 ^ (c >> 1) } else { c >> 1 };
+                c = if c & 1 != 0 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
             }
             *slot = c;
         }
@@ -340,7 +346,11 @@ fn base64(data: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for chunk in data.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
         out.push(ALPHABET[(n >> 18) as usize & 63] as char);
         out.push(ALPHABET[(n >> 12) as usize & 63] as char);
@@ -365,8 +375,17 @@ mod tests {
     #[test]
     fn the_window_rises_to_one_and_falls_back() {
         let expected = [0.000_002_350_8f32, 0.000_009_403_2, 1.0, 0.000_002_350_8];
-        for (i, want) in [(0, expected[0]), (1, expected[1]), (1024, expected[2]), (2047, expected[3])] {
-            assert!((WINDOW[i] - want).abs() <= want * 5e-5, "{i}: {} against {want}", WINDOW[i]);
+        for (i, want) in [
+            (0, expected[0]),
+            (1, expected[1]),
+            (1024, expected[2]),
+            (2047, expected[3]),
+        ] {
+            assert!(
+                (WINDOW[i] - want).abs() <= want * 5e-5,
+                "{i}: {} against {want}",
+                WINDOW[i]
+            );
         }
     }
 
@@ -394,7 +413,11 @@ mod tests {
         (0..(seconds * SAMPLE_RATE as f32) as usize)
             .map(|i| {
                 let t = i as f32 / SAMPLE_RATE as f32;
-                let on = if ((t * 4.0) as u32).is_multiple_of(2) { 0.5 } else { 0.0 };
+                let on = if ((t * 4.0) as u32).is_multiple_of(2) {
+                    0.5
+                } else {
+                    0.0
+                };
                 on * (2.0 * std::f32::consts::PI * hz * t).sin()
             })
             .collect()
@@ -413,10 +436,18 @@ mod tests {
         let sig = Signature::from_samples(&gated_tone(4.0, 700.0));
         let b = sig.to_binary();
         assert!(b.len() > 56, "{}", b.len());
-        assert_eq!(&b[0..4], &0xcafe_2580u32.to_le_bytes(), "format magic first");
+        assert_eq!(
+            &b[0..4],
+            &0xcafe_2580u32.to_le_bytes(),
+            "format magic first"
+        );
         assert_eq!(&b[12..16], &0x9411_9c00u32.to_le_bytes(), "second magic");
         let payload = u32::from_le_bytes(b[8..12].try_into().unwrap()) as usize;
-        assert_eq!(payload, b.len() - 48, "size field counts everything past byte 48");
+        assert_eq!(
+            payload,
+            b.len() - 48,
+            "size field counts everything past byte 48"
+        );
         assert_eq!(
             b[52..56],
             b[8..12],
@@ -457,10 +488,6 @@ mod tests {
         assert!(uri.starts_with("data:audio/vnd.shazam.sig;base64,"));
         let encoded = uri.trim_start_matches("data:audio/vnd.shazam.sig;base64,");
         let raw = sig.to_binary();
-        assert_eq!(
-            encoded.len(),
-            raw.len().div_ceil(3) * 4,
-            "standard padding"
-        );
+        assert_eq!(encoded.len(), raw.len().div_ceil(3) * 4, "standard padding");
     }
 }

@@ -319,12 +319,8 @@ fn listening_strip(
 
     // The status line.
     let status = match phase {
-        Phase::Listening {
-            hearing: false, ..
-        } => "Listening...",
-        Phase::Listening {
-            hearing: true, ..
-        } => "Hearing it, keep it playing",
+        Phase::Listening { hearing: false, .. } => "Listening...",
+        Phase::Listening { hearing: true, .. } => "Hearing it, keep it playing",
         Phase::Identifying => "Checking what it heard...",
         Phase::NotFound => "Nothing found",
         Phase::Idle => return,
@@ -409,8 +405,15 @@ fn listen_chips(app: &mut FastubeApp, ui: &mut egui::Ui, palette: &Palette) {
             Phase::NotFound => app.dismiss_recognition(),
         }
     }
-    if theme::icon_button(ui, Icon::Mic, 15.0, rest, hot, "Recognize through the microphone")
-        .clicked()
+    if theme::icon_button(
+        ui,
+        Icon::Mic,
+        15.0,
+        rest,
+        hot,
+        "Recognize through the microphone",
+    )
+    .clicked()
     {
         match phase {
             Phase::Idle => {

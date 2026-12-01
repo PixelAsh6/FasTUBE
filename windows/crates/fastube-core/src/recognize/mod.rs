@@ -99,6 +99,10 @@ mod tests {
         assert!(sig.peaks() > 0, "a musical clip must pick peaks");
         assert!(sig.duration_ms() >= 5900 && sig.duration_ms() <= 6100);
         let blob = sig.to_binary();
-        assert!(blob.len() > 56, "peaks must serialize: {} bytes", blob.len());
+        assert!(
+            blob.len() > 56,
+            "peaks must serialize: {} bytes",
+            blob.len()
+        );
     }
 }

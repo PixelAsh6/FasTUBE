@@ -36,7 +36,9 @@ pub(crate) fn identify(
     if value["status"].as_str() == Some("error") {
         return Err(format!(
             "audd: {}",
-            value["error"]["message"].as_str().unwrap_or("unknown error")
+            value["error"]["message"]
+                .as_str()
+                .unwrap_or("unknown error")
         ));
     }
     Ok(heard(&value))
@@ -62,7 +64,12 @@ const BOUNDARY: &str = "FasTUBE-audD-9f3be71c5d2a4d08";
 fn multipart(api_token: &str, wav: &[u8]) -> Vec<u8> {
     let mut body = Vec::with_capacity(wav.len() + 512);
     let field = |body: &mut Vec<u8>, name: &str, extra: &str, value: &[u8]| {
-        body.extend_from_slice(format!("--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"{extra}\r\n\r\n").as_bytes());
+        body.extend_from_slice(
+            format!(
+                "--{BOUNDARY}\r\nContent-Disposition: form-data; name=\"{name}\"{extra}\r\n\r\n"
+            )
+            .as_bytes(),
+        );
         body.extend_from_slice(value);
         body.extend_from_slice(b"\r\n");
     };
@@ -105,6 +112,7 @@ fn wav_pcm16(samples: &[f32]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn reads_a_hit_a_miss_and_an_api_error() {
@@ -138,8 +146,9 @@ mod tests {
         assert_eq!(rate, SAMPLE_RATE);
         let channels = u16::from_le_bytes(b[22..24].try_into().unwrap());
         assert_eq!(channels, 1);
-        // Saturated to the 16-bit rails: +2.0 clips, -1.0 lands at the rail.
-        assert_eq!(i16::from_le_bytes(b[44..46].try_into().unwrap()), 32767);
+        // Saturated to the 16-bit rails: 0.5 scales to half, +2.0 clips,
+        // -1.0 lands at the rail.
+        assert_eq!(i16::from_le_bytes(b[44..46].try_into().unwrap()), 16383);
         assert_eq!(i16::from_le_bytes(b[46..48].try_into().unwrap()), -32767);
         assert_eq!(i16::from_le_bytes(b[48..50].try_into().unwrap()), 32767);
         // The RIFF size names the whole file past the first field.

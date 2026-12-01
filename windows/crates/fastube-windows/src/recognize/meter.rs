@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use realfft::num_complex::Complex;
 use realfft::RealFftPlanner;
+use realfft::num_complex::Complex;
 
 /// Bars the strip draws.
 pub const BARS: usize = 16;
@@ -40,9 +40,7 @@ impl Meter {
     pub fn new() -> Self {
         let fft = RealFftPlanner::<f32>::new().plan_fft_forward(WINDOW);
         let window: Vec<f32> = (0..WINDOW)
-            .map(|i| {
-                (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / WINDOW as f64).cos()) as f32
-            })
+            .map(|i| (0.5 - 0.5 * (std::f64::consts::TAU * i as f64 / WINDOW as f64).cos()) as f32)
             .collect();
         Self {
             input: fft.make_input_vec(),
@@ -61,14 +59,18 @@ impl Meter {
             return None;
         }
         self.tail.extend_from_slice(samples);
-        let extra = self.tail.len() - WINDOW;
-        if extra > 0 {
+        if self.tail.len() > WINDOW {
+            let extra = self.tail.len() - WINDOW;
             self.tail.drain(..extra);
         }
         if self.tail.len() < WINDOW {
             return None;
         }
-        for (slot, (sample, weight)) in self.input.iter_mut().zip(self.tail.iter().zip(&self.window)) {
+        for (slot, (sample, weight)) in self
+            .input
+            .iter_mut()
+            .zip(self.tail.iter().zip(&self.window))
+        {
             *slot = sample * weight;
         }
         self.fft.process(&mut self.input, &mut self.output).ok()?;
@@ -78,7 +80,10 @@ impl Meter {
         Some(std::array::from_fn(|bar| {
             let first = ((edge(bar) / bin_hz) as usize).min(self.output.len() - 1);
             let last = ((edge(bar + 1) / bin_hz) as usize).clamp(first + 1, self.output.len());
-            let peak = self.output[first..last].iter().map(Complex::norm).fold(0.0f32, f32::max);
+            let peak = self.output[first..last]
+                .iter()
+                .map(|c| c.norm())
+                .fold(0.0f32, f32::max);
             // A full-scale sine peaks at a quarter of the window through
             // it. Music leans quiet up high, so tilt 3 dB an octave
             // above 1 kHz and the bars stay busy across the range.
@@ -108,13 +113,21 @@ mod tests {
     #[test]
     fn a_tone_lights_its_own_bar() {
         let mut m = Meter::new();
-        assert!(m.update(&tone(1000.0, 0.02), 48_000).is_none(), "nothing before a full window");
-        let bars = m.update(&tone(1000.0, 0.03), 48_000).expect("a full window");
-        let loudest = (0..BARS).max_by(|a, b| bars[*a].total_cmp(&bars[*b])).unwrap();
+        assert!(
+            m.update(&tone(1000.0, 0.02), 48_000).is_none(),
+            "nothing before a full window"
+        );
+        let bars = m
+            .update(&tone(1000.0, 0.03), 48_000)
+            .expect("a full window");
+        let loudest = (0..BARS)
+            .max_by(|a, b| bars[*a].total_cmp(&bars[*b]))
+            .unwrap();
         let bottom = |bar: usize| LOW_HZ * (HIGH_HZ / LOW_HZ).powf(bar as f32 / BARS as f32);
         assert!(
             bottom(loudest) <= 1000.0 * 1.15 && 1000.0 <= bottom(loudest + 1) * 1.15,
-            "1 kHz belongs in bar {loudest}, edges {bottom:?}"
+            "1 kHz belongs in bar {loudest}, edges {:?}",
+            (bottom(loudest), bottom(loudest + 1))
         );
         assert!(bars[loudest] > 0.8, "loud tone near full scale: {bars:?}");
         assert!(bars[0] < 0.2, "the low bars stay quiet: {bars:?}");
@@ -133,6 +146,9 @@ mod tests {
         let mut m = Meter::new();
         m.update(&tone(440.0, 0.05), 48_000);
         assert_eq!(m.fed(), WINDOW, "the ring trims to one window");
-        assert!(m.update(&tone(440.0, 0.01), 0).is_none(), "no rate, no bars");
+        assert!(
+            m.update(&tone(440.0, 0.01), 0).is_none(),
+            "no rate, no bars"
+        );
     }
 }

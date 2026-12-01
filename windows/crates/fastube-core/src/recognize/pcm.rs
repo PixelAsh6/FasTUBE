@@ -7,10 +7,7 @@
 pub fn mixdown_f32(data: &[f32], channels: usize) -> Vec<f32> {
     match channels.max(1) {
         1 => data.to_vec(),
-        n => data
-            .chunks_exact(n)
-            .map(|f| (f[0] + f[1]) / 2.0)
-            .collect(),
+        n => data.chunks_exact(n).map(|f| (f[0] + f[1]) / 2.0).collect(),
     }
 }
 
@@ -82,8 +79,9 @@ mod tests {
     fn i16_mixdown_spans_the_full_range() {
         assert!((mixdown_i16(&[i16::MIN], 1)[0] + 1.0).abs() < 1e-6);
         assert!((mixdown_i16(&[i16::MAX], 1)[0] - 1.0).abs() < 1e-3);
-        // Stereo -32768/+32768 averages to silence.
-        assert!(mixdown_i16(&[i16::MAX, i16::MIN], 2)[0].abs() < 1e-6);
+        // Stereo -32768/+32768 averages to silence (the rails differ by
+        // one LSB, so the mid-point is -0.5/32768, not exactly zero).
+        assert!(mixdown_i16(&[i16::MAX, i16::MIN], 2)[0].abs() < 2e-5);
     }
 
     #[test]
@@ -97,7 +95,11 @@ mod tests {
         let out = resample(&input, 48_000, 16_000);
         assert!((out.len() as i64 - 16_000).abs() < 5, "{}", out.len());
         assert!(out.iter().all(|s| (s - 0.25).abs() < 1e-6));
-        assert_eq!(resample(&input, 16_000, 16_000).len(), 48_000, "same rate: untouched");
+        assert_eq!(
+            resample(&input, 16_000, 16_000).len(),
+            48_000,
+            "same rate: untouched"
+        );
         assert_eq!(resample(&[], 48_000, 16_000), Vec::<f32>::new());
     }
 

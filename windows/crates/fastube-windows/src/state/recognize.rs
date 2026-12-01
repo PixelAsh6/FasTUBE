@@ -4,9 +4,9 @@
 //! that the app turns into a search. Nothing persists - no history,
 //! and the network only runs after the click that started the window.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
-use std::sync::Arc;
 use std::time::Duration;
 
 use fastube_core::recognize as engine;
@@ -29,10 +29,7 @@ pub enum Phase {
     /// Recording. `hearing` flips once real audio arrived (WASAPI
     /// loopback sends nothing at all while silence plays, so it also
     /// says "we have data" versus "still waiting for the device").
-    Listening {
-        hearing: bool,
-        loopback: bool,
-    },
+    Listening { hearing: bool, loopback: bool },
     /// The window closed; the fingerprint and the ask are running.
     Identifying,
     /// The window ended without a match; the strip shows flat bars
@@ -189,13 +186,14 @@ impl Recognizer {
             if let Some(bars) = self.meter.update(&snapshot.samples, rate) {
                 self.bars = bars;
             }
-            if !self.hearing() && snapshot.samples.iter().any(|s| s.abs() > 1e-4) {
-                if let Phase::Listening { loopback, .. } = self.phase {
-                    self.phase = Phase::Listening {
-                        hearing: true,
-                        loopback,
-                    };
-                }
+            // First non-silent capture flips the strip to "hearing".
+            if let (Phase::Listening { loopback, .. }, false) = (&self.phase, self.hearing())
+                && snapshot.samples.iter().any(|s| s.abs() > 1e-4)
+            {
+                self.phase = Phase::Listening {
+                    hearing: true,
+                    loopback: *loopback,
+                };
             }
         }
         let mut signal = None;
@@ -236,13 +234,7 @@ impl Recognizer {
     }
 
     fn hearing(&self) -> bool {
-        matches!(
-            self.phase,
-            Phase::Listening {
-                hearing: true,
-                ..
-            }
-        )
+        matches!(self.phase, Phase::Listening { hearing: true, .. })
     }
 }
 
@@ -253,10 +245,11 @@ mod tests {
     fn worker(phase: Phase, event: Event) -> Recognizer {
         let (tx, rx) = channel();
         tx.send(event).unwrap();
-        let mut r = Recognizer::default();
-        r.phase = phase;
-        r.events = Some(rx);
-        r
+        Recognizer {
+            phase,
+            events: Some(rx),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -268,10 +261,7 @@ mod tests {
                 artist: "Metallica".into(),
             })),
         );
-        assert_eq!(
-            r.poll(),
-            Some(Signal::Found("St. Anger Metallica".into()))
-        );
+        assert_eq!(r.poll(), Some(Signal::Found("St. Anger Metallica".into())));
         assert_eq!(r.phase(), Phase::Idle, "the strip closes on a match");
         assert!(!r.busy());
         assert!(r.poll().is_none(), "the closed run sends nothing more");
@@ -279,10 +269,7 @@ mod tests {
 
     #[test]
     fn a_clean_miss_lands_on_the_flat_strip_with_the_resume_signal() {
-        let mut r = worker(
-            Phase::Identifying,
-            Event::Verdict(engine::Outcome::Nothing),
-        );
+        let mut r = worker(Phase::Identifying, Event::Verdict(engine::Outcome::Nothing));
         assert_eq!(r.poll(), Some(Signal::WindowEnded));
         assert_eq!(r.phase(), Phase::NotFound);
         r.dismiss();
@@ -314,10 +301,12 @@ mod tests {
 
     #[test]
     fn cancel_stops_a_live_run_once() {
-        let mut r = Recognizer::default();
-        r.phase = Phase::Listening {
-            hearing: false,
-            loopback: true,
+        let mut r = Recognizer {
+            phase: Phase::Listening {
+                hearing: false,
+                loopback: true,
+            },
+            ..Default::default()
         };
         assert!(r.cancel());
         assert_eq!(r.phase(), Phase::Idle);
@@ -327,10 +316,12 @@ mod tests {
 
     #[test]
     fn start_refuses_when_not_idle() {
-        let mut r = Recognizer::default();
-        r.phase = Phase::Listening {
-            hearing: false,
-            loopback: false,
+        let mut r = Recognizer {
+            phase: Phase::Listening {
+                hearing: false,
+                loopback: false,
+            },
+            ..Default::default()
         };
         // The guard answers before any client or device is touched.
         assert!(!r.start(
