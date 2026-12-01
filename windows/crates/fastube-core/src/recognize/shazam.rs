@@ -20,6 +20,12 @@ const USER_AGENT: &str = "Dalvik/2.1.0 (Linux; U; Android 6.0.1; SM-G920F Build/
 /// Some servers are picky about a locale line on this route.
 const CONTENT_LANGUAGE: &str = "en_US";
 
+/// The first ~300 chars of a raw answer, for the log line (char-boundary
+/// safe; the endpoint's answers are UTF-8 JSON).
+fn body_head(raw: &str) -> String {
+    raw.chars().take(300).collect()
+}
+
 /// `None` when the endpoint knew no song like it.
 pub(crate) fn identify(
     http: &reqwest::blocking::Client,
@@ -29,6 +35,19 @@ pub(crate) fn identify(
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_millis() as u64;
+    let blob = sig.to_binary();
+    let url = format!(
+        "https://amp.shazam.com/discovery/v5/en/US/android/-/tag/{}/{}?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&video=v3",
+        tag_id(true),
+        tag_id(false)
+    );
+    tracing::info!(
+        blob_bytes = blob.len(),
+        samples = sig.sample_count(),
+        samplems = sig.duration_ms(),
+        url = %url,
+        "recognize: shazam ask"
+    );
     let body = json!({
         "geolocation": { "altitude": 300, "latitude": 45, "longitude": 2 },
         "signature": {
@@ -39,11 +58,6 @@ pub(crate) fn identify(
         "timestamp": now,
         "timezone": "Europe/Paris",
     });
-    let url = format!(
-        "https://amp.shazam.com/discovery/v5/en/US/android/-/tag/{}/{}?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&video=v3",
-        tag_id(),
-        tag_id()
-    );
     let res = http
         .post(url)
         .header("User-Agent", USER_AGENT)
@@ -51,16 +65,48 @@ pub(crate) fn identify(
         .timeout(Duration::from_secs(8))
         .json(&body)
         .send()
-        .map_err(|e| format!("shazam: {e}"))?;
-    if res.status() == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        .map_err(|e| {
+            tracing::warn!("recognize: shazam transport: {e}");
+            format!("shazam: {e}")
+        })?;
+    let status = res.status();
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        tracing::warn!("recognize: shazam: HTTP 429 (rate limited)");
         return Err("shazam: rate limited".to_owned());
     }
-    let value: Value = res
-        .error_for_status()
-        .map_err(|e| format!("shazam: {e}"))?
-        .json()
-        .map_err(|e| format!("shazam answer: {e}"))?;
-    Ok(heard(&value))
+    // The body travels as text first so a miss, an error and a match are
+    // equally visible in the log.
+    let raw = res
+        .text()
+        .map_err(|e| format!("shazam body: {e}"))
+        .inspect_err(|e| tracing::warn!("recognize: shazam body read: {e}"))?;
+    if !status.is_success() {
+        tracing::warn!("recognize: shazam: HTTP {status}: {}", body_head(&raw));
+        return Err(format!("shazam: HTTP {status}"));
+    }
+    let value: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!(
+                "recognize: shazam: unparsable answer ({e}): {}",
+                body_head(&raw)
+            );
+            return Err(format!("shazam answer: {e}"));
+        }
+    };
+    let heard = heard(&value);
+    match &heard {
+        Some(m) => tracing::info!(
+            "recognize: shazam: match \"{}\" - \"{}\"",
+            m.title,
+            m.artist
+        ),
+        None => tracing::info!(
+            "recognize: shazam: no match (HTTP {status}): {}",
+            body_head(&raw)
+        ),
+    }
+    Ok(heard)
 }
 
 /// The `track` object is the verdict: a title means a match. `subtitle`
@@ -75,9 +121,11 @@ fn heard(value: &Value) -> Option<Match> {
 }
 
 /// A tag id for the URL: two fresh 8-4-4-4-12 hex strings per attempt
-/// (the route takes a device tag and a request id). Version 4 bits set,
-/// uniqueness from the clock and a process counter - no uuid dependency.
-fn tag_id() -> String {
+/// (the route takes a device tag and a request id; the reference client
+/// sends the first uppercase and the second lowercase). Version 4 bits
+/// set, uniqueness from the clock and a process counter - no uuid
+/// dependency.
+fn tag_id(uppercase: bool) -> String {
     static TICK: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -91,7 +139,11 @@ fn tag_id() -> String {
     bits[8..16].copy_from_slice(&low.to_le_bytes());
     bits[6] = (bits[6] & 0x0f) | 0x40; // version 4
     bits[8] = (bits[8] & 0x3f) | 0x80; // RFC 4122 variant
-    let hex: String = bits.iter().map(|b| format!("{b:02X}")).collect();
+    let hex = if uppercase {
+        bits.iter().map(|b| format!("{b:02X}")).collect::<String>()
+    } else {
+        bits.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
     format!(
         "{}-{}-{}-{}-{}",
         &hex[0..8],
@@ -125,16 +177,20 @@ mod tests {
 
     #[test]
     fn tag_ids_have_the_uuid_shape_and_differ() {
-        let a = tag_id();
-        let b = tag_id();
+        let a = tag_id(true);
+        let b = tag_id(false);
         let shape = |id: &str| {
             let parts: Vec<_> = id.split('-').map(str::len).collect();
             parts == vec![8, 4, 4, 4, 12] && id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
         };
         assert!(shape(&a) && shape(&b), "{a} / {b}");
         assert_ne!(a, b, "two ids in one URL must differ");
+        // The reference client sends the device tag uppercase, the
+        // request id lowercase.
+        assert!(a.chars().any(|c| c.is_ascii_uppercase()));
+        assert!(b.chars().all(|c| !c.is_ascii_uppercase()));
         // Version 4 in the third group's head, variant bits in the fourth.
-        let c = tag_id();
+        let c = tag_id(true);
         assert!(c.split('-').nth(2).unwrap().starts_with('4'));
         let variant_head = u8::from_str_radix(&c.split('-').nth(3).unwrap()[..1], 16).unwrap();
         assert_eq!(variant_head & 0xC, 0x8);

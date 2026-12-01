@@ -81,6 +81,12 @@ impl Signature {
         (u64::from(self.samples) * 1000 / u64::from(SAMPLE_RATE)) as u32
     }
 
+    /// The input sample count at the fingerprint rate (16 kHz), for
+    /// diagnostics.
+    pub(crate) fn sample_count(&self) -> u32 {
+        self.samples
+    }
+
     /// Peak count across every band (tests; a sanity knob).
     #[cfg(test)]
     pub(crate) fn peaks(&self) -> usize {
@@ -233,7 +239,7 @@ impl Fingerprinter {
     fn spread_row(&mut self) {
         let at = (self.spectra_at + RING - 1) & (RING - 1);
         let mut wide = self.spectra[at];
-        for bin in 0..BINS - 3 {
+        for bin in 0..=(BINS - 3) {
             wide[bin] = wide[bin].max(wide[bin + 1]).max(wide[bin + 2]);
         }
         self.spread[self.spread_at] = wide;

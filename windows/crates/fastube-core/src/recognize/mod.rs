@@ -20,6 +20,13 @@ mod signature;
 /// The fingerprint rate every stage downstream of the capture works at.
 pub const SAMPLE_RATE: u32 = signature::SAMPLE_RATE;
 
+/// Longest clip handed to the fingerprint stage. Both reference clients
+/// stay at or under 12 s (SongRec's capture window; shazamio's
+/// MAX_TIME_SECONDS 12.05), so a longer blob leaves the envelope the
+/// endpoint is known to accept. The capture may run longer; the clip
+/// keeps the most recent audio.
+const MAX_FINGERPRINT_SECS: u32 = 12;
+
 /// A song the engine named.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
@@ -50,13 +57,24 @@ pub enum Outcome {
 /// sources. Shazam first; AudD only when `audd_key` is a non-blank
 /// string, and only once Shazam has missed or failed. Blocking HTTP:
 /// run on a worker thread.
+/// The clip the fingerprint stage sees: resampled to 16 kHz and capped
+/// to the proven envelope, keeping the window's most recent audio.
+pub(crate) fn fingerprint_clip(pcm: &[f32], rate: u32) -> Vec<f32> {
+    let mut clip = pcm::to_fingerprint(pcm, rate);
+    let max = SAMPLE_RATE as usize * MAX_FINGERPRINT_SECS as usize;
+    if clip.len() > max {
+        clip.drain(..clip.len() - max);
+    }
+    clip
+}
+
 pub fn listen_once(
     http: &reqwest::blocking::Client,
     pcm: &[f32],
     rate: u32,
     audd_key: Option<&str>,
 ) -> Outcome {
-    let clip = pcm::to_fingerprint(pcm, rate);
+    let clip = fingerprint_clip(pcm, rate);
     let sig = signature::Signature::from_samples(&clip);
     let mut outcome = match shazam::identify(http, &sig) {
         Ok(Some(m)) => return Outcome::Found(m),
@@ -73,6 +91,14 @@ pub fn listen_once(
             Err(e) => Outcome::Failed(e),
         };
     }
+    tracing::info!(
+        "recognize: verdict: {}",
+        match &outcome {
+            Outcome::Found(m) => format!("found \"{}\" - \"{}\"", m.title, m.artist),
+            Outcome::Nothing => "nothing found".to_owned(),
+            Outcome::Failed(e) => format!("failed: {e}"),
+        }
+    );
     outcome
 }
 
@@ -103,6 +129,29 @@ mod tests {
             blob.len() > 56,
             "peaks must serialize: {} bytes",
             blob.len()
+        );
+    }
+
+    /// The proven envelope: a 15 s window arrives, a 12 s fingerprint
+    /// leaves, keeping the most recent audio.
+    #[test]
+    fn a_long_window_fingerprints_its_last_twelve_seconds() {
+        let clip = tone(15.0, 1000.0);
+        let kept = fingerprint_clip(&clip, SAMPLE_RATE);
+        assert_eq!(
+            kept.len(),
+            SAMPLE_RATE as usize * 12,
+            "the cap keeps exactly 12 s"
+        );
+        // The head is dropped: the kept clip starts at the window's
+        // 3 s mark, still inside the original audio.
+        let first = kept[0];
+        let want = clip[SAMPLE_RATE as usize * 3];
+        assert!((first - want).abs() < 1e-6, "the kept audio is the tail");
+        // A short window passes through untouched.
+        assert_eq!(
+            fingerprint_clip(&clip[..SAMPLE_RATE as usize], SAMPLE_RATE).len(),
+            SAMPLE_RATE as usize
         );
     }
 }

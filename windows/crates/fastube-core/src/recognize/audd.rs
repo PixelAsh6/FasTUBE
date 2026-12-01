@@ -10,14 +10,26 @@ use serde_json::Value;
 use super::Match;
 use super::signature::SAMPLE_RATE;
 
+/// The first ~300 chars of a raw answer, for the log line.
+fn body_head(raw: &str) -> String {
+    raw.chars().take(300).collect()
+}
+
 /// `None` when AudD heard nothing either. An error carries the API's
-/// complaint (a bad key lands here, visibly).
+/// complaint (a bad key lands here, visibly). The API token never
+/// reaches a log line.
 pub(crate) fn identify(
     http: &reqwest::blocking::Client,
     pcm16k: &[f32],
     api_token: &str,
 ) -> Result<Option<Match>, String> {
-    let body = multipart(api_token, &wav_pcm16(pcm16k));
+    let wav = wav_pcm16(pcm16k);
+    tracing::info!(
+        wav_bytes = wav.len(),
+        samples = pcm16k.len(),
+        "recognize: audd ask"
+    );
+    let body = multipart(api_token, &wav);
     let res = http
         .post("https://api.audd.io/")
         .header(
@@ -27,21 +39,50 @@ pub(crate) fn identify(
         .timeout(Duration::from_secs(15))
         .body(body)
         .send()
-        .map_err(|e| format!("audd: {e}"))?;
-    let value: Value = res
-        .error_for_status()
-        .map_err(|e| format!("audd: {e}"))?
-        .json()
-        .map_err(|e| format!("audd answer: {e}"))?;
-    if value["status"].as_str() == Some("error") {
-        return Err(format!(
-            "audd: {}",
-            value["error"]["message"]
-                .as_str()
-                .unwrap_or("unknown error")
-        ));
+        .map_err(|e| {
+            tracing::warn!("recognize: audd transport: {e}");
+            format!("audd: {e}")
+        })?;
+    let status = res.status();
+    // The body travels as text first so misses and errors are visible.
+    let raw = res
+        .text()
+        .map_err(|e| format!("audd body: {e}"))
+        .inspect_err(|e| tracing::warn!("recognize: audd body read: {e}"))?;
+    if !status.is_success() {
+        tracing::warn!("recognize: audd: HTTP {status}: {}", body_head(&raw));
+        return Err(format!("audd: HTTP {status}"));
     }
-    Ok(heard(&value))
+    let value: Value = match serde_json::from_str(&raw) {
+        Ok(v) => v,
+        Err(e) => {
+            tracing::warn!(
+                "recognize: audd: unparsable answer ({e}): {}",
+                body_head(&raw)
+            );
+            return Err(format!("audd answer: {e}"));
+        }
+    };
+    if value["status"].as_str() == Some("error") {
+        let message = value["error"]["message"]
+            .as_str()
+            .unwrap_or("unknown error");
+        tracing::warn!("recognize: audd: API error: {message}");
+        return Err(format!("audd: {message}"));
+    }
+    let heard = heard(&value);
+    match &heard {
+        Some(m) => tracing::info!(
+            "recognize: audd: match \"{}\" - \"{}\"",
+            m.title,
+            m.artist
+        ),
+        None => tracing::info!(
+            "recognize: audd: no match (HTTP {status}): {}",
+            body_head(&raw)
+        ),
+    }
+    Ok(heard)
 }
 
 /// `result` is null on a miss; on a hit it names the song outright.
