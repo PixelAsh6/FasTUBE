@@ -2934,6 +2934,16 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
                 },
             );
         }
+        // The name the group sees: the account's until it's overridden here.
+        divider(ui);
+        ui.add_space(12.0);
+        super::text_field(
+            ui,
+            tr!("settings-jam-name"),
+            &mut app.jam.name,
+            false,
+            tr!("settings-jam-name-hint"),
+        );
     });
     if busy && !filtering() {
         ui.add_space(6.0);

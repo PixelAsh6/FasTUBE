@@ -60,3 +60,4 @@ jam-queue-limit = Your queue is full ({ $count }). Add another song once one pla
 jam-explicit-skipped = Skipped an explicit song { $name } added
 jam-guest-added = { $name } added “{ $title }”
 jam-guest-queued-next = { $name } queued “{ $title }” next
+jam-no-relay = Set up your Cloudflare relay in Settings > Account first. Everyone brings their own relay; there is no built-in one.

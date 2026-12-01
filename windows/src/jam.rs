@@ -23,15 +23,12 @@ use tokio_tungstenite::tungstenite::Message;
 
 use crate::model::Track;
 
-/// Our relay (deployed from `server/`). `YTM_JAM_SERVER` overrides it (e.g.
-/// `ws://127.0.0.1:8787` for `wrangler dev`).
-const SERVER: &str = "wss://fastube.thelightwolfro.workers.dev";
-
-/// A relay the user deployed from inside the app (Settings › the Cloudflare relay)
-/// rides over the built-in one. `None` = the default.
+/// The relay the user deployed from inside the app (Settings › Account › the
+/// Cloudflare relay). There is no built-in one: everyone brings their own, and
+/// group features wait until one is set.
 static RELAY: std::sync::OnceLock<std::sync::RwLock<Option<String>>> = std::sync::OnceLock::new();
 
-/// Point group listening at `url`, or back at the built-in relay with `None`.
+/// Point group listening at `url`, or at nothing with `None`.
 pub fn set_relay(url: Option<String>) {
     *RELAY
         .get_or_init(|| std::sync::RwLock::new(None))
@@ -39,13 +36,19 @@ pub fn set_relay(url: Option<String>) {
         .unwrap() = url.filter(|u| !u.is_empty());
 }
 
-/// The relay in use, if the app deployed one.
+/// The relay in use, if the app deployed one. `YTM_JAM_SERVER` overrides it (e.g.
+/// `ws://127.0.0.1:8787` for `wrangler dev`).
 pub fn relay() -> Option<String> {
-    RELAY
-        .get_or_init(|| std::sync::RwLock::new(None))
-        .read()
-        .unwrap()
-        .clone()
+    std::env::var("YTM_JAM_SERVER")
+        .ok()
+        .filter(|v| !v.is_empty())
+        .or_else(|| {
+            RELAY
+                .get_or_init(|| std::sync::RwLock::new(None))
+                .read()
+                .unwrap()
+                .clone()
+        })
 }
 
 /// Room codes: no 0/O, 1/I/L, so they survive being read out loud.
@@ -576,9 +579,12 @@ impl Conn {
     }
 
     async fn session(&mut self, out: &mut mpsc::UnboundedReceiver<Out>) -> End {
-        let base = relay()
-            .or_else(|| std::env::var("YTM_JAM_SERVER").ok())
-            .unwrap_or_else(|| SERVER.to_owned());
+        let Some(base) = relay() else {
+            // No relay deployed: there is nothing to connect to. The UI checks this
+            // before starting, so this only happens when the setting cleared mid-run.
+            self.emit(Event::Closed(crate::tr!("jam-no-relay").to_owned()));
+            return End::Done(None);
+        };
         let create = if self.create { "1" } else { "0" };
         let mut params = vec![
             ("create", create.to_owned()),

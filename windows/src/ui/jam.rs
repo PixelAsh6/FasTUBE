@@ -160,6 +160,10 @@ pub fn start(app: &mut App) {
 }
 
 fn start_with(app: &mut App, code: String) {
+    if crate::jam::relay().is_none() {
+        app.jam.error = Some(crate::tr!("jam-no-relay").into());
+        return;
+    }
     leave(app);
     fresh(app, true);
     app.jam.conn = Some(Jam::start(
@@ -176,6 +180,10 @@ fn start_with(app: &mut App, code: String) {
 }
 
 pub fn join(app: &mut App, code: &str) {
+    if crate::jam::relay().is_none() {
+        app.jam.error = Some(crate::tr!("jam-no-relay").into());
+        return;
+    }
     let Some(code) = crate::jam::normalize_code(code) else {
         app.jam.error = Some(crate::tr!("jam-code-length").into());
         return;
@@ -1142,18 +1150,18 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
     let code = app.jam.code().map(str::to_owned);
     let host = app.jam.is_host();
     ui.add_space(8.0);
-    // One row in thirds: Copy link pinned left, how many people at the centre, End
-    // group (the host's) or Leave at the right. Thirds, so none crowds another.
+    // One row in halves: Copy link pinned left, End group (the host's) or Leave at
+    // the right. The people count lives on the host's row below.
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 38.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
             let full = ui.available_rect_before_wrap();
-            let third = full.width() / 3.0;
+            let half = full.width() / 2.0;
             let x = full.left();
             ui.scope_builder(
                 egui::UiBuilder::new()
-                    .max_rect(Rect::from_x_y_ranges(x..=x + third, full.y_range()))
+                    .max_rect(Rect::from_x_y_ranges(x..=x + half, full.y_range()))
                     .layout(egui::Layout::left_to_right(egui::Align::Center)),
                 |ui| {
                     if let Some(code) = &code
@@ -1173,27 +1181,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
             ui.scope_builder(
                 egui::UiBuilder::new()
                     .max_rect(Rect::from_x_y_ranges(
-                        x + third..=x + 2.0 * third,
-                        full.y_range(),
-                    ))
-                    .layout(egui::Layout::centered_and_justified(
-                        egui::Direction::LeftToRight,
-                    )),
-                |ui| {
-                    ui.label(
-                        egui::RichText::new(crate::tr!(
-                            "jam-people-count",
-                            count = app.jam.member_count()
-                        ))
-                        .font(theme::semibold(13.0))
-                        .color(theme::text_dim()),
-                    );
-                },
-            );
-            ui.scope_builder(
-                egui::UiBuilder::new()
-                    .max_rect(Rect::from_x_y_ranges(
-                        x + 2.0 * third..=full.right(),
+                        x + half..=full.right(),
                         full.y_range(),
                     ))
                     .layout(egui::Layout::right_to_left(egui::Align::Center)),
@@ -1250,7 +1238,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
         .auto_shrink([false, true])
         .show(ui, |ui| {
             let tile_w = (ui.available_width() - 8.0) / 2.0;
-            let tile = |ui: &mut Ui, m: &crate::jam::Member, is_host: bool, w: f32| {
+            let tile = |ui: &mut Ui, m: &crate::jam::Member, w: f32| {
                 let you = m.id == app.jam.you;
                 let (rect, _) = ui.allocate_exact_size(vec2(w, 34.0), Sense::hover());
                 // The sidebar nav's own pill look, for the current listener's tile.
@@ -1261,15 +1249,8 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                     pos2(rect.left() + 17.0, rect.center().y),
                     Vec2::splat(22.0),
                 );
-                ui.painter().circle_filled(
-                    r.center(),
-                    11.0,
-                    if is_host {
-                        app.accent
-                    } else {
-                        theme::glass(0.10)
-                    },
-                );
+                ui.painter()
+                    .circle_filled(r.center(), 11.0, theme::glass(0.10));
                 let initial = m.name.chars().next().unwrap_or('?').to_string();
                 // The initial sits under their picture: while (or if) it never comes,
                 // the initial shows through.
@@ -1278,11 +1259,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                     Align2::CENTER_CENTER,
                     initial,
                     theme::semibold(11.0),
-                    if is_host {
-                        Color32::WHITE
-                    } else {
-                        theme::text()
-                    },
+                    theme::text(),
                 );
                 if let Some(avatar) = &m.avatar {
                     paint_remote(
@@ -1294,28 +1271,71 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                         Color32::WHITE,
                     );
                 }
-                let mut at = r.right() + 8.0;
-                if is_host {
-                    icon_at(ui, pos2(at, r.center().y), icon::CROWN, 12.0, app.accent);
-                    at += 16.0;
-                }
+                let remote = if m.remote { " · remote" } else { "" };
                 let you = if you { " (you)" } else { "" };
-                let remote = if m.remote && !is_host {
-                    " · remote"
-                } else {
-                    ""
-                };
                 ui.painter().text(
-                    pos2(at, rect.center().y),
+                    pos2(r.right() + 8.0, rect.center().y),
                     Align2::LEFT_CENTER,
                     format!("{}{you}{remote}", m.name),
                     theme::semibold(13.0),
                     theme::text(),
                 );
             };
-            // The host takes the first row alone.
+            // The host's row: how many people at the left, the host (picture, crown,
+            // name) at the right.
             if let Some(m) = app.jam.members.iter().find(|m| m.id == app.jam.host) {
-                tile(ui, m, true, ui.available_width());
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+                ui.painter().text(
+                    pos2(rect.left() + 4.0, rect.center().y),
+                    Align2::LEFT_CENTER,
+                    crate::tr!("jam-people-count", count = app.jam.member_count()),
+                    theme::semibold(13.0),
+                    theme::text_dim(),
+                );
+                let you = m.id == app.jam.you;
+                let name = format!("{}{}", m.name, if you { " (you)" } else { "" });
+                let galley =
+                    ui.painter()
+                        .layout_no_wrap(name, theme::semibold(13.0), theme::text());
+                let crown_w = 16.0;
+                let w = 22.0 + 6.0 + crown_w + galley.size().x;
+                let x0 = (rect.right() - w).max(rect.left() + 160.0);
+                let r = Rect::from_center_size(pos2(x0 + 11.0, rect.center().y), Vec2::splat(22.0));
+                ui.painter().circle_filled(r.center(), 11.0, app.accent);
+                let initial = m.name.chars().next().unwrap_or('?').to_string();
+                ui.painter().text(
+                    r.center(),
+                    Align2::CENTER_CENTER,
+                    initial,
+                    theme::semibold(11.0),
+                    Color32::WHITE,
+                );
+                if let Some(avatar) = &m.avatar {
+                    paint_remote(
+                        ui,
+                        avatar,
+                        r,
+                        11.0,
+                        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                        Color32::WHITE,
+                    );
+                }
+                icon_at(
+                    ui,
+                    pos2(r.right() + 6.0 + crown_w / 2.0, rect.center().y),
+                    icon::CROWN,
+                    12.0,
+                    app.accent,
+                );
+                ui.painter().galley(
+                    pos2(
+                        r.right() + 6.0 + crown_w,
+                        rect.center().y - galley.size().y / 2.0,
+                    ),
+                    galley,
+                    theme::text(),
+                );
             }
             let rest: Vec<_> = app
                 .jam
@@ -1326,7 +1346,7 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
             for pair in rest.chunks(2) {
                 ui.horizontal(|ui| {
                     for m in pair {
-                        tile(ui, m, false, tile_w);
+                        tile(ui, m, tile_w);
                     }
                 });
             }
