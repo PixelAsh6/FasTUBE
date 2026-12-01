@@ -1266,8 +1266,8 @@ fn parse_album_page(id: &str, node: &Value) -> AlbumPage {
         .unwrap_or_default()
         .to_string();
     let runs = header_runs(header);
-    let (artist, artist_browse_id) = header_artist_line(&runs);
-    let year = header_year(&runs);
+    let (artist, artist_browse_id) = header_artist_line(runs);
+    let year = header_year(runs);
     let subtitle = runs_text(header.and_then(|h| h.get("subtitle")));
     let second_subtitle = runs_text(header.and_then(|h| h.get("secondSubtitle")));
     let thumbnail_url = header
@@ -1296,7 +1296,7 @@ fn parse_playlist_page(id: &str, node: &Value) -> PlaylistPage {
         .unwrap_or_default()
         .to_string();
     let runs = header_runs(header);
-    let (author, author_browse_id) = header_artist_line(&runs);
+    let (author, author_browse_id) = header_artist_line(runs);
     let subtitle = runs_text(header.and_then(|h| h.get("subtitle")));
     let second_subtitle = runs_text(header.and_then(|h| h.get("secondSubtitle")));
     let thumbnail_url = header
