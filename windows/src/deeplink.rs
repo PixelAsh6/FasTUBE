@@ -146,7 +146,7 @@ fn runtime_dir(
 }
 
 #[cfg(windows)]
-pub use win::{forward_to_running, listen, register_protocol};
+pub use win::{claim_single_instance, forward_to_running, listen, register_protocol};
 
 #[cfg(target_os = "linux")]
 pub use unix::{forward_to_running, listen};
@@ -322,7 +322,9 @@ mod unix {
 mod win {
     use std::io::Write;
 
-    use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE};
+    use windows::Win32::Foundation::{
+        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, HANDLE,
+    };
     use windows::Win32::Storage::FileSystem::{
         FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile,
     };
@@ -331,9 +333,30 @@ mod win {
         PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
     };
     use windows::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, REG_SZ, RegSetKeyValueW};
+    use windows::Win32::System::Threading::CreateMutexW;
     use windows::core::HSTRING;
 
     use super::{normalize, pipe_name, push};
+
+    /// Only one copy of the app per user runs, whatever launches it: the first
+    /// one takes this mutex and holds it for its whole life (an abandoned one
+    /// after a crash releases itself), and every later one hands over and exits.
+    /// The pipe alone couldn't promise that: a copy that never got to serve it -
+    /// denied while a crashed-and-restarted neighbor still held the first pipe
+    /// instance - ran on happily as a second window.
+    pub fn claim_single_instance() -> bool {
+        let user: String = std::env::var("USERNAME").unwrap_or_default();
+        let name = format!(r"Local\fastube-one-{user}{}", super::profile_suffix());
+        match unsafe { CreateMutexW(None, false, &HSTRING::from(name)) } {
+            // The handle is dropped without a CloseHandle on purpose: the mutex
+            // stays held until the process exits, then the OS releases it.
+            Ok(handle) => {
+                let _ = handle;
+                windows::core::Error::from_thread().code() != ERROR_ALREADY_EXISTS.to_hresult()
+            }
+            Err(_) => true, // couldn't even ask: take the launch rather than lose it
+        }
+    }
 
     /// Hand `code` to a running instance. True if one took it.
     pub fn forward_to_running(code: &str) -> bool {

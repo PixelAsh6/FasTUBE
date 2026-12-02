@@ -112,13 +112,28 @@ fn main() -> eframe::Result {
     // A jam link (`fastube://jam/CODE` or the https share link): hand it to the running
     // instance if there is one, else join once this one is up. Before `init_logging`,
     // which would truncate the running instance's log file.
-    if let Some(code) = deeplink::from_args() {
-        if deeplink::forward_to_running(&code) {
-            return Ok(());
+    let join_at_start = deeplink::from_args();
+    // One copy per user, whatever launched us. Another copy running = hand it the
+    // link (or just the window) and leave; its pipe may be between clients or it
+    // may still be starting, so the handover gets a few seconds before this copy
+    // carries on alone.
+    if !deeplink::claim_single_instance() {
+        for _ in 0..12 {
+            let handed = match &join_at_start {
+                Some(code) => deeplink::forward_to_running(code),
+                None => deeplink::forward_show(),
+            };
+            if handed {
+                return Ok(());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
         }
-        deeplink::push(code);
-    } else if deeplink::forward_show() {
-        return Ok(());
+        log::warn!("another instance holds the app but takes no handover; running anyway");
+        if let Some(code) = &join_at_start {
+            deeplink::push(code.clone());
+        }
+    } else if let Some(code) = &join_at_start {
+        deeplink::push(code.clone());
     }
     init_logging();
     settle_window_system();
