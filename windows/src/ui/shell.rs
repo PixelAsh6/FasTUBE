@@ -2735,20 +2735,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
                 .circle_filled(c, art.height() * 0.14, progress_color);
             ui.painter().circle_filled(dot, 1.6, theme::glass(0.5));
         }
-        let ar = ui.interact(art, ui.scope_id().with("np-art"), Sense::click());
-        // Like the corner's button: opens now playing, or closes it while it's open.
-        let np_open = app.np_open;
-        let ar = named(
-            ar,
-            if np_open {
-                crate::tr!("ui-close-now-playing")
-            } else {
-                crate::tr!("ui-open-now-playing")
-            },
-        )
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-        menu_on.push(ar.clone());
-        let ah = theme::anim_bool(ui.ctx(), ar.id.with("h"), ar.hovered(), 0.15);
+        // The bar's art is just the art: no chevron, no click. The now playing
+        // view opens from the title, the way it always also did.
         if let Some(secs) = chrome.thumb_disc_secs {
             if let Some([blur, a]) = chrome.thumb_glow {
                 let c = crate::preset::paint(&chrome.thumb_glow_color, app.accent_color());
@@ -2800,24 +2788,8 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             }
             paint_cover(ui, art, &t.thumbs, thumb_r, 1.0);
         }
-        if ah > 0.0 {
-            ui.painter()
-                .rect_filled(art, thumb_r, theme::shade(0.45 * ah));
-            icon_at(
-                ui,
-                art.center(),
-                if np_open {
-                    icon::CHEVRON_DOWN
-                } else {
-                    icon::CHEVRON_UP
-                },
-                22.0,
-                theme::with_alpha(Color32::WHITE, ah),
-            );
-        }
-        if ar.clicked() {
-            app.actions.push(Action::OpenNowPlaying(!np_open));
-        }
+        // No click, no chevron: the bar's art is just the art. The now playing
+        // view opens from the title, the way it always also did.
         let (tr, title_elided) = widgets::title_at_elided(
             ui,
             pos2(x, cy - 19.0),

@@ -21,7 +21,6 @@ ui-album = Album
 ui-title = Titel
 ui-duration = Dauer
 ui-now-playing = Aktuelle Wiedergabe
-ui-open-now-playing = Aktuelle Wiedergabe öffnen
 ui-close-now-playing = Aktuelle Wiedergabe schließen
 ui-queue = Warteschlange
 ui-up-next = Als Nächstes

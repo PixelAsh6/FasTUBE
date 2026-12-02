@@ -21,7 +21,6 @@ ui-album = Album
 ui-title = Judul
 ui-duration = Durasi
 ui-now-playing = Sedang diputar
-ui-open-now-playing = Buka Sedang diputar
 ui-close-now-playing = Tutup Sedang diputar
 ui-queue = Antrean
 ui-up-next = Selanjutnya

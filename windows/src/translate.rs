@@ -85,11 +85,20 @@ impl Client {
         let mut roman: Vec<Option<String>> = vec![None; uniq.len()];
         let mut trans: Vec<Option<String>> = vec![None; uniq.len()];
         let mut complete = true;
+        // A language the lyrics name is checked before anything asks a translator.
+        // An unknown one can only be checked against what a translator DETECTS,
+        // and only Google's pass reports that - so with a skip list and no
+        // stated language, unison's translations are dropped here and the
+        // Google pass below (which detects) decides. Romanization always
+        // applies: it's about reading, not meaning.
+        let skipped = lang.is_some_and(|l| in_skip(skip, l));
+        let unison_trans = !skipped && (lang.is_some() || skip.is_empty());
 
         match self.unison(&uniq, lang, target).await {
             Ok(rows) => {
                 for (i, (t, r)) in rows.into_iter().enumerate() {
-                    if let Some(t) = t.filter(|t| !t.eq_ignore_ascii_case(uniq[i])) {
+                    if unison_trans && let Some(t) = t.filter(|t| !t.eq_ignore_ascii_case(uniq[i]))
+                    {
                         trans[i] = Some(t);
                     }
                     if let Some(r) =
@@ -126,7 +135,6 @@ impl Client {
             }
         }
         let need_trans: Vec<usize> = (0..uniq.len()).filter(|&i| trans[i].is_none()).collect();
-        let skipped = lang.is_some_and(|l| in_skip(skip, l));
         if !need_trans.is_empty()
             && !skipped
             && lang.is_none_or(|l| {

@@ -21,7 +21,6 @@ ui-album = ألبوم
 ui-title = العنوان
 ui-duration = المدة
 ui-now-playing = قيد التشغيل الآن
-ui-open-now-playing = فتح شاشة التشغيل الحالية
 ui-close-now-playing = إغلاق شاشة التشغيل الحالية
 ui-queue = قائمة الانتظار
 ui-up-next = التالي في الانتظار

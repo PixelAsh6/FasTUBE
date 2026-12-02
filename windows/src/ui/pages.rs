@@ -60,6 +60,12 @@ pub fn page(app: &mut App, ui: &mut Ui, now: f64) {
     let out = area.show(ui, |ui| {
         ui.set_max_width((ui.available_width() - 20.0).max(0.0));
         ui.add_space(18.0 * (1.0 - t) + insets[0]);
+        // Choosing a match for a transferred song: the banner follows onto
+        // every page but the transfer's own, so hunting the right version
+        // never looks like it lost the pick.
+        if page != Page::Transfer {
+            super::transfer::pick_banner(app, ui);
+        }
         match &page {
             Page::Home => home(app, ui, now),
             Page::Explore => explore(app, ui, now),
@@ -1156,7 +1162,8 @@ pub(super) fn page_title(ui: &mut Ui, title: &str) {
 // ------------------------------------------------------------------ search
 
 fn search(app: &mut App, ui: &mut Ui, q: &str, now: f64) {
-    let pick = super::transfer::pick_banner(app, ui);
+    // The pick banner draws centrally (above), for every page it's on.
+    let pick = app.xfer.picking.is_some();
     if app.logged_in {
         scope_tabs(app, ui, q);
     }

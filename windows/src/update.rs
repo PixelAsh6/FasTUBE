@@ -688,7 +688,12 @@ impl Updater {
     async fn run(&self) -> anyhow::Result<State> {
         let http = client()?;
         let feed = std::env::var("YTM_UPDATE_FEED").unwrap_or_else(|_| LATEST.to_owned());
-        let feed: serde_json::Value = github_api(&http, &feed).await?.json().await?;
+        let resp = github_api(&http, &feed).await?;
+        // No release published yet: nothing to compare against, so nothing to update.
+        if resp.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(State::UpToDate);
+        }
+        let feed: serde_json::Value = resp.json().await?;
         let release = pick_release(feed).ok_or_else(|| anyhow::anyhow!("no releases found"))?;
         let tag = release["tag_name"].as_str().unwrap_or_default();
         if let Some(body) = release["body"].as_str() {

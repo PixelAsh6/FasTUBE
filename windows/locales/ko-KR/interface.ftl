@@ -21,7 +21,6 @@ ui-album = 앨범
 ui-title = 제목
 ui-duration = 지속시간
 ui-now-playing = 지금 재생 중
-ui-open-now-playing = 열기 지금 재생 중
 ui-close-now-playing = 닫기 지금 재생 중
 ui-queue = 대기줄
 ui-up-next = 다음

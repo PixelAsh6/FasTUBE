@@ -21,7 +21,6 @@ ui-album = Albüm
 ui-title = Başlık
 ui-duration = Süre
 ui-now-playing = Şimdi oynatılıyor
-ui-open-now-playing = Açık şu anda oynatılıyor
 ui-close-now-playing = Şimdi oynatılıyor kapat
 ui-queue = Sıra
 ui-up-next = Sıradaki

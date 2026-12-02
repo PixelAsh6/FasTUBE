@@ -21,7 +21,6 @@ ui-album = Album
 ui-title = Titel
 ui-duration = Duur
 ui-now-playing = Speelt nu
-ui-open-now-playing = Speelt nu openen
 ui-close-now-playing = Speelt nu sluiten
 ui-queue = Wachtrij
 ui-up-next = Hierna

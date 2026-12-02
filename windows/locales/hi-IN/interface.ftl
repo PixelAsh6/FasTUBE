@@ -21,7 +21,6 @@ ui-album = एल्बम
 ui-title = शीर्षक
 ui-duration = अवधि
 ui-now-playing = अभी खेल रहा हूँ
-ui-open-now-playing = ओपन अभी चल रहा है
 ui-close-now-playing = अब खेलना बंद करें
 ui-queue = कतार
 ui-up-next = आगे

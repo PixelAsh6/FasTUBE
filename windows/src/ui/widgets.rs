@@ -1980,6 +1980,14 @@ pub fn song_actions_rest(ui: &mut Ui, t: &Track, batch: Option<&[Track]>, acts: 
             acts.push(Action::Enqueue(t.clone()));
         }
     }
+    if menu_action(ui, Some(icon::LIST_PLUS), crate::tr!("ui-add-playlist")) {
+        // The picker takes the pick when there is one, else the one song.
+        let songs = match batch {
+            Some(rows) => rows.to_vec(),
+            None => vec![t.clone()],
+        };
+        acts.push(Action::AddToPlaylist(songs));
+    }
     if menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
         acts.push(Action::Radio(t.clone()));
     }

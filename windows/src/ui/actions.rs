@@ -104,6 +104,19 @@ impl App {
     }
 
     pub(super) fn apply(&mut self, a: Action) {
+        // Choosing a match for a transferred song: a song row on any page picks
+        // it (the banner says so and follows onto every page while it lasts).
+        // The album's own Play and Shuffle buttons keep playing.
+        if self.xfer.picking.is_some() {
+            let picked = match &a {
+                Action::Play(tracks, i) | Action::PlayFound(tracks, i) => tracks.get(*i).cloned(),
+                Action::Radio(t) => Some(t.clone()),
+                _ => None,
+            };
+            if let Some(t) = picked {
+                return self.apply(Action::TransferPick(t));
+            }
+        }
         // In someone else's jam, playback changes become requests to the host.
         let a = if self.jam.guest() {
             match jam::guest_action(self, a) {

@@ -21,7 +21,6 @@ ui-album = Álbum
 ui-title = Título
 ui-duration = Duração
 ui-now-playing = Tocando agora
-ui-open-now-playing = Abrir Tocando agora
 ui-close-now-playing = Fechar Tocando agora
 ui-queue = Fila
 ui-up-next = Próximas

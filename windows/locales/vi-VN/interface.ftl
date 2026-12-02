@@ -21,7 +21,6 @@ ui-album = Album
 ui-title = Tiêu đề
 ui-duration = Thời lượng
 ui-now-playing = Đang phát
-ui-open-now-playing = Đang mở đang phát
 ui-close-now-playing = Đóng đang phát
 ui-queue = Hàng đợi
 ui-up-next = Tiếp theo

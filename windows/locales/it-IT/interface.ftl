@@ -21,7 +21,6 @@ ui-album = Album
 ui-title = Titolo
 ui-duration = Durata
 ui-now-playing = In riproduzione
-ui-open-now-playing = Apri In riproduzione
 ui-close-now-playing = Chiudi In riproduzione
 ui-queue = Coda
 ui-up-next = In coda

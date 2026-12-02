@@ -21,7 +21,6 @@ ui-album = อัลบั้ม
 ui-title = ชื่อเรื่อง
 ui-duration = ระยะเวลา
 ui-now-playing = กำลังเล่นอยู่
-ui-open-now-playing = เปิดเล่นแล้ว
 ui-close-now-playing = ปิด กำลังเล่นอยู่
 ui-queue = คิว
 ui-up-next = ต่อไป

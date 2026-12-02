@@ -21,7 +21,6 @@ ui-album = アルバム
 ui-title = タイトル
 ui-duration = 長さ
 ui-now-playing = 再生中
-ui-open-now-playing = 再生中の画面を開く
 ui-close-now-playing = 再生中の画面を閉じる
 ui-queue = 再生キュー
 ui-up-next = 次の曲

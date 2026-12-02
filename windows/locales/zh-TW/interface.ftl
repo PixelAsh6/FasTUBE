@@ -21,7 +21,6 @@ ui-album = 相冊
 ui-title = 標題
 ui-duration = 持續時間
 ui-now-playing = 正在播放
-ui-open-now-playing = 正在播放
 ui-close-now-playing = 正在播放中關閉
 ui-queue = 隊列
 ui-up-next = 接下來

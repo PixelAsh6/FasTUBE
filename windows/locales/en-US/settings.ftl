@@ -441,7 +441,7 @@ settings-whats-new-in = What's new in { $version }
 ## About
 
 settings-about-tagline = A fast, native YouTube Music client.
-settings-about-ytm-rs = The almost-whole backend and UI. FasTUBE is built on grapedjuice/ytm-rs (GPL-3.0) - thank you.
+settings-about-ytm-rs = FasTUBE is a fork of grapedjuice/ytm-rs (GPL-3.0): its backend and design, with FasTUBE's own features and changes on top. Thank you.
 settings-about-lyrics-sources = Better Lyrics API: Musixmatch, LRCLIB, QQ, KuGou and Better Lyrics TTML
 settings-about-themes-credit = Adapted from the Better Lyrics theme store; each card credits its creators
 settings-background = Background
