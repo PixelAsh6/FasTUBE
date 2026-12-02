@@ -56,9 +56,15 @@ pub struct Queue {
     pub fill: Option<QueueFill>,
     /// Explicit songs are hidden: none join, and a queue started with some leaves them out.
     pub hide_explicit: bool,
+    /// The songs that played before the current one, most recent first. Clicking one
+    /// plays it, trading places with the song it replaced.
+    pub history: Vec<Track>,
     /// Smart shuffle's songs mixed in since shuffle went on (see `mix_in`).
     mixed: std::collections::HashSet<String>,
 }
+
+/// How many past songs the history keeps.
+pub const HISTORY_CAP: usize = 200;
 
 /// Smart shuffle mixes one song in after every this many.
 const MIX_EVERY: usize = 3;
@@ -94,6 +100,7 @@ impl Queue {
             unshuffled: None,
             fill: None,
             hide_explicit: false,
+            history: Vec::new(),
             mixed: Default::default(),
         }
     }
@@ -130,6 +137,27 @@ impl Queue {
         self.index.is_some_and(|i| i + 1 >= self.tracks.len())
     }
 
+    /// The song playing goes to the top of the history: it's about to stop being the
+    /// current one. Nothing happens without a song playing.
+    pub fn retire_current(&mut self) {
+        let Some(t) = self.current().cloned() else {
+            return;
+        };
+        self.history.insert(0, t);
+        self.history.truncate(HISTORY_CAP);
+    }
+
+    /// The clicked history song takes the current slot (and plays); the song that
+    /// played joins the history in its place. Nothing changes with nothing playing.
+    pub fn play_history(&mut self, i: usize) -> Option<Track> {
+        let clicked = self.history.get(i)?.clone();
+        let old = self.current()?.clone();
+        let idx = self.index?;
+        self.history[i] = old;
+        self.tracks[idx] = clicked.clone();
+        Some(clicked)
+    }
+
     /// Play `tracks` from `start`; `fill`: a playlist still coming in, whose other songs
     /// follow. False (and nothing changes) when there are none. With explicit songs hidden
     /// they're left out, and an explicit `start` plays the next song that isn't.
@@ -147,6 +175,7 @@ impl Queue {
             return false;
         }
         self.fill = fill;
+        self.retire_current();
         self.index = Some(start.min(tracks.len() - 1));
         self.tracks = tracks;
         self.elsewhere.clear();
@@ -216,6 +245,7 @@ impl Queue {
     /// is the caller's: a song's end replays it rather than coming here.)
     pub fn advance(&mut self) -> bool {
         let Some(i) = self.index else { return false };
+        self.retire_current();
         if i + 1 < self.tracks.len() {
             self.index = Some(i + 1);
         } else if let Some(fill) = &mut self.fill {
@@ -365,6 +395,31 @@ impl Queue {
         self.tracks.remove(i);
         if let Some(cur) = self.index.filter(|&c| c > i) {
             self.index = Some(cur - 1);
+        }
+        Some(self.left(before))
+    }
+
+    /// The rows at once (the one playing stays): the queue is snapshotted once, so
+    /// Undo puts the whole batch back. `None` when nothing went.
+    pub fn remove_many(&mut self, rows: &[usize]) -> Option<Saved> {
+        let mut rows: Vec<usize> = rows.to_vec();
+        rows.sort_unstable();
+        rows.dedup();
+        let before = self.save();
+        let mut taken = 0;
+        for &i in rows.iter().rev() {
+            if i < self.tracks.len() && Some(i) != self.index {
+                self.tracks.remove(i);
+                taken += 1;
+            }
+        }
+        if taken == 0 {
+            return None;
+        }
+        // The current song shifts down by however many of its predecessors went.
+        if let Some(cur) = self.index {
+            let gone_before = rows.iter().filter(|&&r| r < cur).count();
+            self.index = Some(cur.saturating_sub(gone_before));
         }
         Some(self.left(before))
     }
@@ -663,7 +718,73 @@ impl Queue {
 
 #[cfg(test)]
 mod tests {
-    use super::{Queue, QueueFill, Repeat, Track};
+    use super::{HISTORY_CAP, Queue, QueueFill, Repeat, Track};
+
+    #[test]
+    fn advancing_retires_the_song_it_left_and_a_jump_trades_places() {
+        let mut q = Queue::new(Repeat::Off);
+        q.replace(vec![track("a"), track("b"), track("c")], 0, None);
+        assert!(q.history.is_empty());
+        assert!(q.advance());
+        assert_eq!(
+            q.history.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            ["a"]
+        );
+        assert_eq!(q.current().map(|t| t.id.as_str()), Some("b"));
+        // The clicked history song takes the current slot; the one playing joins the
+        // history in its place.
+        let played = q.play_history(0).unwrap();
+        assert_eq!(played.id, "a");
+        assert_eq!(q.current().map(|t| t.id.as_str()), Some("a"));
+        assert_eq!(q.tracks[q.index.unwrap()].id, "a");
+        assert_eq!(
+            q.history.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            ["b"]
+        );
+        // Nothing playing: nothing to trade with.
+        let mut q2 = Queue::new(Repeat::Off);
+        q2.history.push(track("x"));
+        assert!(q2.play_history(0).is_none());
+        assert_eq!(q2.history.len(), 1);
+    }
+
+    #[test]
+    fn a_batch_removal_takes_the_rows_at_once_and_keeps_the_current_in_place() {
+        let mut q = Queue::new(Repeat::Off);
+        let songs: Vec<Track> = ["a", "b", "c", "d", "e"].map(track).into();
+        q.replace(songs, 1, None); // playing b (row 1)
+        // Rows 0 and 3 go (a and d); b and the rest shift up.
+        let saved = q.remove_many(&[3, 0]).unwrap();
+        assert_eq!(
+            q.tracks.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            ["b", "c", "e"]
+        );
+        assert_eq!(q.index, Some(0));
+        // Undo puts the whole batch back, onto the queue the change left.
+        assert_eq!(q.fingerprint(), saved.left);
+        q.restore(saved, |_| false);
+        assert_eq!(q.tracks.len(), 5);
+        assert_eq!(q.index, Some(1));
+        // The current row is skipped, so a pick holding only it removes nothing.
+        assert!(q.remove_many(&[1]).is_none());
+        assert_eq!(q.tracks.len(), 5);
+    }
+
+    #[test]
+    fn a_replaced_queue_leaves_its_song_in_the_history_capped() {
+        let mut q = Queue::new(Repeat::Off);
+        q.replace(vec![track("old")], 0, None);
+        for i in 0..HISTORY_CAP + 20 {
+            q.replace(vec![track(&format!("n{i}"))], 0, None);
+        }
+        assert_eq!(q.history.len(), HISTORY_CAP);
+        // Most recent first; the last song to replace is still playing, so the one
+        // before it tops the history.
+        assert_eq!(q.history[0].id, format!("n{}", HISTORY_CAP + 18));
+        // A replace with nothing in it changes nothing, so it doesn't retire either.
+        assert!(!q.replace(vec![], 0, None));
+        assert_eq!(q.history[0].id, format!("n{}", HISTORY_CAP + 18));
+    }
 
     #[test]
     fn autoplay_and_added_songs_arent_what_the_queue_was_started_from() {

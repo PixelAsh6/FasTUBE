@@ -30,7 +30,7 @@ fn api() -> String {
 
 /// One account the token can see: its id (what the calls need) and its name (what the
 /// user picks by).
-#[derive(Clone, PartialEq)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Account {
     pub id: String,
     pub name: String,

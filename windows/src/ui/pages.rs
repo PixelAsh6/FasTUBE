@@ -4709,11 +4709,8 @@ fn settings_relay(app: &mut App, ui: &mut Ui) {
                             // worker for real. A relay deployed before the app stored
                             // its account detaches here alone.
                             if let Some(account) = app.relay_account.clone() {
-                                app.relay_setup = Some(super::relay_setup::Setup {
-                                    removing: true,
-                                    account: Some(account),
-                                    ..Default::default()
-                                });
+                                app.relay_setup =
+                                    Some(super::relay_setup::Setup::open(true, Some(account)));
                             } else {
                                 app.relay_url = None;
                                 crate::jam::set_relay(None);

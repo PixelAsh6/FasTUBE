@@ -2,7 +2,7 @@
 
 use egui::{Align2, Color32, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 
-use super::widgets::{self, icon_at, icon_button, named, paint_cover, text_at};
+use super::widgets::{self, icon_at, icon_button, named, paint_cover, pill, text_at};
 use super::{Action, App, LibTab, NpTab, Page, Repeat, fmt_time, row_drag};
 use crate::model::Target;
 use crate::shader::Params;
@@ -1430,6 +1430,7 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
                 app.actions.push(Action::Open(target));
             } else if !q.is_empty() {
                 app.suggestions = Default::default();
+                app.note_search(&q);
                 app.actions.push(Action::Go(Page::Search(q)));
             }
         }
@@ -1602,6 +1603,122 @@ pub fn suggestions(app: &mut App, ctx: &egui::Context) {
                     }
                     let now = ui.input(|i| i.time);
                     let mut picked = false;
+                    // What this device's box remembers, above the account's: an empty
+                    // box lists it; a row searches it again, its trash takes it out.
+                    if app.search_text.trim().is_empty() && !app.search_history.is_empty() {
+                        for term in app.search_history.clone() {
+                            let (r, resp) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 40.0),
+                                Sense::click(),
+                            );
+                            let resp =
+                                named(resp, &term).on_hover_cursor(egui::CursorIcon::PointingHand);
+                            let h = theme::anim_bool(
+                                ui.ctx(),
+                                resp.id.with(("own-history", &term)),
+                                resp.contains_pointer(),
+                                0.1,
+                            );
+                            ui.painter()
+                                .rect_filled(r, sl.item_radius, theme::glass(0.08 * h));
+                            icon_at(
+                                ui,
+                                pos2(r.left() + 20.0, r.center().y),
+                                icon::HISTORY,
+                                15.0,
+                                theme::text_dim(),
+                            );
+                            suggestion_text(
+                                ui,
+                                pos2(r.left() + 42.0, r.center().y - 9.0),
+                                &term,
+                                &app.suggestions.0,
+                                r.width() - 88.0,
+                            );
+                            let x = Rect::from_center_size(
+                                pos2(r.right() - 22.0, r.center().y),
+                                Vec2::splat(30.0),
+                            );
+                            let xr = named(
+                                ui.interact(
+                                    x,
+                                    egui::Id::unique(("own-history-x", &term)),
+                                    Sense::click(),
+                                ),
+                                crate::tr!("nav-remove-recent-search"),
+                            )
+                            .on_hover_text(crate::tr!("ui-remove"))
+                            .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            let xh = theme::anim_bool(ui.ctx(), xr.id.with("h"), xr.hovered(), 0.1);
+                            if xh > 0.0 {
+                                ui.painter().circle_filled(
+                                    x.center(),
+                                    15.0,
+                                    theme::glass(0.12 * xh),
+                                );
+                            }
+                            icon_at(
+                                ui,
+                                x.center(),
+                                icon::TRASH_2,
+                                15.0,
+                                theme::lerp_color(theme::text_dim(), theme::text(), xh),
+                            );
+                            if (xr.is_pointer_button_down_on() || xr.clicked()) && !app.forget_held
+                            {
+                                app.forget_held = true;
+                                app.search_history.retain(|s| s != &term);
+                                app.search_refocus = true;
+                            }
+                            // Pointer-down, not click: the box loses focus (and this
+                            // list) before a click lands.
+                            if resp.is_pointer_button_down_on() || resp.clicked() {
+                                app.search_focused = false;
+                                app.note_search(&term);
+                                app.actions.push(Action::Go(Page::Search(term)));
+                                picked = true;
+                            }
+                            if picked {
+                                break;
+                            }
+                        }
+                        if !picked {
+                            // One row to close the list with: everything goes.
+                            let (r, resp) = ui.allocate_exact_size(
+                                vec2(ui.available_width(), 30.0),
+                                Sense::click(),
+                            );
+                            let resp = named(resp, crate::tr!("nav-clear-search"))
+                                .on_hover_cursor(egui::CursorIcon::PointingHand);
+                            let h = theme::anim_bool(
+                                ui.ctx(),
+                                resp.id.with("own-history-clear"),
+                                resp.hovered(),
+                                0.1,
+                            );
+                            ui.painter()
+                                .rect_filled(r, sl.item_radius, theme::glass(0.08 * h));
+                            let font = theme::regular(13.0);
+                            ui.painter().text(
+                                pos2(r.left() + 42.0, r.center().y),
+                                Align2::LEFT_CENTER,
+                                crate::tr!("nav-clear-search"),
+                                font,
+                                theme::lerp_color(theme::text_dim(), theme::text(), h),
+                            );
+                            if resp.clicked() {
+                                app.search_history.clear();
+                                app.search_refocus = true;
+                            }
+                        }
+                        let (r, _) =
+                            ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
+                        ui.painter().hline(
+                            r.x_range().shrink(12.0),
+                            r.center().y,
+                            egui::Stroke::new(1.0, theme::glass(0.08)),
+                        );
+                    }
                     for (i, s) in app.suggestions.1.clone().into_iter().enumerate() {
                         let term = s.text;
                         // The removed one folds away, and the rows below slide up into its place.
@@ -1747,7 +1864,10 @@ pub fn suggestions(app: &mut App, ctx: &egui::Context) {
 
 /// Whether the dropdown has anything to show.
 fn suggesting_any(app: &App) -> bool {
-    !app.suggestions.1.is_empty() || !app.suggestions.2.is_empty()
+    !app.suggestions.1.is_empty()
+        || !app.suggestions.2.is_empty()
+        // An empty box lists what this device searched before.
+        || (app.search_text.trim().is_empty() && !app.search_history.is_empty())
 }
 
 /// Under the search terms, the songs, videos, artists and albums the typed words most
@@ -3383,8 +3503,45 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
             if close.clicked() {
                 app.queue_open = false;
             }
-            // Left of Close, with more in the queue than the song playing.
-            if app.queue.tracks.len() > usize::from(app.queue.index.is_some())
+            // Left of Close, with more in the queue than the song playing. With rows
+            // picked, the batch bar stands in for it.
+            if !app.queue_sel.is_empty() {
+                let n = app.queue_sel.len();
+                let label = crate::tr!("ui-selected-count", count = n);
+                if pill(ui, &label, None, false).clicked() {
+                    app.queue_sel.clear();
+                    app.queue_anchor = None;
+                }
+                if pill(ui, crate::tr!("ui-select-all"), None, false).clicked() {
+                    let skip = app.queue.index.is_some();
+                    app.queue_sel = (0..app.queue.tracks.len())
+                        .filter(|&i| !(skip && i == app.queue.index.unwrap()))
+                        .collect();
+                }
+                if pill(
+                    ui,
+                    crate::tr!("ui-remove-queue"),
+                    Some(icon::TRASH_2),
+                    false,
+                )
+                .clicked()
+                {
+                    let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
+                    app.actions.push(Action::QueueRemoveMany(rows));
+                }
+                if pill(ui, crate::tr!("ui-add-playlist"), None, false).clicked() {
+                    let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
+                    let tracks: Vec<crate::model::Track> = rows
+                        .iter()
+                        .filter_map(|&i| app.queue.tracks.get(i).cloned())
+                        .collect();
+                    app.queue_sel.clear();
+                    app.queue_anchor = None;
+                    if !tracks.is_empty() {
+                        app.actions.push(Action::AddToPlaylist(tracks));
+                    }
+                }
+            } else if app.queue.tracks.len() > usize::from(app.queue.index.is_some())
                 && icon_button(ui, icon::TRASH_2, 15.0, crate::tr!("ui-clear-queue"), false)
                     .clicked()
             {
@@ -3547,6 +3704,30 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("in-queue"), differs));
     area.show(ui, |ui| {
         let accent = app.accent_color();
+        let guest = app.jam.guest();
+        // The songs the queue left behind, most recent first: click one and it trades
+        // places with the song playing.
+        if !app.queue.history.is_empty() && !guest {
+            ui.add_space(2.0);
+            ui.label(
+                egui::RichText::new(crate::tr!("queue-history"))
+                    .font(theme::semibold(13.0))
+                    .color(theme::text_dim()),
+            );
+            let history = &app.queue.history;
+            widgets::visible_rows(ui, history.len(), |ui, i| {
+                let t = &history[i];
+                let o = widgets::RowOpts {
+                    added: None,
+                    added_avatar: None,
+                    ..rows.opts(&app.liked, t, None, false)
+                };
+                if widgets::track_row(ui, t, &o, &mut app.actions).clicked() {
+                    app.actions.push(Action::HistoryJump(i));
+                }
+            });
+            ui.add_space(10.0);
+        }
         let (queue_state, liked, acts, has_current, by, drag) = (
             &app.queue,
             &app.liked,
@@ -3597,20 +3778,47 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                     (added, None)
                 }
             };
+            let picked = movable && app.queue_sel.contains(&i);
             let o = widgets::RowOpts {
                 current,
                 added,
                 added_avatar,
                 queue_remove,
+                selected: picked.then_some(true),
                 ..rows.opts(liked, t, None, false)
             };
             if widgets::track_row(ui, t, &o, acts).clicked() {
-                // The playing row pauses/resumes instead of doing nothing.
-                acts.push(if current {
-                    Action::TogglePlay
+                // The playing row pauses/resumes instead of doing nothing. With
+                // Ctrl/Shift a click picks rows for a batch action instead.
+                let (command, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+                if current {
+                    acts.push(Action::TogglePlay);
+                } else if movable && (command || shift || !app.queue_sel.is_empty()) {
+                    if shift {
+                        let anchor = app.queue_anchor.unwrap_or(i);
+                        let (from, to) = (anchor.min(i), anchor.max(i));
+                        for r in from..=to {
+                            if r != start || !has_current {
+                                app.queue_sel.insert(r);
+                            }
+                        }
+                        app.queue_anchor = Some(anchor);
+                    } else if command {
+                        if app.queue_sel.contains(&i) {
+                            app.queue_sel.remove(&i);
+                        } else {
+                            app.queue_sel.insert(i);
+                        }
+                        app.queue_anchor = Some(i);
+                    } else {
+                        // A plain click with a pick on: it goes, and the pick too.
+                        app.queue_sel.clear();
+                        app.queue_anchor = None;
+                        acts.push(Action::QueueJump(i));
+                    }
                 } else {
-                    Action::QueueJump(i)
-                });
+                    acts.push(Action::QueueJump(i));
+                }
             }
         });
         let rows = row_drag::Rows {

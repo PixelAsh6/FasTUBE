@@ -41,6 +41,8 @@ pub struct Setup {
     pub account: Option<String>,
     /// Answers from the backend task, pumped by the app's update loop.
     pub inbox: Option<std::sync::mpsc::Receiver<Result<Answer, String>>>,
+    /// Where relay-panic.log lives, once a task is in flight (the Drop note uses it).
+    log: Option<std::path::PathBuf>,
 }
 
 impl Default for Setup {
@@ -53,28 +55,67 @@ impl Default for Setup {
             removing: false,
             account: None,
             inbox: None,
+            log: None,
+        }
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        // A card the app let go of while a task was still answering is the one way
+        // its answer could go missing; the log says if that ever happened.
+        if self.inbox.is_some()
+            && let Some(dir) = &self.log
+        {
+            note(dir, "setup dropped with a task still in flight");
         }
     }
 }
 
 /// The one question the token answers: whose account(s) to deploy into.
+#[derive(Debug)]
 pub(crate) enum Answer {
     Accounts(Vec<relay::Account>),
     Live { url: String, account: String },
     Gone,
 }
 
-/// A panic the deploy task caught: the app has no console to print it to, so it
-/// lands in `relay-panic.log` beside the app's data, where the user can find it.
-fn keep_panic(backend: &crate::backend::Backend, what: &str, msg: &str) {
-    let line = format!(
-        "[{}] {what}: {msg}\n",
+impl Setup {
+    /// The card's opening state: `removing` deletes the worker instead of deploying
+    /// it, into the `account` it lives in.
+    pub fn open(removing: bool, account: Option<String>) -> Self {
+        Self {
+            token: String::new(),
+            step: Step::Idle,
+            accounts: Vec::new(),
+            picked: 0,
+            removing,
+            account,
+            inbox: None,
+            log: None,
+        }
+    }
+}
+
+/// A line for `relay-panic.log` beside the app's data: the app has no console, so
+/// panics and lost answers land in the file where the user can find them.
+fn note(dir: &std::path::Path, line: &str) {
+    use std::io::Write as _;
+    let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(dir)
+    else {
+        return;
+    };
+    let _ = writeln!(
+        f,
+        "[{}] {line}",
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0)
     );
-    let _ = std::fs::write(backend.data_dir().join("relay-panic.log"), line);
 }
 
 impl Setup {
@@ -88,8 +129,11 @@ impl Setup {
             self.step = Step::Failed(crate::tr!("relay-token-hint").to_owned());
             return;
         }
+        let log = backend.data_dir().join("relay-panic.log");
+        note(&log, "listing accounts begins");
         let (tx, rx) = std::sync::mpsc::channel::<Result<Answer, String>>();
         self.inbox = Some(rx);
+        self.log = Some(log.clone());
         if self.removing {
             let Some(account) = self.account.clone() else {
                 self.step = Step::Failed(crate::tr!("relay-remove-no-account").to_owned());
@@ -97,34 +141,24 @@ impl Setup {
             };
             log::info!("relay: remove begins");
             self.step = Step::Removing;
-            let wake = backend.clone();
             backend.spawn(async move {
                 let out = catch("remove", async {
                     relay::remove(&token, &account).await.map(|_| Answer::Gone)
                 })
                 .await;
-                if let Err(m) = &out
-                    && m.starts_with("the remove task panicked")
-                {
-                    keep_panic(&wake, "remove", m);
-                }
+                note(&log, &format!("remove answered: {out:?}"));
                 let _ = tx.send(out);
             });
             return;
         }
         log::info!("relay: start begins");
         self.step = Step::Listing;
-        let wake = backend.clone();
         backend.spawn(async move {
             let out = catch("list", async {
                 relay::list_accounts(&token).await.map(Answer::Accounts)
             })
             .await;
-            if let Err(m) = &out
-                && m.starts_with("the list task panicked")
-            {
-                keep_panic(&wake, "list", m);
-            }
+            note(&log, &format!("list answered: {out:?}"));
             let _ = tx.send(out);
         });
     }
@@ -153,7 +187,11 @@ impl Setup {
         let token = self.token.trim().to_owned();
         let account = account.id.clone();
         let account_id = account.clone();
-        let wake = backend.clone();
+        let log = match &self.log {
+            Some(l) => l.clone(),
+            None => backend.data_dir().join("relay-panic.log"),
+        };
+        note(&log, "deploy begins");
         backend.spawn(async move {
             let out = catch("deploy", async {
                 relay::deploy(&token, &account)
@@ -164,11 +202,7 @@ impl Setup {
                     })
             })
             .await;
-            if let Err(m) = &out
-                && m.starts_with("the deploy task panicked")
-            {
-                keep_panic(&wake, "deploy", m);
-            }
+            note(&log, &format!("deploy answered: {out:?}"));
             let _ = tx.send(out);
         });
     }
@@ -184,6 +218,9 @@ impl Setup {
             // The task died without answering: say so once, never hang, never spam.
             // A panic it caught lands in relay-panic.log (the app has no console).
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                if let Some(l) = self.log.clone() {
+                    note(&l, "the task ended without an answer");
+                }
                 self.inbox = None;
                 self.step = Step::Failed(
                     "the task died without an answer. relay-panic.log in the app data folder has the details, if any.".to_owned(),

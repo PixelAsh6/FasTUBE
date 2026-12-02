@@ -29,6 +29,7 @@ ui-close-queue = Close queue
 ui-close-lyrics = Close lyrics
 ui-clear-queue = Clear queue
 ui-empty-queue = Nothing queued yet
+queue-history = History
 ui-auto-similar = Autoplay similar songs
 ui-add-queue = Add to queue
 ui-remove-queue = Remove from queue

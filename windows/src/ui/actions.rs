@@ -217,13 +217,31 @@ impl App {
                 if i >= self.queue.tracks.len() {
                     return;
                 }
+                // The song jumped away from counts as played.
+                self.queue.retire_current();
                 self.play_pending = None;
                 self.queue.index = Some(i);
                 self.queue.drop_explicit();
                 self.play_current();
             }
+            Action::HistoryJump(i) => {
+                // The clicked song takes the current slot and plays; the song that
+                // played joins the history in its place. Its row may be gone too.
+                if self.queue.play_history(i).is_some() {
+                    self.play_pending = None;
+                    self.play_current();
+                }
+            }
             Action::QueueRemove(i) => {
                 if let Some(saved) = self.queue.remove(i) {
+                    self.toast_undo(crate::tr!("status-removed-queue"), Undo::Queue(saved));
+                    self.prefetch_next();
+                }
+            }
+            Action::QueueRemoveMany(rows) => {
+                if let Some(saved) = self.queue.remove_many(&rows) {
+                    self.queue_sel.clear();
+                    self.queue_anchor = None;
                     self.toast_undo(crate::tr!("status-removed-queue"), Undo::Queue(saved));
                     self.prefetch_next();
                 }

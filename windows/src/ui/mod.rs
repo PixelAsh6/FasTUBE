@@ -244,6 +244,12 @@ pub enum Action {
     Radio(Track),
     Go(Page),
     QueueJump(usize),
+    /// The queue rows picked with Ctrl/Shift+click, taken out at once (the one
+    /// playing stays).
+    QueueRemoveMany(Vec<usize>),
+    /// A song from the history takes the current slot and plays; the song that played
+    /// joins the history in its place.
+    HistoryJump(usize),
     QueueRemove(usize),
     /// Everything in the queue but the song playing goes.
     QueueClear,
@@ -683,6 +689,12 @@ pub struct App {
     /// The two devices Shift+Down jumps between (Settings › Playback pins them).
     pinned_a: Option<(String, String)>,
     pinned_b: Option<(String, String)>,
+    /// The queue rows picked for a batch action (Ctrl/Shift+click), ascending.
+    queue_sel: std::collections::BTreeSet<usize>,
+    /// The row a Shift+click extends the pick from.
+    queue_anchor: Option<usize>,
+    /// What this device's search box remembers (at most 20), most recent first.
+    search_history: Vec<String>,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -960,6 +972,13 @@ fn pinned(id: Option<String>, name: Option<String>) -> Option<(String, String)> 
 }
 
 impl App {
+    /// A search worth remembering: to the front, once, at most 20 kept.
+    pub(crate) fn note_search(&mut self, q: &str) {
+        self.search_history.retain(|s| s != q);
+        self.search_history.insert(0, q.to_owned());
+        self.search_history.truncate(20);
+    }
+
     pub fn new(
         backend: Backend,
         audio: AudioHandle,
@@ -1121,11 +1140,17 @@ impl App {
             pinned: get("pinned_playlists")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
-            queue: Queue::new(match get("repeat").as_deref() {
-                Some("all") => Repeat::All,
-                Some("one") => Repeat::One,
-                _ => Repeat::Off,
-            }),
+            queue: {
+                let mut queue = Queue::new(match get("repeat").as_deref() {
+                    Some("all") => Repeat::All,
+                    Some("one") => Repeat::One,
+                    _ => Repeat::Off,
+                });
+                queue.history = get("queue_history")
+                    .and_then(|j| serde_json::from_str(&j).ok())
+                    .unwrap_or_default();
+                queue
+            },
             shuffle_memory: get("shuffle_memory")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
@@ -1178,6 +1203,11 @@ impl App {
             output_devices: Vec::new(),
             pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
             pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
+            queue_sel: Default::default(),
+            queue_anchor: None,
+            search_history: get("search_history")
+                .and_then(|j| serde_json::from_str(&j).ok())
+                .unwrap_or_default(),
             language,
             updater: None,
             storage: Default::default(),
@@ -2670,6 +2700,14 @@ impl eframe::App for App {
         storage.set_string(
             "shuffle_memory",
             serde_json::to_string(&self.shuffle_memory).unwrap_or_default(),
+        );
+        storage.set_string(
+            "queue_history",
+            serde_json::to_string(&self.queue.history).unwrap_or_default(),
+        );
+        storage.set_string(
+            "search_history",
+            serde_json::to_string(&self.search_history).unwrap_or_default(),
         );
         let b = |v: bool| if v { "1" } else { "0" }.to_owned();
         storage.set_string("autoplay", b(self.autoplay));
