@@ -159,9 +159,24 @@ fn multipart(metadata: &str) -> (Vec<u8>, String) {
 }
 
 /// The workers.dev address once the script's own subdomain is on:
-/// `https://fastube-relay.<account subdomain>.workers.dev`.
-async fn workers_dev_url(token: &str, account: &str) -> Result<String, Error> {
+/// `https://fastube-relay.<account subdomain>.workers.dev`. `want`: a subdomain to
+/// set on the account first - one per account, so it moves every worker's address.
+async fn workers_dev_url(token: &str, account: &str, want: Option<&str>) -> Result<String, Error> {
     let client = reqwest::Client::new();
+    if let Some(want) = want.map(str::trim).filter(|w| !w.is_empty()) {
+        let r = client
+            .put(format!("{}/accounts/{account}/workers/subdomain", api()))
+            .bearer_auth(token)
+            .json(&serde_json::json!({ "subdomain": want }))
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        let body = r.text().await.map_err(|e| e.to_string())?;
+        let v: serde_json::Value = serde_json::from_str(&body).unwrap_or_default();
+        if !v["success"].as_bool().unwrap_or(false) {
+            return Err(err_of(&body));
+        }
+    }
     // Turn the subdomain on for this script (its account-level subdomain must exist,
     // which a first visit to the dashboard creates; the API makes one on demand too).
     let r = client
@@ -195,7 +210,7 @@ async fn workers_dev_url(token: &str, account: &str) -> Result<String, Error> {
 }
 
 /// Deploy the bundled worker into `account`, then return its workers.dev address.
-pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
+pub async fn deploy(token: &str, account: &str, subdomain: Option<&str>) -> Result<String, Error> {
     let client = reqwest::Client::new();
     let (body, content_type) = multipart(&metadata(true));
     let r = client
@@ -236,7 +251,7 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
             return Err(err_of(&body));
         }
     }
-    workers_dev_url(token, account).await
+    workers_dev_url(token, account, subdomain).await
 }
 
 /// Delete the deployed worker from `account`: the script goes, and its workers.dev
@@ -350,6 +365,7 @@ mod debug_tests {
         let out = deploy(
             "cfut_deadtoken_deadtoken_deadtoken_dead",
             "730b13098fc4500e5c1d39aadab816ff",
+            None,
         )
         .await;
         println!("deploy outcome: {out:?}");

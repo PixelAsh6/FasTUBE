@@ -19,8 +19,9 @@ This README is a placeholder - the full one gets written when the platform set s
 ## Group listening
 
 Start a group from the player bar's device menu, share the link or QR, and every device
-that joins sees the same queue and can steer the same playback. The relay runs at
-`wss://fastube.thelightwolfro.workers.dev` (its source is `server/`).
+that joins sees the same queue and can steer the same playback. The relay runs on your
+own Cloudflare account - its source is `server/`, and Settings > Account > the
+Cloudflare relay deploys it from inside the app.
 
 ## Status
 
