@@ -313,6 +313,9 @@ pub fn tick(app: &mut App) {
 
 fn on_event(app: &mut App, e: Event) {
     let s = &mut app.jam;
+    // The host's remembered toggles, pushed once the room is up (the borrow of
+    // `s` ends with the match, and the push goes out after it).
+    let mut push_control: Option<(bool, bool)> = None;
     match e {
         // The host's slider moved: follow it here, too (one playback, one volume).
         Event::Volume(v) => {
@@ -336,6 +339,13 @@ fn on_event(app: &mut App, e: Event) {
             s.members = members;
             // Send our state straight away when hosting.
             s.sent_sig = 0;
+            // The room comes up with the server's defaults; the host's remembered
+            // toggles go out over them.
+            if s.is_host() && (s.control != app.jam_control || s.queue != app.jam_add) {
+                push_control = Some((app.jam_control, app.jam_add));
+                s.control = app.jam_control;
+                s.queue = app.jam_add;
+            }
             if !rejoin && s.created {
                 app.toast(crate::tr!("jam-started"));
             } else if !rejoin {
@@ -388,6 +398,11 @@ fn on_event(app: &mut App, e: Event) {
                 app.toast(msg);
             }
         }
+    }
+    if let Some((on, queue)) = push_control
+        && let Some(c) = &app.jam.conn
+    {
+        c.set_control(on, queue);
     }
 }
 

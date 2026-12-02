@@ -392,6 +392,19 @@ impl Queue {
         true
     }
 
+    /// Play `tracks` after the current song, in the order given: each joins after the
+    /// one before, so a pick of [a, b, c] plays a, then b, then c.
+    pub fn play_next_many(&mut self, tracks: Vec<Track>) {
+        let start = self.index.map_or(0, |i| i + 1);
+        for (offset, t) in tracks.into_iter().enumerate() {
+            self.note_added(&t.id);
+            self.tracks.insert(start + offset, t);
+        }
+        if self.index.is_none() && !self.tracks.is_empty() {
+            self.index = Some(0);
+        }
+    }
+
     /// Add `t` where the user's own queue ends - past their added songs, before the
     /// playlist's rest (see `from_fill`) - so Add to queue doesn't bury it under the
     /// whole playlist. True when nothing was playing, so it starts now.

@@ -204,6 +204,11 @@ impl App {
                     self.prefetch_next();
                 }
             }
+            Action::PlayNextMany(tracks) => {
+                self.queue.play_next_many(tracks);
+                self.toast(crate::tr!("status-playing-next"));
+                self.prefetch_next();
+            }
             Action::Enqueue(t) => {
                 let start = self.queue.enqueue(t);
                 self.toast(crate::tr!("status-added-queue"));

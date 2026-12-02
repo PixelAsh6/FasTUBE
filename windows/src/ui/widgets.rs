@@ -1965,22 +1965,20 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
 /// The rest of [`song_actions`], past its first five: play next, queue, radio, and to
 /// the album and artist.
 pub fn song_actions_rest(ui: &mut Ui, t: &Track, batch: Option<&[Track]>, acts: &mut Vec<Action>) {
-    // On a picked row, play next and add to queue take the whole pick, in order.
-    let (next, queue) = match batch {
-        Some(rows) => (
-            rows.iter().map(|t| Action::PlayNext(t.clone())).collect(),
-            rows.iter().map(|t| Action::Enqueue(t.clone())).collect(),
-        ),
-        None => (
-            vec![Action::PlayNext(t.clone())],
-            vec![Action::Enqueue(t.clone())],
-        ),
+    // On a picked row, play next takes the whole pick, in order.
+    let next = match batch {
+        Some(rows) => Action::PlayNextMany(rows.to_vec()),
+        None => Action::PlayNext(t.clone()),
     };
     if menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
-        acts.extend(next);
+        acts.push(next);
     }
     if menu_action(ui, Some(icon::LIST_MUSIC), crate::tr!("ui-add-queue")) {
-        acts.extend(queue);
+        if let Some(rows) = batch {
+            acts.extend(rows.iter().map(|t| Action::Enqueue(t.clone())));
+        } else {
+            acts.push(Action::Enqueue(t.clone()));
+        }
     }
     if menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
         acts.push(Action::Radio(t.clone()));

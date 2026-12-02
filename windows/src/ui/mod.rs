@@ -240,6 +240,8 @@ pub enum Action {
     /// Click on a card: songs start a radio, everything else opens its page.
     Open(Target),
     PlayNext(Track),
+    /// The picked rows, played next in their order.
+    PlayNextMany(Vec<Track>),
     Enqueue(Track),
     Radio(Track),
     Go(Page),
