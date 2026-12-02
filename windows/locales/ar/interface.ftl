@@ -25,7 +25,6 @@ ui-open-now-playing = فتح شاشة التشغيل الحالية
 ui-close-now-playing = إغلاق شاشة التشغيل الحالية
 ui-queue = قائمة الانتظار
 ui-up-next = التالي في الانتظار
-ui-close-queue = إغلاق قائمة الانتظار
 ui-clear-queue = مسح قائمة الانتظار
 ui-empty-queue = لا يوجد شيء في قائمة الانتظار بعد
 ui-auto-similar = تشغيل أغنية مشابهة تلقائياً

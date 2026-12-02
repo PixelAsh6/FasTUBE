@@ -25,7 +25,6 @@ ui-open-now-playing = Đang mở đang phát
 ui-close-now-playing = Đóng đang phát
 ui-queue = Hàng đợi
 ui-up-next = Tiếp theo
-ui-close-queue = Đóng hàng đợi
 ui-clear-queue = Xóa hàng đợi
 ui-empty-queue = Chưa có gì được xếp hàng
 ui-auto-similar = Tự động phát các bài hát tương tự

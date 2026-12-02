@@ -25,7 +25,6 @@ ui-open-now-playing = เปิดเล่นแล้ว
 ui-close-now-playing = ปิด กำลังเล่นอยู่
 ui-queue = คิว
 ui-up-next = ต่อไป
-ui-close-queue = ปิดคิว
 ui-clear-queue = ล้างคิว
 ui-empty-queue = ยังไม่มีคิวอะไร
 ui-auto-similar = เล่นเพลงที่คล้ายกันโดยอัตโนมัติ

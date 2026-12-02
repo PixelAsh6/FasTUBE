@@ -25,7 +25,6 @@ ui-open-now-playing = Abrir Tocando agora
 ui-close-now-playing = Fechar Tocando agora
 ui-queue = Fila
 ui-up-next = Próximas
-ui-close-queue = Fechar fila
 ui-clear-queue = Limpar fila
 ui-empty-queue = A fila está vazia
 ui-auto-similar = Reproduzir faixas semelhantes automaticamente

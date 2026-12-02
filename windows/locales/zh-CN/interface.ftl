@@ -25,7 +25,6 @@ ui-open-now-playing = 正在播放
 ui-close-now-playing = 正在播放中关闭
 ui-queue = 队列
 ui-up-next = 接下来
-ui-close-queue = 关闭队列
 ui-clear-queue = 清除队列
 ui-empty-queue = 尚未排队
 ui-auto-similar = 自动播放类似歌曲

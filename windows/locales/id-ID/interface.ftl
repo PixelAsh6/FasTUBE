@@ -25,7 +25,6 @@ ui-open-now-playing = Buka Sedang diputar
 ui-close-now-playing = Tutup Sedang diputar
 ui-queue = Antrean
 ui-up-next = Selanjutnya
-ui-close-queue = Tutup antrean
 ui-clear-queue = Kosongkan antrean
 ui-empty-queue = Belum ada lagu di antrean
 ui-auto-similar = Putar otomatis lagu yang mirip

@@ -25,7 +25,6 @@ ui-open-now-playing = Apri In riproduzione
 ui-close-now-playing = Chiudi In riproduzione
 ui-queue = Coda
 ui-up-next = In coda
-ui-close-queue = Chiudi la coda
 ui-clear-queue = Svuota la coda
 ui-empty-queue = La coda è vuota
 ui-auto-similar = Riproduci automaticamente brani simili

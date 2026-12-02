@@ -25,7 +25,6 @@ ui-open-now-playing = Open now playing
 ui-close-now-playing = Close now playing
 ui-queue = Queue
 ui-up-next = Up next
-ui-close-queue = Close queue
 ui-close-lyrics = Close lyrics
 ui-clear-queue = Clear queue
 ui-empty-queue = Nothing queued yet

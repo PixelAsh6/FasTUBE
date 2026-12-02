@@ -3483,34 +3483,9 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             // Left of the window buttons, which sit over the drawer's top right.
             ui.add_space(super::titlebar::right_gap(ui.ctx(), ui.max_rect(), 0.0));
-            let close = if white_on_card {
-                let (r, resp) = ui.allocate_exact_size(Vec2::splat(32.0), Sense::click());
-                let resp = named(resp, crate::tr!("ui-close-queue"))
-                    .on_hover_text(crate::tr!("ui-close-queue"))
-                    .on_hover_cursor(egui::CursorIcon::PointingHand);
-                let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
-                ui.painter().circle_filled(
-                    r.center(),
-                    16.0,
-                    theme::with_alpha(Color32::WHITE, 0.15 * h),
-                );
-                widgets::focus_ring(ui, &resp, r, 16.0);
-                icon_at(ui, r.center(), icon::X, 16.0, Color32::WHITE);
-                resp
-            } else {
-                icon_button(ui, icon::X, 16.0, crate::tr!("ui-close-queue"), false)
-            };
-            if close.clicked() {
-                app.queue_open = false;
-            }
-            // Left of Close: the history and queue modes swap places, and the trash
-            // matches the mode (it clears the queue, or the history).
+            // Two buttons in either mode, and the trash sits where Close used to: it
+            // clears the list this mode shows (Esc or clicking out closes the drawer).
             if app.queue_history_mode {
-                if icon_button(ui, icon::LIST_MUSIC, 15.0, crate::tr!("ui-up-next"), false)
-                    .clicked()
-                {
-                    app.queue_history_mode = false;
-                }
                 if !app.queue.history.is_empty()
                     && icon_button(
                         ui,
@@ -3523,18 +3498,22 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
                 {
                     app.queue.history.clear();
                 }
-            } else {
-                if !app.queue.history.is_empty()
-                    && icon_button(ui, icon::HISTORY, 15.0, crate::tr!("queue-history"), false)
-                        .clicked()
+                if icon_button(ui, icon::LIST_MUSIC, 15.0, crate::tr!("ui-queue"), false).clicked()
                 {
-                    app.queue_history_mode = true;
+                    app.queue_history_mode = false;
                 }
+            } else {
                 if app.queue.tracks.len() > usize::from(app.queue.index.is_some())
                     && icon_button(ui, icon::TRASH_2, 15.0, crate::tr!("ui-clear-queue"), false)
                         .clicked()
                 {
                     app.actions.push(Action::QueueClear);
+                }
+                if !app.queue.history.is_empty()
+                    && icon_button(ui, icon::HISTORY, 15.0, crate::tr!("queue-history"), false)
+                        .clicked()
+                {
+                    app.queue_history_mode = true;
                 }
             }
             // The heading last, in what's left: a long translation is cut short, not drawn under the buttons.
@@ -3542,7 +3521,7 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
                 let label = if app.queue_history_mode {
                     crate::tr!("queue-history")
                 } else {
-                    crate::tr!("ui-up-next")
+                    crate::tr!("ui-queue")
                 };
                 let (label, size) = if q.queue_upper {
                     (label.to_uppercase(), 13.0)
@@ -3727,20 +3706,11 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         crate::tr!("ui-auto-similar"),
     );
     ui.add_space(6.0);
-    // A new current song (or a new queue) brings it back to the top of the list.
-    let mut area = egui::ScrollArea::vertical()
+    // The list keeps its place when a song changes: the playing song is always the
+    // first row here, so jumping would only move what the user is reading.
+    let area = egui::ScrollArea::vertical()
         .id_salt(("queue", salt))
         .auto_shrink(false);
-    let shown = egui::Id::unique(("queue-at", salt));
-    let at = (app.queue.index, app.queue.current().map(|t| t.id.clone()));
-    if ui
-        .data(|d| d.get_temp::<(Option<usize>, Option<String>)>(shown))
-        .as_ref()
-        != Some(&at)
-    {
-        ui.data_mut(|d| d.insert_temp(shown, at));
-        area = area.vertical_scroll_offset(start as f32 * widgets::row_height(ui));
-    }
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("in-queue"), differs));
     // Everything the sections need, gathered before the scroll area borrows the app
     // for its rows.

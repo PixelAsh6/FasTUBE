@@ -25,7 +25,6 @@ ui-open-now-playing = Otwórz ekran odtwarzania
 ui-close-now-playing = Zamknij ekran odtwarzania
 ui-queue = Kolejka
 ui-up-next = Następne
-ui-close-queue = Zamknij kolejkę
 ui-clear-queue = Wyczyść kolejkę
 ui-empty-queue = Kolejka jest pusta
 ui-auto-similar = Odtwarzaj automatycznie podobne utwory

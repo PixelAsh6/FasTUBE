@@ -14,6 +14,10 @@ use serde::{Deserialize, Serialize};
 
 const FILE: &str = "hotkeys.json";
 
+fn combo(key: &str) -> String {
+    format!("shift+alt+{key}")
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmd {
     TogglePlay,
@@ -65,7 +69,6 @@ pub struct Bindings {
 
 impl Default for Bindings {
     fn default() -> Self {
-        let combo = |key: &str| format!("shift+alt+{key}");
         Self {
             play_pause: "shift+ArrowUp".to_owned(),
             next: "shift+ArrowRight".to_owned(),
@@ -75,7 +78,7 @@ impl Default for Bindings {
             // None until it's set: a combination taken from every app on upgrade isn't asked for.
             recognize: String::new(),
             // The two pinned output devices jump on it (Settings > Playback pins them).
-            device: combo("ArrowDown"),
+            device: "shift+ArrowDown".to_owned(),
         }
     }
 }
@@ -131,10 +134,16 @@ impl Bindings {
         if fresh {
             return Self::default();
         }
-        serde_json::from_str(&text).unwrap_or_else(|e| {
+        let mut me: Self = serde_json::from_str(&text).unwrap_or_else(|e| {
             log::warn!("ignoring unreadable {}: {e}", path.display());
             Self::default()
-        })
+        });
+        // The device jump first shipped taking Alt as well; the user asked for plain
+        // Shift+Down, so an untouched combination moves to it (a changed one stays).
+        if me.device == combo("ArrowDown") {
+            me.device = Self::default().device;
+        }
+        me
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
@@ -328,6 +337,27 @@ mod tests {
         let bindings: Bindings = serde_json::from_str(r#"{ "next": "control+alt+KeyJ" }"#).unwrap();
         assert_eq!(bindings.get(Cmd::Next), "control+alt+KeyJ");
         assert_eq!(bindings.get(Cmd::Prev), Bindings::default().get(Cmd::Prev));
+    }
+
+    #[test]
+    fn an_untouched_device_shortcut_moves_to_the_new_default() {
+        let dir = std::env::temp_dir().join(format!("ytm-rs-hotkeys-{}", std::process::id()));
+        // The first release of the shortcut took Alt with it.
+        let old = Bindings {
+            device: "shift+alt+ArrowDown".to_owned(),
+            ..Bindings::default()
+        };
+        old.save(&dir).unwrap();
+        let loaded = Bindings::load(&dir);
+        assert_eq!(loaded.get(Cmd::Device), "shift+ArrowDown");
+        // One picked by hand stays as it was saved.
+        let mine = Bindings {
+            device: "control+alt+KeyD".to_owned(),
+            ..Bindings::default()
+        };
+        mine.save(&dir).unwrap();
+        assert_eq!(Bindings::load(&dir).get(Cmd::Device), "control+alt+KeyD");
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

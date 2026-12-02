@@ -25,7 +25,6 @@ ui-open-now-playing = ओपन अभी चल रहा है
 ui-close-now-playing = अब खेलना बंद करें
 ui-queue = कतार
 ui-up-next = आगे
-ui-close-queue = कतार बंद करें
 ui-clear-queue = कतार साफ़ करें
 ui-empty-queue = अभी तक कुछ भी कतार में नहीं है
 ui-auto-similar = समान गाने ऑटोप्ले करें

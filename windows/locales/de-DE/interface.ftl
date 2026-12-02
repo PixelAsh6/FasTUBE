@@ -25,7 +25,6 @@ ui-open-now-playing = Aktuelle Wiedergabe öffnen
 ui-close-now-playing = Aktuelle Wiedergabe schließen
 ui-queue = Warteschlange
 ui-up-next = Als Nächstes
-ui-close-queue = Warteschlange schließen
 ui-clear-queue = Warteschlange leeren
 ui-empty-queue = Die Warteschlange ist leer
 ui-auto-similar = Ähnliche Titel automatisch abspielen

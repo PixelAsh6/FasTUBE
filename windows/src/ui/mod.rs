@@ -634,6 +634,9 @@ pub struct App {
     /// The level volume normalization brings songs to.
     normalize: crate::audio::Normalize,
     log_volume: bool,
+    /// The system-wide shortcuts (Settings › Keyboard shortcuts) take their keys
+    /// while another app is in front: here they can be let go of altogether.
+    system_hotkeys: bool,
     /// Pausing and playing again fade, rather than cut off and start at once.
     pause_fade: bool,
     /// Songs end where they go silent for good.
@@ -1172,6 +1175,7 @@ impl App {
             normalize: get("normalize")
                 .map_or_else(Default::default, |v| crate::audio::Normalize::from_key(&v)),
             log_volume: get("log_volume").is_none_or(|v| v == "1"),
+            system_hotkeys: get("system_hotkeys").is_none_or(|v| v == "1"),
             pause_fade: get("pause_fade").is_none_or(|v| v == "1"),
             skip_silence: get("skip_silence").is_some_and(|v| v == "1"),
             high_quality: get("high_quality").is_none_or(|v| v == "1"),
@@ -2749,6 +2753,7 @@ impl eframe::App for App {
         );
         storage.set_string("normalize", self.normalize.key().to_owned());
         storage.set_string("log_volume", b(self.log_volume));
+        storage.set_string("system_hotkeys", b(self.system_hotkeys));
         storage.set_string("pause_fade", b(self.pause_fade));
         storage.set_string("skip_silence", b(self.skip_silence));
         storage.set_string("high_quality", b(self.high_quality));
@@ -3063,6 +3068,11 @@ struct Session {
     /// Shuffled: the songs Smart shuffle mixed in, which shuffle going off takes out.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     mixed: Vec<String>,
+    /// The songs the user had added (Play next, Add to queue), so the restored queue
+    /// keeps them apart from the playlist's rest. Sessions saved before this have none,
+    /// and their every song reads as the list's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    elsewhere: Vec<String>,
 }
 
 /// When the sleep timer pauses: at a moment (the audio thread pauses then, see

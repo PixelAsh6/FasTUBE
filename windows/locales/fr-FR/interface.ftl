@@ -25,7 +25,6 @@ ui-open-now-playing = Ouvrir la lecture en cours
 ui-close-now-playing = Fermer la lecture en cours
 ui-queue = File d’attente
 ui-up-next = À suivre
-ui-close-queue = Fermer la file d’attente
 ui-clear-queue = Vider la file d’attente
 ui-empty-queue = La file d’attente est vide
 ui-auto-similar = Lire automatiquement les titres similaires

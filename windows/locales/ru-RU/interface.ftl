@@ -25,7 +25,6 @@ ui-open-now-playing = Открыть экран воспроизведения
 ui-close-now-playing = Закрыть экран воспроизведения
 ui-queue = Очередь
 ui-up-next = Далее
-ui-close-queue = Закрыть очередь
 ui-clear-queue = Очистить очередь
 ui-empty-queue = В очереди пока ничего нет
 ui-auto-similar = Автовоспроизведение похожих треков

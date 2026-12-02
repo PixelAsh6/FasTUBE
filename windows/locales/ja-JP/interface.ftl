@@ -25,7 +25,6 @@ ui-open-now-playing = 再生中の画面を開く
 ui-close-now-playing = 再生中の画面を閉じる
 ui-queue = 再生キュー
 ui-up-next = 次の曲
-ui-close-queue = 再生キューを閉じる
 ui-clear-queue = 再生キューをクリア
 ui-empty-queue = 再生キューは空です
 ui-auto-similar = 似た曲を自動再生

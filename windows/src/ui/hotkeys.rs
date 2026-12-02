@@ -53,9 +53,13 @@ pub(super) fn poll(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
         app.hotkeys.wayland = integrations::is_wayland(frame) || crate::wayland_session();
         if !app.hotkeys.wayland {
             let wake = ctx.clone();
+            let on = app.system_hotkeys;
             match GlobalHotkeys::new(move || wake.request_repaint()) {
                 Ok(mut keys) => {
-                    keys.register(&app.hotkeys.bindings);
+                    // Off in the settings: nothing is taken from the other apps.
+                    if on {
+                        keys.register(&app.hotkeys.bindings);
+                    }
                     app.hotkeys.active = Some(keys);
                 }
                 Err(e) => log::warn!("system-wide shortcuts unavailable: {e}"),
@@ -248,6 +252,28 @@ pub(super) fn settings_section(app: &mut App, ui: &mut Ui) {
             let mut change = None;
             let mut reset = None;
             let defaults = Bindings::default();
+            // The switch the whole section answers to: off, no combination is taken
+            // from any other app (and the rows below have nothing to say).
+            if pages::toggle(
+                ui,
+                &mut app.system_hotkeys,
+                crate::tr!("extra-system-shortcuts-toggle"),
+            )
+            .changed()
+            {
+                if let Some(keys) = &mut app.hotkeys.active {
+                    if app.system_hotkeys {
+                        keys.register(&app.hotkeys.bindings);
+                    } else {
+                        keys.unregister_all();
+                    }
+                }
+                app.hotkeys.capture = None;
+            }
+            if !app.system_hotkeys {
+                return;
+            }
+            pages::divider(ui);
             for (i, cmd) in Cmd::ALL.into_iter().enumerate() {
                 let caps = keycaps(app.hotkeys.bindings.get(cmd));
                 if !pages::filter_show(ui, &format!("{} {}", cmd.label(), caps.join(" "))) {

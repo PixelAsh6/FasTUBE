@@ -25,7 +25,6 @@ ui-open-now-playing = Abrir reproducción en curso
 ui-close-now-playing = Cerrar reproducción en curso
 ui-queue = Cola
 ui-up-next = A continuación
-ui-close-queue = Cerrar cola
 ui-clear-queue = Vaciar cola
 ui-empty-queue = La cola está vacía
 ui-auto-similar = Reproducir canciones similares automáticamente

@@ -782,6 +782,34 @@ impl Queue {
                 .collect();
         }
     }
+
+    /// Of the songs a saved session keeps, those the user added (Play next, Add to
+    /// queue): without them the restored queue counts everything as the playlist's
+    /// rest, and Add to queue lands past the whole list.
+    pub fn saved_elsewhere(&self) -> Vec<String> {
+        let Some((kept, _)) = self.saved() else {
+            return Vec::new();
+        };
+        kept.iter()
+            .filter(|t| self.elsewhere.contains(&t.id))
+            .map(|t| t.id.clone())
+            .collect()
+    }
+
+    /// A restored session's user-added songs (`saved_elsewhere`): they stay the queue's
+    /// own after the restart, and everything else counts as the playlist's rest again.
+    pub fn restore_elsewhere(&mut self, ids: Vec<String>) {
+        self.elsewhere = ids
+            .into_iter()
+            .filter(|id| self.tracks.iter().any(|t| &t.id == id))
+            .collect();
+        self.from_fill = self
+            .tracks
+            .iter()
+            .map(|t| t.id.clone())
+            .filter(|id| !self.elsewhere.contains(id))
+            .collect();
+    }
 }
 
 #[cfg(test)]
@@ -1167,6 +1195,36 @@ mod tests {
         // "e" still counts as added, not as what the queue was started from.
         q.index = Some(3);
         assert!(q.plays_elsewhere());
+    }
+
+    #[test]
+    fn a_restored_session_keeps_the_user_s_adds_in_the_queue() {
+        let mut q = Queue::new(Repeat::Off);
+        q.replace(vec![track("a"), track("b"), track("c")], 0, None);
+        q.play_next(track("n"));
+        q.enqueue(track("z"));
+        let (kept, index) = q.saved().unwrap();
+        let kept: Vec<Track> = kept.to_vec();
+        let elsewhere = q.saved_elsewhere();
+
+        let mut back = Queue::new(Repeat::Off);
+        back.adopt(kept.clone(), index, None);
+        assert_eq!(ids(&back), ["a", "n", "z", "b", "c"]);
+        // The restore brings the adds back: the playlist's own rows read as its rest
+        // again, and the adds as the queue's own.
+        back.restore_elsewhere(elsewhere);
+        assert!(back.is_playlist_rest(0) && back.is_playlist_rest(4));
+        assert!(!back.is_playlist_rest(1) && !back.is_playlist_rest(2));
+        back.index = Some(1);
+        assert!(back.plays_elsewhere());
+        // Add to queue lands past the adds again, not past the whole list.
+        back.enqueue(track("q"));
+        assert_eq!(ids(&back), ["a", "n", "z", "q", "b", "c"]);
+        // A session saved before anything was added: everything reads as the list's.
+        let mut back = Queue::new(Repeat::Off);
+        back.adopt(kept, index, None);
+        back.restore_elsewhere(Vec::new());
+        assert!(back.is_playlist_rest(1));
     }
 
     #[test]

@@ -25,7 +25,6 @@ ui-open-now-playing = Açık şu anda oynatılıyor
 ui-close-now-playing = Şimdi oynatılıyor kapat
 ui-queue = Sıra
 ui-up-next = Sıradaki
-ui-close-queue = Sırayı kapat
 ui-clear-queue = Sırayı temizle
 ui-empty-queue = Henüz sıraya alınmış bir şey yok
 ui-auto-similar = Benzer şarkıları otomatik oynat
