@@ -245,7 +245,8 @@ impl Queue {
     /// is the caller's: a song's end replays it rather than coming here.)
     pub fn advance(&mut self) -> bool {
         let Some(i) = self.index else { return false };
-        self.retire_current();
+        // The queue keeps its played rows above the current one, so the song stays
+        // reachable; the history is for songs the queue itself let go of.
         if i + 1 < self.tracks.len() {
             self.index = Some(i + 1);
         } else if let Some(fill) = &mut self.fill {
@@ -721,25 +722,29 @@ mod tests {
     use super::{HISTORY_CAP, Queue, QueueFill, Repeat, Track};
 
     #[test]
-    fn advancing_retires_the_song_it_left_and_a_jump_trades_places() {
+    fn playing_through_stays_in_the_queue_and_a_traded_song_takes_its_seat() {
         let mut q = Queue::new(Repeat::Off);
         q.replace(vec![track("a"), track("b"), track("c")], 0, None);
         assert!(q.history.is_empty());
+        // Playing through keeps the played rows in the queue: no history entry.
         assert!(q.advance());
-        assert_eq!(
-            q.history.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
-            ["a"]
-        );
+        assert!(q.history.is_empty());
         assert_eq!(q.current().map(|t| t.id.as_str()), Some("b"));
-        // The clicked history song takes the current slot; the one playing joins the
+        // A queue that lets its songs go retires the one that played. The clicked
+        // history song then takes the current slot, and the one playing joins the
         // history in its place.
-        let played = q.play_history(0).unwrap();
-        assert_eq!(played.id, "a");
-        assert_eq!(q.current().map(|t| t.id.as_str()), Some("a"));
-        assert_eq!(q.tracks[q.index.unwrap()].id, "a");
+        q.replace(vec![track("z")], 0, None);
         assert_eq!(
             q.history.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
             ["b"]
+        );
+        let played = q.play_history(0).unwrap();
+        assert_eq!(played.id, "b");
+        assert_eq!(q.current().map(|t| t.id.as_str()), Some("b"));
+        assert_eq!(q.tracks[q.index.unwrap()].id, "b");
+        assert_eq!(
+            q.history.iter().map(|t| t.id.as_str()).collect::<Vec<_>>(),
+            ["z"]
         );
         // Nothing playing: nothing to trade with.
         let mut q2 = Queue::new(Repeat::Off);

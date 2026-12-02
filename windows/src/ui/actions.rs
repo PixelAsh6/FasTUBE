@@ -214,12 +214,12 @@ impl App {
             Action::Go(p) => self.go(p),
             Action::SongInfo(t) => self.dialog = Some(Dialog::SongInfo { t }),
             Action::QueueJump(i) => {
-                // Its row may be gone: the queue changed since it was clicked.
+                // Its row may be gone: the queue changed since it was clicked. The
+                // jumped-from song stays in the queue (its played row is above), so
+                // it's the history's business only when the queue lets it go.
                 if i >= self.queue.tracks.len() {
                     return;
                 }
-                // The song jumped away from counts as played.
-                self.queue.retire_current();
                 self.play_pending = None;
                 self.queue.index = Some(i);
                 self.queue.drop_explicit();
@@ -748,6 +748,8 @@ impl App {
                 // Just the drag.
             } else if self.fullscreen {
                 self.set_fullscreen(ctx, false);
+            } else if self.queue_open {
+                self.queue_open = false;
             } else {
                 self.np_open = false;
             }
