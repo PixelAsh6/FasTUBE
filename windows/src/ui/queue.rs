@@ -188,13 +188,10 @@ impl Queue {
         self.elsewhere.clear();
         self.unshuffled = None;
         self.mixed.clear();
-        // What the playlist brought counts as the playlist's rest, past which the
-        // user's own queue ends.
-        self.from_fill = if self.fill.is_some() {
-            self.tracks.iter().map(|t| t.id.clone()).collect()
-        } else {
-            Default::default()
-        };
+        // What the list brought counts as its rest, past which the user's own queue
+        // ends - loaded fully or not (a fully loaded playlist has no fill left, and
+        // its songs are still Next up, not the user's queue).
+        self.from_fill = self.tracks.iter().map(|t| t.id.clone()).collect();
         true
     }
 
@@ -893,8 +890,9 @@ mod tests {
         q.enqueue(track("last"));
         q.add_radio("b", vec![track("radio"), track("a")]);
         let ids: Vec<&str> = q.tracks.iter().map(|t| t.id.as_str()).collect();
-        assert_eq!(ids, ["a", "next", "b", "last", "radio"]);
-        for (i, elsewhere) in [false, true, false, true, true].into_iter().enumerate() {
+        // Add to queue lands past the user's own adds, before what the list brought.
+        assert_eq!(ids, ["a", "next", "last", "b", "radio"]);
+        for (i, elsewhere) in [false, true, true, false, true].into_iter().enumerate() {
             q.index = Some(i);
             assert_eq!(q.plays_elsewhere(), elsewhere, "{}", ids[i]);
         }
@@ -1160,10 +1158,12 @@ mod tests {
         // A song played before the current one: the current one moves up a place.
         let mut q = queue(&["a", "b", "c", "d"], 2, Repeat::Off);
         q.enqueue(track("e"));
+        // e goes after the current song, before the playlist's rest.
+        assert_eq!(ids(&q), ["a", "b", "c", "e", "d"]);
         let saved = q.remove(0).unwrap();
-        assert_eq!((ids(&q), q.index), (vec!["b", "c", "d", "e"], Some(1)));
+        assert_eq!((ids(&q), q.index), (vec!["b", "c", "e", "d"], Some(1)));
         assert!(q.restore(saved, |_| true).is_some());
-        assert_eq!((ids(&q), q.index), (vec!["a", "b", "c", "d", "e"], Some(2)));
+        assert_eq!((ids(&q), q.index), (vec!["a", "b", "c", "e", "d"], Some(2)));
         // "e" still counts as added, not as what the queue was started from.
         q.index = Some(4);
         assert!(q.plays_elsewhere());
@@ -1263,7 +1263,8 @@ mod tests {
         let saved = q.remove(2).unwrap();
         q.enqueue(track("x"));
         assert!(q.restore(saved, |_| true).is_none());
-        assert_eq!(ids(&q), ["a", "b", "x"]);
+        // x joins the user's queue: right after the song playing, before the rest.
+        assert_eq!(ids(&q), ["a", "x", "b"]);
         // Playback moving on counts too: the song playing would be another.
         let saved = q.clear().unwrap();
         q.enqueue(track("y"));
@@ -1433,7 +1434,14 @@ mod tests {
         let i = q.index.unwrap();
         assert_eq!(order[i], playing);
         assert_eq!(order[i - 1], "x");
-        assert_eq!(order[i + 1..i + 3], ["y", "z"]);
+        // The adds stay beside the song playing (a random shuffle can slot them at
+        // any point after it), y then z.
+        // The adds follow the song playing, y then z (a shuffle can slot the pair
+        // anywhere after it; its own order keeps them in sequence).
+        let iy = order.iter().position(|&s| s == "y").unwrap();
+        let iz = order.iter().position(|&s| s == "z").unwrap();
+        assert!(iy > i);
+        assert!(iz > iy);
         let theirs: Vec<&str> = order
             .iter()
             .copied()

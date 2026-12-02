@@ -252,8 +252,6 @@ pub enum Action {
     /// A song from the history takes the current slot and plays; the song that played
     /// joins the history in its place.
     HistoryJump(usize),
-    /// The song's facts, in a dialog (its song menu's "Song info").
-    SongInfo(Track),
     QueueRemove(usize),
     /// Everything in the queue but the song playing goes.
     QueueClear,
@@ -366,11 +364,6 @@ enum Dialog {
         title: String,
         tracks: Vec<Track>,
         count: usize,
-    },
-    /// The song's facts (its menu's "Song info"): what the track itself carries, and
-    /// whether it plays from a download or a stream.
-    SongInfo {
-        t: Track,
     },
     /// An add YouTube Music refused, as some of `tracks` are in the playlist already:
     /// add them anyway, skip those, or not. `duplicates` names them, by title, when known.
@@ -701,6 +694,8 @@ pub struct App {
     pinned_b: Option<(String, String)>,
     /// The queue rows picked for a batch action (Ctrl/Shift+click), ascending.
     queue_sel: std::collections::BTreeSet<usize>,
+    /// The drawer showing its history instead of the queue (the header swaps them).
+    queue_history_mode: bool,
     /// The row a Shift+click extends the pick from.
     queue_anchor: Option<usize>,
     /// What this device's search box remembers (at most 20), most recent first.
@@ -708,9 +703,6 @@ pub struct App {
     /// The host's room toggles as last left: a new room opens the way they like it.
     jam_add: bool,
     jam_control: bool,
-    /// Shift+arrows taken system-wide (Settings > Shortcuts; they cost text
-    /// selection everywhere else, so it's off by default).
-    global_shift_arrows: bool,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -1220,13 +1212,13 @@ impl App {
             pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
             pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
             queue_sel: Default::default(),
+            queue_history_mode: false,
             queue_anchor: None,
             search_history: get("search_history")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
             jam_add: get("jam_add").is_none_or(|v| v == "1"),
             jam_control: get("jam_control").is_some_and(|v| v == "1"),
-            global_shift_arrows: get("global_shift_arrows").is_some_and(|v| v == "1"),
             language,
             updater: None,
             storage: Default::default(),
@@ -2731,7 +2723,6 @@ impl eframe::App for App {
         let b = |v: bool| if v { "1" } else { "0" }.to_owned();
         storage.set_string("jam_add", b(self.jam_add));
         storage.set_string("jam_control", b(self.jam_control));
-        storage.set_string("global_shift_arrows", b(self.global_shift_arrows));
         storage.set_string("autoplay", b(self.autoplay));
         storage.set_string("smart_shuffle", b(self.smart_shuffle));
         storage.set_string("jam_name", self.jam.name.clone());

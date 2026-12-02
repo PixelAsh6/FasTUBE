@@ -1983,9 +1983,6 @@ pub fn song_actions_rest(ui: &mut Ui, t: &Track, batch: Option<&[Track]>, acts: 
     if menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
         acts.push(Action::Radio(t.clone()));
     }
-    if menu_action(ui, None, crate::tr!("song-info")) {
-        acts.push(Action::SongInfo(t.clone()));
-    }
     if t.album.as_ref().and_then(|a| a.id.as_ref()).is_some() || t.first_artist_id().is_some() {
         menu_divider(ui);
     }

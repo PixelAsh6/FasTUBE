@@ -53,10 +53,9 @@ pub(super) fn poll(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
         app.hotkeys.wayland = integrations::is_wayland(frame) || crate::wayland_session();
         if !app.hotkeys.wayland {
             let wake = ctx.clone();
-            let shift = app.global_shift_arrows;
             match GlobalHotkeys::new(move || wake.request_repaint()) {
                 Ok(mut keys) => {
-                    keys.register(&app.hotkeys.bindings, shift);
+                    keys.register(&app.hotkeys.bindings);
                     app.hotkeys.active = Some(keys);
                 }
                 Err(e) => log::warn!("system-wide shortcuts unavailable: {e}"),
@@ -78,19 +77,15 @@ pub(super) fn poll(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
             Cmd::VolumeUp => app.nudge_volume(true),
             Cmd::VolumeDown => app.nudge_volume(false),
             Cmd::Recognize => super::recognize::toggle(app),
-            Cmd::ShiftTogglePlay => app.toggle(),
-            Cmd::ShiftNext => app.next(),
-            Cmd::ShiftPrev => app.prev(),
-            Cmd::ShiftDevice => app.toggle_pinned_device(),
+            Cmd::Device => app.toggle_pinned_device(),
         }
     }
 }
 
 fn register(app: &mut App) {
-    let shift = app.global_shift_arrows;
     let App { hotkeys, .. } = app;
     if let Some(keys) = &mut hotkeys.active {
-        keys.register(&hotkeys.bindings, shift);
+        keys.register(&hotkeys.bindings);
     }
 }
 
@@ -250,23 +245,6 @@ pub(super) fn settings_section(app: &mut App, ui: &mut Ui) {
                 pages::setting_row(ui, crate::tr!("extra-unavailable-here"), Some(why), |_| {});
                 return;
             }
-            // The Shift+arrows system-wide: one switch for the four, with the cost of
-            // it spelled out.
-            let mut global_shift = app.global_shift_arrows;
-            pages::setting_row(
-                ui,
-                crate::tr!("settings-global-shift"),
-                Some(crate::tr!("settings-global-shift-desc")),
-                |ui| {
-                    if pages::toggle(ui, &mut global_shift, crate::tr!("settings-global-shift"))
-                        .changed()
-                    {
-                        app.global_shift_arrows = global_shift;
-                        register(app);
-                    }
-                },
-            );
-            ui.add_space(6.0);
             let mut change = None;
             let mut reset = None;
             let defaults = Bindings::default();

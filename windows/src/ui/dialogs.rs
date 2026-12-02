@@ -93,7 +93,6 @@ impl App {
             Dialog::ConfirmDownload { .. } => crate::tr!("settings-download"),
             Dialog::ConfirmAddDuplicates { .. } => crate::tr!("dialog-add-duplicates-title"),
             Dialog::Collaborate { .. } => crate::tr!("ui-collaborate"),
-            Dialog::SongInfo { .. } => crate::tr!("song-info"),
         };
         // A distinct area id per dialog kind. egui keeps an area's previous size when its
         // content shrinks, so a small dialog opened after a big one (the duplicates
@@ -108,7 +107,6 @@ impl App {
                 Dialog::ConfirmAddDuplicates { .. } => 3,
                 Dialog::ConfirmDownload { .. } => 4,
                 Dialog::Collaborate { .. } => 5,
-                Dialog::SongInfo { .. } => 7,
                 Dialog::ConfirmDelete { .. }
                 | Dialog::ConfirmDeleteUpload { .. }
                 | Dialog::ConfirmClearCache => 6,
@@ -310,65 +308,6 @@ impl App {
                                     });
                                 }
                                 done = ok || cancel;
-                            }
-                            Dialog::SongInfo { t } => {
-                                // The facts the song carries, and where it plays
-                                // from. Fields it doesn't have say so.
-                                let unknown = || crate::tr!("song-info-unknown").to_owned();
-                                ui.label(
-                                    egui::RichText::new(t.title.clone())
-                                        .font(theme::semibold(16.0))
-                                        .color(theme::text()),
-                                );
-                                ui.add_space(2.0);
-                                ui.label(
-                                    egui::RichText::new(t.artist_line())
-                                        .font(theme::regular(13.5))
-                                        .color(theme::text_dim()),
-                                );
-                                ui.add_space(16.0);
-                                let row = |ui: &mut Ui, label: &str, value: String| {
-                                    field_label(ui, label);
-                                    ui.add_space(2.0);
-                                    ui.label(
-                                        egui::RichText::new(value)
-                                            .font(theme::regular(14.0))
-                                            .color(theme::text()),
-                                    );
-                                    ui.add_space(12.0);
-                                };
-                                row(
-                                    ui,
-                                    crate::tr!("song-info-album"),
-                                    t.album
-                                        .as_ref()
-                                        .map(|a| a.name.clone())
-                                        .unwrap_or_else(unknown),
-                                );
-                                row(
-                                    ui,
-                                    crate::tr!("song-info-duration"),
-                                    t.duration.map(crate::ui::fmt_time).unwrap_or_else(unknown),
-                                );
-                                row(
-                                    ui,
-                                    crate::tr!("song-info-plays"),
-                                    t.plays
-                                        .map(|p| crate::backend::compact(p).to_owned())
-                                        .unwrap_or_else(unknown),
-                                );
-                                row(
-                                    ui,
-                                    crate::tr!("song-info-source"),
-                                    if crate::downloads::path(&t.id).is_some() {
-                                        crate::tr!("song-info-downloaded").to_owned()
-                                    } else {
-                                        crate::tr!("song-info-streaming").to_owned()
-                                    },
-                                );
-                                let (_, _, cancel) =
-                                    dialog_buttons(ui, crate::tr!("ui-done"), None, true, accent);
-                                done = cancel;
                             }
                             Dialog::ConfirmAddDuplicates {
                                 playlist_id,

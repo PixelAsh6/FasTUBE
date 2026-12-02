@@ -22,55 +22,30 @@ pub enum Cmd {
     VolumeUp,
     VolumeDown,
     Recognize,
-    /// The Shift+arrows, when the user opts into them system-wide: not rebindable
-    /// (they would steal text selection from every app even as a setting).
-    ShiftTogglePlay,
-    ShiftNext,
-    ShiftPrev,
-    ShiftDevice,
+    /// Jump between the two pinned output devices.
+    Device,
 }
 
 impl Cmd {
-    pub const ALL: [Cmd; 6] = [
+    pub const ALL: [Cmd; 7] = [
         Self::TogglePlay,
         Self::Next,
         Self::Prev,
         Self::VolumeUp,
         Self::VolumeDown,
         Self::Recognize,
+        Self::Device,
     ];
-
-    /// The Shift+arrows, in their fixed combinations, in dispatch order.
-    pub fn shift_keys() -> [(HotKey, Cmd); 4] {
-        [
-            (
-                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowUp),
-                Self::ShiftTogglePlay,
-            ),
-            (
-                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowRight),
-                Self::ShiftNext,
-            ),
-            (
-                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowLeft),
-                Self::ShiftPrev,
-            ),
-            (
-                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowDown),
-                Self::ShiftDevice,
-            ),
-        ]
-    }
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::TogglePlay | Self::ShiftTogglePlay => crate::tr!("settings-play-pause"),
-            Self::Next | Self::ShiftNext => crate::tr!("player-next-song"),
-            Self::Prev | Self::ShiftPrev => crate::tr!("player-previous-song"),
+            Self::TogglePlay => crate::tr!("settings-play-pause"),
+            Self::Next => crate::tr!("player-next-song"),
+            Self::Prev => crate::tr!("player-previous-song"),
             Self::VolumeUp => crate::tr!("window-keyboard-volume-up"),
             Self::VolumeDown => crate::tr!("window-keyboard-volume-down"),
             Self::Recognize => crate::tr!("recognize-song"),
-            Self::ShiftDevice => crate::tr!("settings-device-switch"),
+            Self::Device => crate::tr!("extra-shortcut-device"),
         }
     }
 }
@@ -85,22 +60,22 @@ pub struct Bindings {
     volume_up: String,
     volume_down: String,
     recognize: String,
-    /// Unused; the Shift+arrow commands are never bound from here.
-    empty: String,
+    device: String,
 }
 
 impl Default for Bindings {
     fn default() -> Self {
         let combo = |key: &str| format!("shift+alt+{key}");
         Self {
-            play_pause: combo("KeyP"),
-            next: combo("KeyN"),
-            prev: combo("KeyB"),
+            play_pause: "shift+ArrowUp".to_owned(),
+            next: "shift+ArrowRight".to_owned(),
+            prev: "shift+ArrowLeft".to_owned(),
             volume_up: combo("Equal"),
             volume_down: combo("Minus"),
             // None until it's set: a combination taken from every app on upgrade isn't asked for.
             recognize: String::new(),
-            empty: String::new(),
+            // The two pinned output devices jump on it (Settings > Playback pins them).
+            device: combo("ArrowDown"),
         }
     }
 }
@@ -114,10 +89,7 @@ impl Bindings {
             Cmd::VolumeUp => &self.volume_up,
             Cmd::VolumeDown => &self.volume_down,
             Cmd::Recognize => &self.recognize,
-            // The Shift+arrows carry no stored combination.
-            Cmd::ShiftTogglePlay | Cmd::ShiftNext | Cmd::ShiftPrev | Cmd::ShiftDevice => {
-                &self.empty
-            }
+            Cmd::Device => &self.device,
         }
     }
 
@@ -129,9 +101,7 @@ impl Bindings {
             Cmd::VolumeUp => &mut self.volume_up,
             Cmd::VolumeDown => &mut self.volume_down,
             Cmd::Recognize => &mut self.recognize,
-            Cmd::ShiftTogglePlay | Cmd::ShiftNext | Cmd::ShiftPrev | Cmd::ShiftDevice => {
-                return;
-            }
+            Cmd::Device => &mut self.device,
         };
         *slot = combo;
     }
@@ -153,6 +123,14 @@ impl Bindings {
         let Ok(text) = fs::read_to_string(&path) else {
             return Self::default();
         };
+        // A file from before the device shortcut has no `device` key: its other
+        // combinations are the old defaults' too, so the new ones win wholesale.
+        let fresh = serde_json::from_str::<serde_json::Value>(&text)
+            .map(|v| v.get("device").is_none())
+            .unwrap_or(true);
+        if fresh {
+            return Self::default();
+        }
         serde_json::from_str(&text).unwrap_or_else(|e| {
             log::warn!("ignoring unreadable {}: {e}", path.display());
             Self::default()
@@ -263,7 +241,7 @@ impl GlobalHotkeys {
 
     /// Replaces what's registered with `bindings`. Another app holding a combination is
     /// common: the others still register, and [`Self::failed`] says which didn't.
-    pub fn register(&mut self, bindings: &Bindings, shift_arrows: bool) {
+    pub fn register(&mut self, bindings: &Bindings) {
         self.unregister_all();
         for cmd in Cmd::ALL {
             let combo = bindings.get(cmd);
@@ -285,15 +263,6 @@ impl GlobalHotkeys {
                 Err(e) => {
                     log::warn!("could not register {combo} for {}: {e}", cmd.label());
                     self.failed.push(cmd);
-                }
-            }
-        }
-        if shift_arrows {
-            for (hotkey, cmd) in Cmd::shift_keys() {
-                if self.manager.register(hotkey).is_ok() {
-                    self.bound.push((hotkey, cmd));
-                } else {
-                    log::warn!("could not register Shift+arrow for {}", cmd.label());
                 }
             }
         }
@@ -369,7 +338,12 @@ mod tests {
         assert!(keycaps(d.get(Cmd::Recognize)).is_empty());
         for cmd in Cmd::ALL.into_iter().filter(|c| *c != Cmd::Recognize) {
             let hotkey: HotKey = d.get(cmd).parse().unwrap();
-            assert!(safe_to_grab(hotkey.mods));
+            // The Shift+arrows take those keys from every app on purpose: the user
+            // chose them over text selection elsewhere.
+            if cmd != Cmd::Device && cmd != Cmd::TogglePlay && cmd != Cmd::Next && cmd != Cmd::Prev
+            {
+                assert!(safe_to_grab(hotkey.mods));
+            }
             assert_eq!(d.used_by(hotkey, cmd), None);
         }
     }

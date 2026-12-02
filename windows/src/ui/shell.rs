@@ -3503,18 +3503,47 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
             if close.clicked() {
                 app.queue_open = false;
             }
-            // Left of Close, with more in the queue than the song playing. With rows
-            // picked, the batch bar takes its own row below (the header has no room).
-            if app.queue_sel.is_empty()
-                && app.queue.tracks.len() > usize::from(app.queue.index.is_some())
-                && icon_button(ui, icon::TRASH_2, 15.0, crate::tr!("ui-clear-queue"), false)
+            // Left of Close: the history and queue modes swap places, and the trash
+            // matches the mode (it clears the queue, or the history).
+            if app.queue_history_mode {
+                if icon_button(ui, icon::LIST_MUSIC, 15.0, crate::tr!("ui-up-next"), false)
                     .clicked()
-            {
-                app.actions.push(Action::QueueClear);
+                {
+                    app.queue_history_mode = false;
+                }
+                if !app.queue.history.is_empty()
+                    && icon_button(
+                        ui,
+                        icon::TRASH_2,
+                        15.0,
+                        crate::tr!("queue-clear-history"),
+                        false,
+                    )
+                    .clicked()
+                {
+                    app.queue.history.clear();
+                }
+            } else {
+                if !app.queue.history.is_empty()
+                    && icon_button(ui, icon::HISTORY, 15.0, crate::tr!("queue-history"), false)
+                        .clicked()
+                {
+                    app.queue_history_mode = true;
+                }
+                if app.queue.tracks.len() > usize::from(app.queue.index.is_some())
+                    && icon_button(ui, icon::TRASH_2, 15.0, crate::tr!("ui-clear-queue"), false)
+                        .clicked()
+                {
+                    app.actions.push(Action::QueueClear);
+                }
             }
             // The heading last, in what's left: a long translation is cut short, not drawn under the buttons.
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                let label = crate::tr!("ui-up-next");
+                let label = if app.queue_history_mode {
+                    crate::tr!("queue-history")
+                } else {
+                    crate::tr!("ui-up-next")
+                };
                 let (label, size) = if q.queue_upper {
                     (label.to_uppercase(), 13.0)
                 } else {
@@ -3731,34 +3760,32 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         }
     }
     area.show(ui, |ui| {
-        // The songs the queue left behind, most recent first: click one and it trades
-        // places with the song playing.
-        if !history.is_empty() && !guest {
-            ui.add_space(2.0);
-            ui.label(
-                egui::RichText::new(crate::tr!("queue-history"))
-                    .font(theme::semibold(13.0))
-                    .color(theme::text_dim()),
-            );
-            widgets::visible_rows(ui, history.len(), |ui, i| {
-                let t = &history[i];
-                let o = widgets::RowOpts {
-                    added: None,
-                    added_avatar: None,
-                    ..rows.opts(&app.liked, t, None, false)
-                };
-                if widgets::track_row(ui, t, &o, &mut app.actions).clicked() {
-                    app.actions.push(Action::HistoryJump(i));
-                }
-            });
-            ui.add_space(10.0);
+        // History mode: the played songs and nothing else. Click still jumps; empty
+        // says so.
+        if app.queue_history_mode {
+            if history.is_empty() {
+                ui.label(
+                    egui::RichText::new(crate::tr!("queue-history-empty"))
+                        .font(theme::regular(13.0))
+                        .color(theme::text_dim()),
+                );
+            } else {
+                widgets::visible_rows(ui, history.len(), |ui, i| {
+                    let t = &history[i];
+                    let o = widgets::RowOpts {
+                        added: None,
+                        added_avatar: None,
+                        ..rows.opts(&app.liked, t, None, false)
+                    };
+                    if widgets::track_row(ui, t, &o, &mut app.actions).clicked() {
+                        app.actions.push(Action::HistoryJump(i));
+                    }
+                });
+            }
+            return;
         }
-        // The drawer's sections, YTM-style: the song playing, then the ones added by
-        // hand, then the playlist's rest. Played songs don't show; the history keeps
-        // them reachable.
-        // The drawer's sections, YTM-style: the song playing, then the ones added by
-        // hand, then the playlist's rest. Played songs don't show; the history and
-        // Recent keep them reachable.
+        // The queue's sections. (The history block lives in its own mode, behind the
+        // header's history button.)
         let section_header = |ui: &mut Ui, label: &str| {
             ui.add_space(4.0);
             ui.label(
