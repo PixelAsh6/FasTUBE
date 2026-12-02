@@ -250,6 +250,8 @@ pub enum Action {
     /// A song from the history takes the current slot and plays; the song that played
     /// joins the history in its place.
     HistoryJump(usize),
+    /// The song's facts, in a dialog (its song menu's "Song info").
+    SongInfo(Track),
     QueueRemove(usize),
     /// Everything in the queue but the song playing goes.
     QueueClear,
@@ -361,6 +363,11 @@ enum Dialog {
         title: String,
         tracks: Vec<Track>,
         count: usize,
+    },
+    /// The song's facts (its menu's "Song info"): what the track itself carries, and
+    /// whether it plays from a download or a stream.
+    SongInfo {
+        t: Track,
     },
     /// An add YouTube Music refused, as some of `tracks` are in the playlist already:
     /// add them anyway, skip those, or not. `duplicates` names them, by title, when known.

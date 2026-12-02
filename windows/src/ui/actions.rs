@@ -212,6 +212,7 @@ impl App {
                 }
             }
             Action::Go(p) => self.go(p),
+            Action::SongInfo(t) => self.dialog = Some(Dialog::SongInfo { t }),
             Action::QueueJump(i) => {
                 // Its row may be gone: the queue changed since it was clicked.
                 if i >= self.queue.tracks.len() {
