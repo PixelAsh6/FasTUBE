@@ -484,3 +484,6 @@ settings-pin-a = Pin A
 settings-pin-b = Pin B
 settings-pin-none = Nothing pinned
 settings-pinned-switched = Playing on { $name }
+settings-device-switch = Switch output device
+settings-global-shift = Shift+arrow shortcuts system-wide
+settings-global-shift-desc = Play/pause, next, previous and the pinned device switch work in other apps too. This takes Shift+arrows away from every other app: text selection stops working while FasTUBE runs.

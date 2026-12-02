@@ -22,6 +22,12 @@ pub enum Cmd {
     VolumeUp,
     VolumeDown,
     Recognize,
+    /// The Shift+arrows, when the user opts into them system-wide: not rebindable
+    /// (they would steal text selection from every app even as a setting).
+    ShiftTogglePlay,
+    ShiftNext,
+    ShiftPrev,
+    ShiftDevice,
 }
 
 impl Cmd {
@@ -34,14 +40,37 @@ impl Cmd {
         Self::Recognize,
     ];
 
+    /// The Shift+arrows, in their fixed combinations, in dispatch order.
+    pub fn shift_keys() -> [(HotKey, Cmd); 4] {
+        [
+            (
+                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowUp),
+                Self::ShiftTogglePlay,
+            ),
+            (
+                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowRight),
+                Self::ShiftNext,
+            ),
+            (
+                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowLeft),
+                Self::ShiftPrev,
+            ),
+            (
+                HotKey::new(Some(Modifiers::SHIFT), Code::ArrowDown),
+                Self::ShiftDevice,
+            ),
+        ]
+    }
+
     pub fn label(self) -> &'static str {
         match self {
-            Self::TogglePlay => crate::tr!("settings-play-pause"),
-            Self::Next => crate::tr!("player-next-song"),
-            Self::Prev => crate::tr!("player-previous-song"),
+            Self::TogglePlay | Self::ShiftTogglePlay => crate::tr!("settings-play-pause"),
+            Self::Next | Self::ShiftNext => crate::tr!("player-next-song"),
+            Self::Prev | Self::ShiftPrev => crate::tr!("player-previous-song"),
             Self::VolumeUp => crate::tr!("window-keyboard-volume-up"),
             Self::VolumeDown => crate::tr!("window-keyboard-volume-down"),
             Self::Recognize => crate::tr!("recognize-song"),
+            Self::ShiftDevice => crate::tr!("settings-device-switch"),
         }
     }
 }
@@ -56,6 +85,8 @@ pub struct Bindings {
     volume_up: String,
     volume_down: String,
     recognize: String,
+    /// Unused; the Shift+arrow commands are never bound from here.
+    empty: String,
 }
 
 impl Default for Bindings {
@@ -69,6 +100,7 @@ impl Default for Bindings {
             volume_down: combo("Minus"),
             // None until it's set: a combination taken from every app on upgrade isn't asked for.
             recognize: String::new(),
+            empty: String::new(),
         }
     }
 }
@@ -82,6 +114,10 @@ impl Bindings {
             Cmd::VolumeUp => &self.volume_up,
             Cmd::VolumeDown => &self.volume_down,
             Cmd::Recognize => &self.recognize,
+            // The Shift+arrows carry no stored combination.
+            Cmd::ShiftTogglePlay | Cmd::ShiftNext | Cmd::ShiftPrev | Cmd::ShiftDevice => {
+                &self.empty
+            }
         }
     }
 
@@ -93,6 +129,9 @@ impl Bindings {
             Cmd::VolumeUp => &mut self.volume_up,
             Cmd::VolumeDown => &mut self.volume_down,
             Cmd::Recognize => &mut self.recognize,
+            Cmd::ShiftTogglePlay | Cmd::ShiftNext | Cmd::ShiftPrev | Cmd::ShiftDevice => {
+                return;
+            }
         };
         *slot = combo;
     }
@@ -224,7 +263,7 @@ impl GlobalHotkeys {
 
     /// Replaces what's registered with `bindings`. Another app holding a combination is
     /// common: the others still register, and [`Self::failed`] says which didn't.
-    pub fn register(&mut self, bindings: &Bindings) {
+    pub fn register(&mut self, bindings: &Bindings, shift_arrows: bool) {
         self.unregister_all();
         for cmd in Cmd::ALL {
             let combo = bindings.get(cmd);
@@ -246,6 +285,15 @@ impl GlobalHotkeys {
                 Err(e) => {
                     log::warn!("could not register {combo} for {}: {e}", cmd.label());
                     self.failed.push(cmd);
+                }
+            }
+        }
+        if shift_arrows {
+            for (hotkey, cmd) in Cmd::shift_keys() {
+                if self.manager.register(hotkey).is_ok() {
+                    self.bound.push((hotkey, cmd));
+                } else {
+                    log::warn!("could not register Shift+arrow for {}", cmd.label());
                 }
             }
         }
