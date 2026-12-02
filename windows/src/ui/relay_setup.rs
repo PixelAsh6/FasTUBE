@@ -39,9 +39,6 @@ pub struct Setup {
     pub removing: bool,
     /// The Cloudflare account the relay was deployed into, when known.
     pub account: Option<String>,
-    /// A workers.dev subdomain to set on the account before the address is read
-    /// (one per account: it moves every worker's address with it).
-    pub subdomain: String,
     /// Answers from the backend task, pumped by the app's update loop.
     pub inbox: Option<std::sync::mpsc::Receiver<Result<Answer, String>>>,
     /// Where relay-panic.log lives, once a task is in flight (the Drop note uses it).
@@ -57,7 +54,6 @@ impl Default for Setup {
             picked: 0,
             removing: false,
             account: None,
-            subdomain: String::new(),
             inbox: None,
             log: None,
         }
@@ -95,7 +91,6 @@ impl Setup {
             picked: 0,
             removing,
             account,
-            subdomain: String::new(),
             inbox: None,
             log: None,
         }
@@ -192,8 +187,6 @@ impl Setup {
         let token = self.token.trim().to_owned();
         let account = account.id.clone();
         let account_id = account.clone();
-        let subdomain = self.subdomain.trim().to_owned();
-        let subdomain = (!subdomain.is_empty()).then_some(subdomain);
         let log = match &self.log {
             Some(l) => l.clone(),
             None => backend.data_dir().join("relay-panic.log"),
@@ -201,7 +194,7 @@ impl Setup {
         note(&log, "deploy begins");
         backend.spawn(async move {
             let out = catch("deploy", async {
-                relay::deploy(&token, &account, subdomain.as_deref())
+                relay::deploy(&token, &account)
                     .await
                     .map(|url| Answer::Live {
                         url,
@@ -350,16 +343,6 @@ pub fn card(app: &mut super::App, setup: &mut Setup, ui: &mut Ui) {
             "https://dash.cloudflare.com/profile/api-tokens",
         );
     });
-    ui.add_space(8.0);
-    // The workers.dev subdomain, for those who want the address their own: one per
-    // account, and moving it moves every worker's address with it.
-    super::text_field(
-        ui,
-        crate::tr!("relay-subdomain-label"),
-        &mut setup.subdomain,
-        false,
-        crate::tr!("relay-subdomain-hint"),
-    );
     ui.add_space(8.0);
 
     match &setup.step {
