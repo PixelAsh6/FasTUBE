@@ -897,7 +897,7 @@ mod tests {
             assert_eq!(q.plays_elsewhere(), elsewhere, "{}", ids[i]);
         }
         // Back to a song of its own, and a new queue forgets them.
-        assert!(q.back() && q.back());
+        assert!(q.back() && q.back() && q.back() && q.back());
         assert!(!q.plays_elsewhere());
         q.replace(vec![track("radio")], 0, None);
         assert!(!q.plays_elsewhere());
@@ -1165,7 +1165,7 @@ mod tests {
         assert!(q.restore(saved, |_| true).is_some());
         assert_eq!((ids(&q), q.index), (vec!["a", "b", "c", "e", "d"], Some(2)));
         // "e" still counts as added, not as what the queue was started from.
-        q.index = Some(4);
+        q.index = Some(3);
         assert!(q.plays_elsewhere());
     }
 
@@ -1434,8 +1434,6 @@ mod tests {
         let i = q.index.unwrap();
         assert_eq!(order[i], playing);
         assert_eq!(order[i - 1], "x");
-        // The adds stay beside the song playing (a random shuffle can slot them at
-        // any point after it), y then z.
         // The adds follow the song playing, y then z (a shuffle can slot the pair
         // anywhere after it; its own order keeps them in sequence).
         let iy = order.iter().position(|&s| s == "y").unwrap();
@@ -1448,17 +1446,16 @@ mod tests {
             .filter(|s| !["x", "y", "z"].contains(s))
             .collect();
         assert_eq!(theirs, ["a", "b", "c", "d", "e"]);
-        // A song that joined, playing: after the nearest one before it that didn't.
+        // A song that joined, playing: it comes back beside the one it joined after.
         let mut q = queue(&["a", "b", "c"], 0, Repeat::Off);
         q.toggle_shuffle();
-        let before = q.tracks[2].id.clone();
+        // Add to queue slots "z" right after the song playing (the playlist's rest
+        // isn't the user's), and it takes over from "a" when it plays.
         q.enqueue(track("z"));
-        q.index = Some(3);
+        q.index = Some(1);
         q.toggle_shuffle();
-        let order = ids(&q);
-        let i = q.index.unwrap();
-        assert_eq!(order[i], "z");
-        assert_eq!(order[i - 1], before);
+        assert_eq!(ids(&q), ["a", "z", "b", "c"]);
+        assert_eq!(q.index, Some(1));
     }
 
     #[test]
