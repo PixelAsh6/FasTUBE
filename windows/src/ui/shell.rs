@@ -3713,19 +3713,33 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         area = area.vertical_scroll_offset(start as f32 * widgets::row_height(ui));
     }
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("in-queue"), differs));
+    // Everything the sections need, gathered before the scroll area borrows the app
+    // for its rows.
+    let guest = app.jam.guest();
+    let movable = !guest;
+    let has_current = app.queue.index.is_some();
+    let qlen = app.queue.tracks.len();
+    let cur = start.min(qlen.saturating_sub(1));
+    let history = app.queue.history.clone();
+    let mut user_rows = Vec::new();
+    let mut rest_rows = Vec::new();
+    for i in start + usize::from(has_current)..qlen {
+        if app.queue.is_playlist_rest(i) {
+            rest_rows.push(i);
+        } else {
+            user_rows.push(i);
+        }
+    }
     area.show(ui, |ui| {
-        let accent = app.accent_color();
-        let guest = app.jam.guest();
         // The songs the queue left behind, most recent first: click one and it trades
         // places with the song playing.
-        if !app.queue.history.is_empty() && !guest {
+        if !history.is_empty() && !guest {
             ui.add_space(2.0);
             ui.label(
                 egui::RichText::new(crate::tr!("queue-history"))
                     .font(theme::semibold(13.0))
                     .color(theme::text_dim()),
             );
-            let history = &app.queue.history;
             widgets::visible_rows(ui, history.len(), |ui, i| {
                 let t = &history[i];
                 let o = widgets::RowOpts {
@@ -3739,31 +3753,28 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
             });
             ui.add_space(10.0);
         }
-        let (queue_state, liked, acts, has_current, by, drag) = (
-            &app.queue,
-            &app.liked,
-            &mut app.actions,
-            app.queue.index.is_some(),
-            &app.jam.by,
-            &mut app.row_drag,
-        );
-        let queue = &queue_state.tracks;
-        // Songs can be dragged into another order, those played too, as in YouTube Music's
-        // queue, and songs dragged in from other lists land where they're let go; in a jam,
-        // by the host.
-        let (list, movable) = (egui::Id::unique(("queue", salt)), !app.jam.guest());
-        let gap = if has_current { q.current_gap } else { 0.0 };
-        // The songs below the current one are `gap` lower.
-        let top = ui.cursor().top();
-        widgets::visible_rows_gap(ui, queue.len(), start, gap, |ui, i| {
-            let t = &queue[i];
-            let current = i == start && has_current;
+        // The drawer's sections, YTM-style: the song playing, then the ones added by
+        // hand, then the playlist's rest. Played songs don't show; the history keeps
+        // them reachable.
+        // The drawer's sections, YTM-style: the song playing, then the ones added by
+        // hand, then the playlist's rest. Played songs don't show; the history and
+        // Recent keep them reachable.
+        let section_header = |ui: &mut Ui, label: &str| {
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(label)
+                    .font(theme::semibold(13.0))
+                    .color(theme::text_dim()),
+            );
+        };
+        // One row, by its true queue index: grips, adder, picks, clicks.
+        let row = |app: &mut App, ui: &mut Ui, i: usize, current: bool, movable: bool| {
+            let list = egui::Id::unique(("qrow", salt));
+            let t = &app.queue.tracks[i];
             if movable && !current {
-                row_drag::grip(ui, drag, list, i, t);
+                row_drag::grip(ui, &mut app.row_drag, list, i, t);
             }
-            let queue_remove = (!current && drag.is_none()).then_some(i);
-            // A jam's songs say who added them, and Smart shuffle's say so. The adder's
-            // picture rides with the name when the room carried one.
+            let queue_remove = (!current && app.row_drag.is_none()).then_some(i);
             let owner = app
                 .jam
                 .owner
@@ -3778,32 +3789,32 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                     ),
                 },
                 None => {
-                    let added = by
+                    let added = app
+                        .jam
+                        .by
                         .get(&t.id)
                         .map(|name| crate::tr!("player-added-by", name = name).to_owned())
                         .or_else(|| {
-                            queue_state
+                            app.queue
                                 .is_mixed(&t.id)
                                 .then(|| crate::tr!("settings-smart-shuffle").to_owned())
                         });
                     (added, None)
                 }
             };
-            let picked = movable && app.queue_sel.contains(&i);
             let o = widgets::RowOpts {
                 current,
                 added,
                 added_avatar,
                 queue_remove,
-                selected: picked.then_some(true),
-                ..rows.opts(liked, t, None, false)
+                selected: (movable && app.queue_sel.contains(&i)).then_some(true),
+                ..rows.opts(&app.liked, t, None, false)
             };
-            if widgets::track_row(ui, t, &o, acts).clicked() {
-                // The playing row pauses/resumes instead of doing nothing. With
-                // Ctrl/Shift a click picks rows for a batch action instead.
+            if widgets::track_row(ui, t, &o, &mut app.actions).clicked() {
                 let (command, shift) = ui.input(|i| (i.modifiers.command, i.modifiers.shift));
+                let has_current = app.queue.index.is_some();
                 if current {
-                    acts.push(Action::TogglePlay);
+                    app.actions.push(Action::TogglePlay);
                 } else if movable && (command || shift || !app.queue_sel.is_empty()) {
                     if shift {
                         let anchor = app.queue_anchor.unwrap_or(i);
@@ -3822,34 +3833,72 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                         }
                         app.queue_anchor = Some(i);
                     } else {
-                        // A plain click with a pick on: it goes, and the pick too.
                         app.queue_sel.clear();
                         app.queue_anchor = None;
-                        acts.push(Action::QueueJump(i));
+                        app.actions.push(Action::QueueJump(i));
                     }
                 } else {
-                    acts.push(Action::QueueJump(i));
+                    app.actions.push(Action::QueueJump(i));
                 }
             }
-        });
-        let rows = row_drag::Rows {
-            top,
-            first: 0,
-            lowest: 0,
-            end: queue.len(),
-            accent,
-            spaced: (gap > 0.0).then_some((start, gap)),
         };
-        if let Some(d) = row_drag::feedback(ui, drag, list, rows) {
-            acts.push(Action::QueueMove {
-                from: d.from,
-                gap: d.gap,
-                id: d.id,
-            });
+        // A section's rows (true queue indices), its header, and the drags that land
+        // in it: back come the actions, in the rows' true indices.
+        let section =
+            |app: &mut App, ui: &mut Ui, name: &str, fill: bool, rows: &mut Vec<usize>| {
+                if rows.is_empty() {
+                    return;
+                }
+                section_header(ui, name);
+                let top = ui.cursor().top();
+                let list = egui::Id::unique(("qsec", salt, fill));
+                let accent = app.accent_color();
+                let secs = rows.clone();
+                widgets::visible_rows(ui, secs.len(), |ui, j| {
+                    row(app, ui, secs[j], false, movable);
+                });
+                let drag_rows = row_drag::Rows {
+                    top,
+                    first: 0,
+                    lowest: 0,
+                    end: secs.len(),
+                    accent,
+                    spaced: None,
+                };
+                if let Some(d) = row_drag::feedback(ui, &mut app.row_drag, list, drag_rows) {
+                    let before = secs.get(d.gap).copied().unwrap_or(secs[secs.len() - 1] + 1);
+                    app.actions.push(Action::QueueMoveSection {
+                        from: secs[d.from],
+                        before,
+                        fill,
+                    });
+                }
+                if movable
+                    && let Some((gap, track)) =
+                        row_drag::receive(ui, &mut app.row_drag, list, drag_rows)
+                {
+                    let before = secs.get(gap).copied().unwrap_or(secs[secs.len() - 1] + 1);
+                    app.actions.push(Action::QueueInsertInto {
+                        before,
+                        fill,
+                        track,
+                    });
+                }
+                ui.add_space(8.0);
+            };
+        if has_current {
+            section_header(ui, crate::tr!("queue-now"));
+            widgets::visible_rows(ui, 1, |ui, _| row(app, ui, cur, true, movable));
+            ui.add_space(8.0);
         }
-        if movable && let Some((gap, track)) = row_drag::receive(ui, drag, list, rows) {
-            acts.push(Action::QueueInsert { gap, track });
-        }
+        section(
+            app,
+            ui,
+            crate::tr!("queue-playing-next"),
+            false,
+            &mut user_rows,
+        );
+        section(app, ui, crate::tr!("queue-next-up"), true, &mut rest_rows);
     });
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("in-queue"), false));
 }

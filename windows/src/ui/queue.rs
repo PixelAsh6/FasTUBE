@@ -427,6 +427,44 @@ impl Queue {
         }
     }
 
+    /// Whether row `i` came with the playlist being filled (the "Next up" section).
+    pub fn is_playlist_rest(&self, i: usize) -> bool {
+        self.tracks
+            .get(i)
+            .is_some_and(|t| self.from_fill.contains(&t.id))
+    }
+
+    /// Song `from` goes before row `before`, into the section `fill` names: an order
+    /// move and a section move in one (dragging between the queue's sections).
+    pub fn move_to(&mut self, from: usize, before: usize, fill: bool) -> bool {
+        if from >= self.tracks.len() || Some(from) == self.index {
+            return false;
+        }
+        let t = self.tracks.remove(from);
+        let mut before = before;
+        if before > from {
+            before -= 1;
+        }
+        let before = before.min(self.tracks.len());
+        if fill {
+            self.from_fill.insert(t.id.clone());
+        } else {
+            self.from_fill.remove(&t.id);
+        }
+        self.tracks.insert(before, t);
+        true
+    }
+
+    /// `t` joins before row `before`, in the section `fill` names.
+    pub fn insert_into(&mut self, before: usize, t: Track, fill: bool) {
+        self.note_added(&t.id);
+        let before = before.min(self.tracks.len());
+        if fill {
+            self.from_fill.insert(t.id.clone());
+        }
+        self.tracks.insert(before, t);
+    }
+
     /// Where the user's own queue ends: the last song after the current one that
     /// didn't come with the playlist. `None` with nothing playing (the queue's end is
     /// the list's end).
@@ -587,39 +625,6 @@ impl Queue {
             self.tracks.iter().map(|t| t.id.clone()).collect(),
             self.index,
         )
-    }
-
-    /// Move song `from` to the gap `gap` between songs (0 is above the first), both counted
-    /// before the move, as YouTube Music's own queue does: a song already played can come
-    /// back after the one playing, and one to come can go before it. The song playing goes
-    /// on playing wherever it ends up. False when it wouldn't change anything.
-    pub fn move_track(&mut self, from: usize, gap: usize) -> bool {
-        if from >= self.tracks.len() || gap > self.tracks.len() || gap == from || gap == from + 1 {
-            return false;
-        }
-        let t = self.tracks.remove(from);
-        let to = if gap > from { gap - 1 } else { gap };
-        self.tracks.insert(to, t);
-        self.index = self.index.map(|i| match i {
-            _ if i == from => to,
-            _ if from < i && to >= i => i - 1,
-            _ if from > i && to <= i => i + 1,
-            _ => i,
-        });
-        true
-    }
-
-    /// Put `t`, dragged in from another list, at the gap `gap` between songs (0 is above the
-    /// first). The song playing goes on playing.
-    pub fn insert_at(&mut self, gap: usize, t: Track) {
-        let gap = gap.min(self.tracks.len());
-        self.note_added(&t.id);
-        self.tracks.insert(gap, t);
-        if let Some(i) = &mut self.index
-            && gap <= *i
-        {
-            *i += 1;
-        }
     }
 
     /// Smart shuffle: `tracks` (a radio's) mixed into what's still to come while shuffled,
@@ -1060,70 +1065,25 @@ mod tests {
     }
 
     #[test]
-    fn songs_to_come_move_between_others() {
-        let mut q = queue(&["a", "b", "c", "d", "e"], 1, Repeat::Off);
-        // Down: the gap above "e", counted before the move.
-        assert!(q.move_track(2, 4));
-        assert_eq!(ids(&q), ["a", "b", "d", "c", "e"]);
-        // Up: right after the song playing.
-        assert!(q.move_track(4, 2));
-        assert_eq!(ids(&q), ["a", "b", "e", "d", "c"]);
-        // To the very end.
-        assert!(q.move_track(2, 5));
-        assert_eq!(ids(&q), ["a", "b", "d", "c", "e"]);
-        assert_eq!(q.index, Some(1));
-    }
-
-    #[test]
-    fn songs_played_and_to_come_move_round_the_song_playing() {
-        // A song already played comes back right after the one playing.
-        let mut q = queue(&["a", "b", "c", "d"], 2, Repeat::Off);
-        assert!(q.move_track(0, 3));
-        assert_eq!(ids(&q), ["b", "c", "a", "d"]);
-        assert_eq!(q.current().unwrap().id, "c");
-        // One to come goes before it, among those played.
-        assert!(q.move_track(3, 0));
-        assert_eq!(ids(&q), ["d", "b", "c", "a"]);
-        assert_eq!(q.current().unwrap().id, "c");
-        // The song playing itself, down and back up: it goes on playing.
-        assert!(q.move_track(2, 4));
-        assert_eq!(ids(&q), ["d", "b", "a", "c"]);
-        assert_eq!(q.current().unwrap().id, "c");
-        assert!(q.move_track(3, 0));
-        assert_eq!(ids(&q), ["c", "d", "b", "a"]);
-        assert_eq!(q.index, Some(0));
-        // Where it already is, and out of range.
-        let before = ids(&q).join("");
-        assert!(!q.move_track(2, 2));
-        assert!(!q.move_track(2, 3));
-        assert!(!q.move_track(4, 2));
-        assert!(!q.move_track(2, 5));
-        assert_eq!(ids(&q).join(""), before);
-    }
-
-    #[test]
-    fn a_song_dragged_in_goes_where_it_was_let_go() {
-        let mut q = queue(&["a", "b", "c"], 1, Repeat::Off);
-        // Above the song playing, which goes on playing.
-        q.insert_at(0, track("x"));
-        assert_eq!(ids(&q), ["x", "a", "b", "c"]);
-        assert_eq!(q.current().unwrap().id, "b");
-        // Right after it: it plays next.
-        q.insert_at(3, track("y"));
-        assert_eq!(ids(&q), ["x", "a", "b", "y", "c"]);
-        assert_eq!(q.upcoming().unwrap().id, "y");
-        // Past the end goes at the end.
-        q.insert_at(99, track("z"));
-        assert_eq!(ids(&q).last(), Some(&"z"));
-        assert_eq!(q.current().unwrap().id, "b");
-    }
-
-    #[test]
-    fn with_nothing_playing_every_song_moves() {
-        let mut q = queue(&["a", "b", "c"], 0, Repeat::Off);
-        q.index = None;
-        assert!(q.move_track(2, 0));
-        assert_eq!(ids(&q), ["c", "a", "b"]);
+    fn sections_take_a_row_or_a_newcomer() {
+        let mut q = queue(&["p1", "p2", "p3"], 0, Repeat::Off);
+        q.fill = Some(QueueFill {
+            id: "pl".into(),
+            load: 1,
+            ran_out: false,
+        });
+        q.from_fill = ["p1", "p2", "p3"].iter().map(|s| s.to_string()).collect();
+        // A playlist song dragged into the user's section: order and section both move.
+        assert!(q.move_to(2, 1, false));
+        assert_eq!(ids(&q), ["p1", "p3", "p2"]);
+        assert!(!q.is_playlist_rest(1));
+        assert!(q.is_playlist_rest(2));
+        // The song playing never moves by drag.
+        assert!(!q.move_to(0, 2, false));
+        // A song dragged in lands in the section it was let go in, before the row hit.
+        q.insert_into(0, track("u"), true);
+        assert_eq!(ids(&q), ["u", "p1", "p3", "p2"]);
+        assert!(q.is_playlist_rest(0));
     }
 
     #[test]

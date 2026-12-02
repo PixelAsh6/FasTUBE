@@ -193,8 +193,7 @@ impl App {
             }
             Action::Open(Target::Playlist(id)) => self.go(Page::Playlist(id)),
             Action::Open(Target::Artist(id)) => self.go(Page::Artist(id)),
-            Action::PlayNext(t) | Action::Enqueue(t) | Action::QueueInsert { track: t, .. }
-                if self.explicit_hidden(&t) => {}
+            Action::PlayNext(t) | Action::Enqueue(t) if self.explicit_hidden(&t) => {}
             Action::PlayNext(t) => {
                 let start = self.queue.play_next(t);
                 self.toast(crate::tr!("status-playing-next"));
@@ -258,17 +257,19 @@ impl App {
                 }
             }
             Action::Undo => self.undo(),
-            Action::QueueInsert { gap, track } => {
-                self.queue.insert_at(gap, track);
-                self.toast(crate::tr!("status-added-queue"));
-                self.prefetch_next();
-            }
-            Action::QueueMove { from, gap, id } => {
-                if self.queue.tracks.get(from).is_some_and(|t| t.id == id)
-                    && self.queue.move_track(from, gap)
-                {
+            Action::QueueMoveSection { from, before, fill } => {
+                if self.queue.move_to(from, before, fill) {
                     self.prefetch_next();
                 }
+            }
+            Action::QueueInsertInto {
+                before,
+                fill,
+                track,
+            } => {
+                self.queue.insert_into(before, track, fill);
+                self.toast(crate::tr!("status-added-queue"));
+                self.prefetch_next();
             }
             Action::ToggleVideo => {
                 self.show_video = !self.show_video;

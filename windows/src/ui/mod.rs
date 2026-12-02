@@ -259,17 +259,18 @@ pub enum Action {
     QueueClear,
     /// Take back what the toast up now says was done.
     Undo,
-    /// A song to come dragged to the gap between songs (see `Queue::move_track`), if the
-    /// song `id` is still at `from`.
-    QueueMove {
+    /// The queue's sections: `from` goes before row `before`, into the section `fill`
+    /// names (a drag across the drawer's Playing next / Next up divide).
+    QueueMoveSection {
         from: usize,
-        gap: usize,
-        id: String,
+        before: usize,
+        fill: bool,
     },
-    /// A song dragged in from another list, let go at the gap between songs `gap` (see
-    /// `Queue::insert_at`).
-    QueueInsert {
-        gap: usize,
+    /// A song dragged in from another list, let go before row `before` in the section
+    /// `fill` names.
+    QueueInsertInto {
+        before: usize,
+        fill: bool,
         track: Track,
     },
     Seek(f32),
