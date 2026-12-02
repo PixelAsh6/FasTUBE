@@ -1504,8 +1504,17 @@ fn account_button(app: &mut App, ui: &mut Ui, r: Rect, resp: egui::Response, rad
 /// Search suggestions dropdown under the search box.
 pub fn suggestions(app: &mut App, ctx: &egui::Context) {
     let Some(rect) = app.search_rect else { return };
+    // A row's right-click menu holds the dropdown up while it's open (below). Gone,
+    // the dropdown goes with it.
+    if let Some(popup) = app.suggest_menu
+        && !egui::Popup::is_id_open(ctx, popup)
+    {
+        app.suggest_menu = None;
+    }
     // Through a press on a remove button too: its release briefly takes the box's focus.
-    let show = (app.search_focused || app.forget_held) && suggesting_any(app) && !app.np_open;
+    let show = (app.search_focused || app.forget_held || app.suggest_menu.is_some())
+        && suggesting_any(app)
+        && !app.np_open;
     let t = theme::anim_bool(ctx, "suggest-open", show, 0.15);
     if t <= 0.0 {
         return;
@@ -1926,9 +1935,15 @@ fn suggested_hits(ui: &mut Ui, app: &mut App) {
             theme::text_dim(),
             width,
         );
-        // A song or video row right-clicks into the same menu the lists use.
+        // A song or video row right-clicks into the same menu the lists use. Its
+        // popup holds the dropdown up: the click took the box's focus, and the
+        // menu's row would go with the dropdown.
         if let Target::Song(t) = &c.target {
-            widgets::right_click_menu(&resp).show(|ui| {
+            let popup = widgets::right_click_menu(&resp);
+            if resp.container_secondary_clicked() {
+                app.suggest_menu = Some(resp.id.with("popup"));
+            }
+            popup.show(|ui| {
                 widgets::song_menu(ui, t, None, None, &mut app.actions);
             });
         }

@@ -785,6 +785,9 @@ pub struct App {
     /// A queue row was just picked (or a history row jumped): the drawer goes back
     /// to the top, where Now playing is. Not for songs that change on their own.
     queue_jump_scroll: bool,
+    /// The popup of a suggestions row's right-click menu, while it's open: the
+    /// dropdown stays up for it, though the search box no longer has the focus.
+    suggest_menu: Option<egui::Id>,
     /// The sleep timer, when it's set (not saved).
     sleep: Option<Sleep>,
     /// SponsorBlock segments for a video, and when one was last skipped.
@@ -1330,6 +1333,7 @@ impl App {
                 }),
             handoff: false,
             queue_jump_scroll: false,
+            suggest_menu: None,
             sleep: None,
             transition_skips: get("transition_skips")
                 .or_else(|| get("crossfade_skips"))
