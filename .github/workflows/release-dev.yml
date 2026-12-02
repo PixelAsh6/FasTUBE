@@ -1,0 +1,41 @@
+name: Release dev build
+
+# A release-mode build for testing before the real release, by hand:
+# Actions > Release dev build > Run workflow. AVX2 baseline (x86-64-v3),
+# which every CPU since roughly 2013 has; the exe lands as an artifact.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: windows
+    env:
+      RUSTFLAGS: -C target-cpu=x86-64-v3
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+
+      - name: Build (release, AVX2)
+        run: cargo build --release --locked
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: fastube-release-avx2
+          path: windows/target/release/fastube.exe
