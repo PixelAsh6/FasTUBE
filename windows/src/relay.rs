@@ -123,20 +123,28 @@ fn multipart(metadata: &str) -> (Vec<u8>, String) {
             .unwrap_or(0)
     );
     let mut body = Vec::new();
-    for (name, content, content_type) in [("_metadata", metadata.as_bytes(), "application/json")]
-        .into_iter()
-        .chain(BUNDLE.iter().map(|(name, bytes)| {
-            (
-                *name,
-                *bytes,
-                if name.ends_with(".wasm") {
-                    "application/wasm"
-                } else {
-                    "application/javascript+module"
-                },
-            )
-        }))
-    {
+    // The metadata part: the API reads it by the name `metadata` and as a plain
+    // field (no filename), or it answers "could not read content for part
+    // 'metadata'". The module parts carry filenames, as files do.
+    body.extend_from_slice(
+        format!(
+            "--{boundary}\r\ncontent-disposition: form-data; name=\"metadata\"\r\ncontent-type: application/json\r\n\r\n"
+        )
+        .as_bytes(),
+    );
+    body.extend_from_slice(metadata.as_bytes());
+    body.extend_from_slice(b"\r\n");
+    for (name, content, content_type) in BUNDLE.iter().map(|(name, bytes)| {
+        (
+            *name,
+            *bytes,
+            if name.ends_with(".wasm") {
+                "application/wasm"
+            } else {
+                "application/javascript+module"
+            },
+        )
+    }) {
         body.extend_from_slice(format!("--{boundary}\r\ncontent-disposition: form-data; name=\"{name}\"; filename=\"{name}\"\r\ncontent-type: {content_type}\r\n\r\n").as_bytes());
         body.extend_from_slice(content);
         body.extend_from_slice(b"\r\n");
@@ -278,7 +286,13 @@ mod tests {
         let (body, content_type) = multipart(&metadata(true));
         assert!(content_type.starts_with("multipart/form-data; boundary=fastube"));
         let text = String::from_utf8_lossy(&body);
-        for name in ["_metadata", MAIN_MODULE, "relay_bg.wasm"] {
+        // The metadata part: named `metadata`, a plain field without a filename,
+        // which is the only shape the script upload reads.
+        assert!(
+            text.contains("content-disposition: form-data; name=\"metadata\"\r\ncontent-type: application/json"),
+            "the metadata part must be a plain field"
+        );
+        for name in [MAIN_MODULE, "relay_bg.wasm"] {
             assert!(
                 text.contains(&format!("filename=\"{name}\"")),
                 "missing {name}"

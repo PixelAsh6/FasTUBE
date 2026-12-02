@@ -1087,11 +1087,19 @@ fn room(app: &mut App, ui: &mut Ui) {
 /// people and the host's switches while in one.
 pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
     let inner = (width - 32.0).max(160.0);
-    // The heading (while a room is on, its count sits in the pills row below).
-    ui.label(
-        egui::RichText::new(crate::tr!("nav-listen-together"))
-            .font(theme::bold(14.5))
-            .color(theme::text_dim()),
+    // The heading, a couple of steps in from the device rows' edge (while a room is
+    // on, its count sits in the pills row below).
+    let font = theme::bold(14.5);
+    let (r, _) = ui.allocate_exact_size(
+        vec2(ui.available_width(), ui.fonts_mut(|f| f.row_height(&font))),
+        Sense::hover(),
+    );
+    ui.painter().text(
+        pos2(r.left() + 8.0, r.center().y),
+        Align2::LEFT_CENTER,
+        crate::tr!("nav-listen-together"),
+        font,
+        theme::text_dim(),
     );
     ui.add_space(4.0);
     if !app.jam.active() {
