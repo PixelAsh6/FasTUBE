@@ -810,7 +810,8 @@ pub struct App {
     np_open: bool,
     np_tab: NpTab,
     queue_open: bool,
-    /// The side lyrics panel in the main window (the bar's lyrics button, L).
+    /// The side lyrics panel in the main window (the bar's lyrics button, L). It and
+    /// the queue drawer take turns: the one the app was left with comes back with it.
     lyrics_open: bool,
     /// Up next beside the fullscreen lyrics (Q puts it away).
     fs_queue: bool,
@@ -1358,8 +1359,10 @@ impl App {
             } else {
                 NpTab::Lyrics
             },
-            queue_open: false,
-            lyrics_open: false,
+            queue_open: get("queue_open").is_some_and(|v| v == "1"),
+            // Only one of the two side panels comes back (each closes the other).
+            lyrics_open: get("lyrics_open").is_some_and(|v| v == "1")
+                && !get("queue_open").is_some_and(|v| v == "1"),
             fs_queue: true,
             qr_screen: false,
             fs_page: None,
@@ -2754,6 +2757,8 @@ impl eframe::App for App {
         storage.set_string("normalize", self.normalize.key().to_owned());
         storage.set_string("log_volume", b(self.log_volume));
         storage.set_string("system_hotkeys", b(self.system_hotkeys));
+        storage.set_string("queue_open", b(self.queue_open));
+        storage.set_string("lyrics_open", b(self.lyrics_open));
         storage.set_string("pause_fade", b(self.pause_fade));
         storage.set_string("skip_silence", b(self.skip_silence));
         storage.set_string("high_quality", b(self.high_quality));

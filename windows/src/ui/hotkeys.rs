@@ -254,13 +254,24 @@ pub(super) fn settings_section(app: &mut App, ui: &mut Ui) {
             let defaults = Bindings::default();
             // The switch the whole section answers to: off, no combination is taken
             // from any other app (and the rows below have nothing to say).
-            if pages::toggle(
+            let mut flipped = false;
+            pages::setting_row(
                 ui,
-                &mut app.system_hotkeys,
                 crate::tr!("extra-system-shortcuts-toggle"),
-            )
-            .changed()
-            {
+                None,
+                |ui| {
+                    if pages::toggle(
+                        ui,
+                        &mut app.system_hotkeys,
+                        crate::tr!("extra-system-shortcuts-toggle"),
+                    )
+                    .changed()
+                    {
+                        flipped = true;
+                    }
+                },
+            );
+            if flipped {
                 if let Some(keys) = &mut app.hotkeys.active {
                     if app.system_hotkeys {
                         keys.register(&app.hotkeys.bindings);

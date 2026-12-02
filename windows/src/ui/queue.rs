@@ -378,8 +378,25 @@ impl Queue {
     }
 
     /// Play `t` after the current song: true when nothing was playing, so it starts now.
+    /// A song the queue already has (the playlist's own too) moves up instead, so it
+    /// reads as the user's and never sits in two sections at once.
     pub fn play_next(&mut self, t: Track) -> bool {
         let at = self.index.map_or(0, |i| i + 1).min(self.tracks.len());
+        if let Some(pos) = self.tracks.iter().position(|x| x.id == t.id) {
+            let queued = self.tracks.remove(pos);
+            if self.index.is_some_and(|c| c > pos) {
+                self.index = Some(self.index.unwrap() - 1);
+            }
+            let at = at - usize::from(pos < at);
+            self.from_fill.remove(&queued.id);
+            self.elsewhere.insert(queued.id.clone());
+            self.tracks.insert(at.min(self.tracks.len()), queued);
+            if self.index.is_some() {
+                return false;
+            }
+            self.index = Some(0);
+            return true;
+        }
         self.note_added(&t.id);
         self.tracks.insert(at, t);
         if self.index.is_some() {
@@ -390,12 +407,25 @@ impl Queue {
     }
 
     /// Play `tracks` after the current song, in the order given: each joins after the
-    /// one before, so a pick of [a, b, c] plays a, then b, then c.
+    /// one before, so a pick of [a, b, c] plays a, then b, then c. Ones the queue has
+    /// already move up, like [`Queue::play_next`].
     pub fn play_next_many(&mut self, tracks: Vec<Track>) {
-        let start = self.index.map_or(0, |i| i + 1);
-        for (offset, t) in tracks.into_iter().enumerate() {
-            self.note_added(&t.id);
-            self.tracks.insert(start + offset, t);
+        let mut at = self.index.map_or(0, |i| i + 1);
+        for t in tracks {
+            if let Some(pos) = self.tracks.iter().position(|x| x.id == t.id) {
+                let queued = self.tracks.remove(pos);
+                if self.index.is_some_and(|c| c > pos) {
+                    self.index = Some(self.index.unwrap() - 1);
+                }
+                at -= usize::from(pos < at);
+                self.from_fill.remove(&queued.id);
+                self.elsewhere.insert(queued.id.clone());
+                self.tracks.insert(at, queued);
+            } else {
+                self.note_added(&t.id);
+                self.tracks.insert(at, t);
+            }
+            at += 1;
         }
         if self.index.is_none() && !self.tracks.is_empty() {
             self.index = Some(0);
@@ -404,9 +434,28 @@ impl Queue {
 
     /// Add `t` where the user's own queue ends - past their added songs, before the
     /// playlist's rest (see `from_fill`) - so Add to queue doesn't bury it under the
-    /// whole playlist. True when nothing was playing, so it starts now.
+    /// whole playlist. One the queue has moves there instead. True when nothing was
+    /// playing, so it starts now.
     pub fn enqueue(&mut self, t: Track) -> bool {
         self.note_added(&t.id);
+        if let Some(pos) = self.tracks.iter().position(|x| x.id == t.id) {
+            // The song playing is where it is; any other row joins the adds' end.
+            if self.index == Some(pos) {
+                return false;
+            }
+            let at = self
+                .user_queue_end()
+                .map_or(self.tracks.len(), |e| e + 1);
+            let queued = self.tracks.remove(pos);
+            if self.index.is_some_and(|c| c > pos) {
+                self.index = Some(self.index.unwrap() - 1);
+            }
+            let at = at - usize::from(pos < at);
+            self.from_fill.remove(&queued.id);
+            self.elsewhere.insert(queued.id.clone());
+            self.tracks.insert(at.min(self.tracks.len()), queued);
+            return false;
+        }
         match self.user_queue_end() {
             Some(after) => {
                 self.tracks.insert(after + 1, t);
@@ -452,8 +501,14 @@ impl Queue {
         true
     }
 
-    /// `t` joins before row `before`, in the section `fill` names.
+    /// `t` joins before row `before`, in the section `fill` names. A song the queue
+    /// already has moves there (see [`Queue::play_next`]): a copy would answer to its
+    /// old section, not the one it was dropped into.
     pub fn insert_into(&mut self, before: usize, t: Track, fill: bool) {
+        if let Some(pos) = self.tracks.iter().position(|x| x.id == t.id) {
+            self.move_to(pos, before, fill);
+            return;
+        }
         self.note_added(&t.id);
         let before = before.min(self.tracks.len());
         if fill {
@@ -1225,6 +1280,57 @@ mod tests {
         back.adopt(kept, index, None);
         back.restore_elsewhere(Vec::new());
         assert!(back.is_playlist_rest(1));
+    }
+
+    #[test]
+    fn play_next_moves_a_song_the_queue_already_has() {
+        let mut q = queue(&["a", "b", "c", "d"], 0, Repeat::Off);
+        q.play_next(track("d"));
+        assert_eq!(ids(&q), ["a", "d", "b", "c"]);
+        // It reads as the user's now; the rest of the list stays where it was.
+        assert!(!q.is_playlist_rest(1));
+        assert!(q.is_playlist_rest(2) && q.is_playlist_rest(3));
+        assert_eq!(q.index, Some(0), "the song playing holds its place");
+        // The song playing itself can't be taken out from under the playback.
+        q.play_next(track("a"));
+        assert_eq!(ids(&q), ["a", "d", "b", "c"]);
+    }
+
+    #[test]
+    fn a_batch_pick_moves_the_queued_ones_up_in_order() {
+        let mut q = queue(&["a", "b", "c", "d"], 0, Repeat::Off);
+        q.play_next_many(vec![track("b"), track("y")]);
+        assert_eq!(ids(&q), ["a", "b", "y", "c", "d"]);
+        assert!(!q.is_playlist_rest(1));
+        assert!(q.is_playlist_rest(3) && q.is_playlist_rest(4));
+    }
+
+    #[test]
+    fn add_to_queue_moves_a_queued_song_past_the_user_s_adds() {
+        let mut q = queue(&["a", "b", "c", "d"], 0, Repeat::Off);
+        q.play_next(track("c"));
+        assert_eq!(ids(&q), ["a", "c", "b", "d"]);
+        // "d" already waits in the list's rest: it joins the adds' end instead.
+        q.enqueue(track("d"));
+        assert_eq!(ids(&q), ["a", "c", "d", "b"]);
+        assert!(!q.is_playlist_rest(2) && q.is_playlist_rest(3));
+        // A new one lands after the moved song, and the one playing stays put.
+        q.enqueue(track("x"));
+        assert_eq!(ids(&q), ["a", "c", "d", "x", "b"]);
+        q.enqueue(track("a"));
+        assert_eq!(ids(&q), ["a", "c", "d", "x", "b"]);
+    }
+
+    #[test]
+    fn dragging_a_listed_song_into_a_section_moves_it_there() {
+        let mut q = queue(&["a", "b", "c"], 0, Repeat::Off);
+        q.insert_into(1, track("c"), false);
+        assert_eq!(ids(&q), ["a", "c", "b"]);
+        assert!(!q.is_playlist_rest(1), "In queue by the drop, not by its past");
+        // Back the other way: the row reads as the list's again.
+        q.insert_into(3, track("c"), true);
+        assert_eq!(ids(&q), ["a", "b", "c"]);
+        assert!(q.is_playlist_rest(2));
     }
 
     #[test]
