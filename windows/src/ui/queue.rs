@@ -443,9 +443,7 @@ impl Queue {
             if self.index == Some(pos) {
                 return false;
             }
-            let at = self
-                .user_queue_end()
-                .map_or(self.tracks.len(), |e| e + 1);
+            let at = self.user_queue_end().map_or(self.tracks.len(), |e| e + 1);
             let queued = self.tracks.remove(pos);
             if self.index.is_some_and(|c| c > pos) {
                 self.index = Some(self.index.unwrap() - 1);
@@ -1064,12 +1062,16 @@ mod tests {
     }
 
     #[test]
-    fn a_song_already_queued_stays_part_of_it_when_added_again() {
+    fn a_song_added_again_becomes_the_user_s() {
         let mut q = Queue::new(Repeat::Off);
         q.replace(vec![track("a"), track("b")], 0, None);
+        // "b" was the list's own; adding it moves it past the adds, and from then on
+        // it counts as theirs.
         q.enqueue(track("b"));
+        assert_eq!(ids(&q), ["a", "b"]);
         q.index = Some(1);
-        assert!(!q.plays_elsewhere());
+        assert!(q.plays_elsewhere());
+        assert!(!q.is_playlist_rest(1));
     }
 
     #[test]
@@ -1326,7 +1328,10 @@ mod tests {
         let mut q = queue(&["a", "b", "c"], 0, Repeat::Off);
         q.insert_into(1, track("c"), false);
         assert_eq!(ids(&q), ["a", "c", "b"]);
-        assert!(!q.is_playlist_rest(1), "In queue by the drop, not by its past");
+        assert!(
+            !q.is_playlist_rest(1),
+            "In queue by the drop, not by its past"
+        );
         // Back the other way: the row reads as the list's again.
         q.insert_into(3, track("c"), true);
         assert_eq!(ids(&q), ["a", "b", "c"]);
