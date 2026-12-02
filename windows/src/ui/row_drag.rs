@@ -154,10 +154,24 @@ pub fn feedback(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, rows: Rows) -
     let clip = ui.clip_rect();
     let h = row_height(ui);
     let width = ui.max_rect().x_range();
-    let over = pos.filter(|p| p.x >= width.min - SIDE_MARGIN && p.x <= width.max + SIDE_MARGIN);
+    // This list's rows only: the queue's sections sit one under another, and a
+    // drag held over the next one belongs to THAT one (it receives the song).
+    // Reacting past our own bounds would draw a second line where the song
+    // isn't going, and on a release, move it here as well as there.
+    let bottom = rows.top + (rows.end.saturating_sub(rows.first)) as f32 * h;
+    let over = pos.filter(|p| {
+        p.x >= width.min - SIDE_MARGIN
+            && p.x <= width.max + SIDE_MARGIN
+            && p.y >= rows.top - SIDE_MARGIN
+            && p.y <= bottom + SIDE_MARGIN
+    });
     let gap = over.map(|p| rows.gap_at(p.y, h));
     let moves = gap.filter(|&g| g != from && g != from + 1);
     if !down {
+        // Let go outside these rows: another section's receive (one rendered
+        // after this) may still want the drag, so it stays for that frame -
+        // `end_frame` clears it once every list has had its say.
+        over?;
         *drag = None;
         return moves.map(|gap| Dropped { from, gap, id });
     }
@@ -297,6 +311,15 @@ fn live(ui: &Ui, drag: &Option<RowDrag>) -> bool {
         .is_some_and(|d| d.seen + 1 >= ui.ctx().cumulative_frame_nr())
 }
 
+/// End of the frame: a let-go drag nobody took goes. The lists let it live one
+/// frame so a section rendered later can still catch it (a drag from In queue
+/// let go over Next up); here every list has had its say.
+pub fn end_frame(drag: &mut Option<RowDrag>, ctx: &egui::Context) {
+    if drag.is_some() && !ctx.input(|i| i.pointer.primary_down()) {
+        *drag = None;
+    }
+}
+
 /// The row and song of the drag in `list`, marked as seen this frame. A drag whose list
 /// wasn't shown last frame is over.
 fn keep(ui: &Ui, drag: &mut Option<RowDrag>, list: Id) -> Option<(usize, String)> {
@@ -365,7 +388,8 @@ fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        Dropped, Over, RowDrag, Rows, carry, feedback, grip, note_pointer, receive, target,
+        Dropped, Over, RowDrag, Rows, carry, end_frame, feedback, grip, note_pointer, receive,
+        target,
     };
     use super::{SCROLL_EDGE, SCROLL_SPEED, edge_speed, gap_at};
     use crate::model::Track;
@@ -539,6 +563,8 @@ mod tests {
                 }
             });
             output.textures_delta.clear();
+            // As the app does at the end of its frame.
+            end_frame(&mut self.drag, &self.ctx);
         }
 
         /// The middle of row `i` where it is now, `x` from the left.

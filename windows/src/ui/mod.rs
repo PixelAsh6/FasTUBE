@@ -2673,6 +2673,8 @@ impl eframe::App for App {
         shell::suggestions(self, &ctx);
         recognize::inline(self, &ctx);
         shell::toast(self, &ctx, now);
+        // Every list and section has had its say: a let-go drag nobody took goes.
+        row_drag::end_frame(&mut self.row_drag, &ctx);
 
         titlebar::window_buttons(&ctx);
         titlebar::resize_edges(&ctx);
