@@ -95,11 +95,12 @@ pub async fn list_accounts(token: &str) -> Result<Vec<Account>, Error> {
     Ok(out)
 }
 
-/// The script-upload metadata: modules, the compat date, and the two SQLite Durable
-/// Object migrations - the same steps `server/wrangler.jsonc` declares (`Room` at v1,
-/// `Stats` at v2; a class must be named in a migration's `new_sqlite_classes` before a
-/// binding to it is accepted). On a redeploy to a script that already has the tags,
-/// the upload retries without them.
+/// The script-upload metadata: modules, the compat date, and the Durable Object
+/// migration as the API takes it - ONE object (the step to apply next), not
+/// wrangler.jsonc's list. A class joins a binding only by being named in
+/// `new_sqlite_classes` (SQLite-backed, what the free plan allows): both here, at
+/// the v2 tag. On a redeploy to a script that already has the tag, the upload
+/// retries without the migration.
 fn metadata(migrate: bool) -> String {
     serde_json::json!({
         "main_module": MAIN_MODULE,
@@ -109,10 +110,7 @@ fn metadata(migrate: bool) -> String {
             { "type": "durable_object_namespace", "name": "STATS", "class_name": "Stats" },
         ],
         "migrations": migrate.then(|| {
-            serde_json::json!([
-                { "tag": "v1", "new_sqlite_classes": ["Room"] },
-                { "tag": "v2", "new_sqlite_classes": ["Stats"] },
-            ])
+            serde_json::json!({ "new_tag": "v2", "new_sqlite_classes": ["Room", "Stats"] })
         }),
     })
     .to_string()
@@ -274,13 +272,17 @@ mod tests {
         let m = serde_json::from_str::<serde_json::Value>(&metadata(true)).unwrap();
         assert_eq!(m["main_module"], MAIN_MODULE);
         assert_eq!(m["compatibility_date"], COMPAT_DATE);
-        // The same steps wrangler declares: a class joins through new_sqlite_classes,
-        // which is what makes the DO bindings acceptable.
-        let migrations = m["migrations"].as_array().unwrap();
-        assert_eq!(migrations[0]["tag"], "v1");
-        assert_eq!(migrations[0]["new_sqlite_classes"][0], "Room");
-        assert_eq!(migrations[1]["tag"], "v2");
-        assert_eq!(migrations[1]["new_sqlite_classes"][0], "Stats");
+        // One migration object (the API's shape, not wrangler's list): a class joins
+        // through new_sqlite_classes, which is what makes the DO bindings acceptable.
+        assert_eq!(m["migrations"]["new_tag"], "v2");
+        let classes = m["migrations"]["new_sqlite_classes"].as_array().unwrap();
+        assert_eq!(
+            classes
+                .iter()
+                .map(|c| c.as_str().unwrap())
+                .collect::<Vec<_>>(),
+            ["Room", "Stats"]
+        );
         let names: Vec<&str> = m["bindings"]
             .as_array()
             .unwrap()
