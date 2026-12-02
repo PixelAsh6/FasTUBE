@@ -15,6 +15,9 @@ const SCROLL_EDGE: f32 = 56.0;
 const SCROLL_SPEED: f32 = 900.0;
 /// How far left or right of the list a drop still counts.
 const SIDE_MARGIN: f32 = 40.0;
+/// How far above or below the rows one does: small, so a section's reach
+/// doesn't cover the header of the one under it.
+const DROP_MARGIN_Y: f32 = 10.0;
 
 pub struct RowDrag {
     list: Id,
@@ -162,8 +165,8 @@ pub fn feedback(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, rows: Rows) -
     let over = pos.filter(|p| {
         p.x >= width.min - SIDE_MARGIN
             && p.x <= width.max + SIDE_MARGIN
-            && p.y >= rows.top - SIDE_MARGIN
-            && p.y <= bottom + SIDE_MARGIN
+            && p.y >= rows.top - DROP_MARGIN_Y
+            && p.y <= bottom + DROP_MARGIN_Y
     });
     let gap = over.map(|p| rows.gap_at(p.y, h));
     let moves = gap.filter(|&g| g != from && g != from + 1);
@@ -214,8 +217,18 @@ pub fn receive(
         )
     });
     let clip = ui.clip_rect();
-    let p = pos.filter(|p| clip.contains(*p))?;
     let h = row_height(ui);
+    // Only over these rows: the queue's sections sit one under another, and the
+    // gap math clamps to whatever list asks, so a song held at the top of the
+    // next section must not land at this one's end.
+    let bottom = rows.top + rows.end.saturating_sub(rows.first) as f32 * h;
+    let p = pos.filter(|p| {
+        clip.contains(*p)
+            && p.x >= ui.max_rect().x_range().min - SIDE_MARGIN
+            && p.x <= ui.max_rect().x_range().max + SIDE_MARGIN
+            && p.y >= rows.top - DROP_MARGIN_Y
+            && p.y <= bottom + DROP_MARGIN_Y
+    })?;
     let gap = rows.gap_at(p.y, h);
     if !down {
         return drag.take().map(|d| (gap, d.track));
