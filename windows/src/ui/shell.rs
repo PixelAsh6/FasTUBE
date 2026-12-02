@@ -3543,47 +3543,49 @@ pub fn queue_drawer(app: &mut App, ui: &mut Ui) {
         });
     });
     ui.add_space(8.0);
-    // The batch bar, a full row of its own while rows are picked: the header has
-    // no room for four pills beside the heading. The count pill clears.
+    // The batch actions, split so nothing overflows the drawer's width: the count
+    // (which clears) and Select all sit in one line, Remove and Add to playlist in
+    // the next.
     if !app.queue_sel.is_empty() {
         let n = app.queue_sel.len();
         let label = crate::tr!("ui-selected-count", count = n);
-        ui.horizontal(|ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if pill(ui, crate::tr!("ui-add-playlist"), None, false).clicked() {
-                    let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
-                    let tracks: Vec<crate::model::Track> = rows
-                        .iter()
-                        .filter_map(|&i| app.queue.tracks.get(i).cloned())
-                        .collect();
-                    app.queue_sel.clear();
-                    app.queue_anchor = None;
-                    if !tracks.is_empty() {
-                        app.actions.push(Action::AddToPlaylist(tracks));
-                    }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if pill(ui, crate::tr!("ui-select-all"), None, false).clicked() {
+                let skip = app.queue.index.is_some();
+                app.queue_sel = (0..app.queue.tracks.len())
+                    .filter(|&i| !(skip && i == app.queue.index.unwrap()))
+                    .collect();
+            }
+            if pill(ui, &label, None, true).clicked() {
+                app.queue_sel.clear();
+                app.queue_anchor = None;
+            }
+        });
+        ui.add_space(6.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if pill(ui, crate::tr!("ui-add-playlist"), None, false).clicked() {
+                let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
+                let tracks: Vec<crate::model::Track> = rows
+                    .iter()
+                    .filter_map(|&i| app.queue.tracks.get(i).cloned())
+                    .collect();
+                app.queue_sel.clear();
+                app.queue_anchor = None;
+                if !tracks.is_empty() {
+                    app.actions.push(Action::AddToPlaylist(tracks));
                 }
-                if pill(
-                    ui,
-                    crate::tr!("ui-remove-queue"),
-                    Some(icon::TRASH_2),
-                    false,
-                )
-                .clicked()
-                {
-                    let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
-                    app.actions.push(Action::QueueRemoveMany(rows));
-                }
-                if pill(ui, crate::tr!("ui-select-all"), None, false).clicked() {
-                    let skip = app.queue.index.is_some();
-                    app.queue_sel = (0..app.queue.tracks.len())
-                        .filter(|&i| !(skip && i == app.queue.index.unwrap()))
-                        .collect();
-                }
-                if pill(ui, &label, None, true).clicked() {
-                    app.queue_sel.clear();
-                    app.queue_anchor = None;
-                }
-            });
+            }
+            if pill(
+                ui,
+                crate::tr!("ui-remove-queue"),
+                Some(icon::TRASH_2),
+                false,
+            )
+            .clicked()
+            {
+                let rows: Vec<usize> = app.queue_sel.iter().copied().collect();
+                app.actions.push(Action::QueueRemoveMany(rows));
+            }
         });
         ui.add_space(4.0);
     }
