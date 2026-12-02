@@ -731,22 +731,21 @@ impl App {
         self.audio.set_keep_pitch(self.keep_pitch);
     }
 
-    pub(crate) fn set_crossfade(&mut self) {
-        if self.crossfade {
+    /// Put the transition style to work: the audio thread gets its knobs (the fade
+    /// length, whether ends chain, the sweep, the curve) and a staged gapless track
+    /// leaves when the style no longer wants one.
+    pub(crate) fn set_transition(&mut self) {
+        if !self.transition.chains() {
             self.clear_staged();
         }
-        self.audio.set_crossfade(if self.crossfade {
-            self.crossfade_secs
+        self.audio.set_crossfade(if self.transition.fades() {
+            self.transition_secs
         } else {
             0
         });
-    }
-
-    pub(crate) fn set_gapless(&mut self) {
-        if !self.gapless {
-            self.clear_staged();
-        }
-        self.audio.set_gapless(self.gapless);
+        self.audio.set_gapless(self.transition.chains());
+        self.audio.set_smart(self.transition.sweeps());
+        self.audio.set_eq_power(self.fade_eq_power);
     }
 
     fn alloc_generation(&mut self) -> u64 {
@@ -771,8 +770,7 @@ impl App {
     /// Stage the next track's decoder ahead of the current song's end for gapless handoff.
     pub(super) fn stage_next(&mut self, after: u64) {
         if after != self.generation
-            || !self.gapless
-            || self.crossfade
+            || !self.transition.chains()
             || self.jam.guest()
             || !self.audio.status.started(after)
         {
@@ -820,8 +818,7 @@ impl App {
         let Some(staged) = &self.staged else { return };
         let repeat_one = self.repeats_one();
         let expected = self.gapless_next(repeat_one);
-        let matches = self.gapless
-            && !self.crossfade
+        let matches = self.transition.chains()
             && !self.jam.guest()
             && staged.after == self.generation
             && staged.repeat_one == repeat_one
@@ -1067,7 +1064,10 @@ impl App {
             return;
         }
         let ending = self.handoff;
-        self.handoff = ending || self.crossfade_skips;
+        // A skip always hands over: the fading styles crossfade it when asked to,
+        // the others swap the keep-playing way (the old song holds until the new
+        // one is ready, so the network never shows).
+        self.handoff = ending || !self.transition.fades() || self.transition_skips;
         self.play_current();
         self.handoff = ending;
     }
@@ -1081,7 +1081,10 @@ impl App {
             return;
         }
         if self.queue.back() {
+            let ending = self.handoff;
+            self.handoff = ending || !self.transition.fades();
             self.play_current();
+            self.handoff = ending;
         }
     }
 

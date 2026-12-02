@@ -39,11 +39,6 @@ settings-switching = Đang chuyển đổi…
 
 settings-autoplay = Tự động phát
 settings-autoplay-desc = Tiếp tục phát các bài hát tương tự khi hàng đợi kết thúc.
-settings-crossfade-songs = Bài hát xen kẽ
-settings-crossfade-songs-desc = Trộn phần cuối của mỗi bài hát vào phần đầu của bài tiếp theo.
-settings-crossfade-length = Độ dài chéo
-settings-crossfade-when-skipping = Crossfade khi bỏ qua
-settings-crossfade-when-skipping-desc = Cũng mờ dần sang bài hát tiếp theo khi bạn bỏ qua bài hát tiếp theo. Quay lại hoặc chọn bài vẫn chuyển ngay.
 settings-hide-explicit-songs = Ẩn bài hát tục tĩu
 settings-hide-explicit-songs-desc = Loại bỏ các bài hát được đánh dấu E khỏi danh sách, tìm kiếm, hàng đợi và tự động phát. Những người đã chơi xong.
 settings-show-podcasts = Hiển thị podcast

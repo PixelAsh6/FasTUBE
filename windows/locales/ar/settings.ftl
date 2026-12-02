@@ -39,11 +39,6 @@ settings-switching = جارٍ التبديل…
 
 settings-autoplay = التشغيل التلقائي
 settings-autoplay-desc = الاستمرار في تشغيل أغانٍ مشابهة عند انتهاء قائمة الانتظار.
-settings-crossfade-songs = التلاشي المتداخل بين الأغاني
-settings-crossfade-songs-desc = دمج نهاية كل أغنية مع بداية الأغنية التالية.
-settings-crossfade-length = مدة التلاشي المتداخل
-settings-crossfade-when-skipping = التلاشي المتداخل عند التخطّي
-settings-crossfade-when-skipping-desc = التلاشي أيضًا نحو الأغنية التالية عند التخطّي إلى الأمام. أما الرجوع للخلف أو اختيار أغنية فيبدّلان فورًا.
 settings-hide-explicit-songs = إخفاء الأغاني الصريحة
 settings-hide-explicit-songs-desc = استبعاد الأغاني المميّزة بالرمز E من القوائم والبحث وقائمة الانتظار والتشغيل التلقائي. وتُكمل الأغاني قيد التشغيل حاليًا حتى نهايتها.
 settings-show-podcasts = إظهار البودكاست

@@ -39,11 +39,6 @@ settings-switching = 切换…
 
 settings-autoplay = 自动播放
 settings-autoplay-desc = 当队列结束时继续播放类似的歌曲。
-settings-crossfade-songs = 淡入淡出歌曲
-settings-crossfade-songs-desc = 将每首歌曲的结尾融合到下一首歌曲的开头。
-settings-crossfade-length = 淡入淡出长度
-settings-crossfade-when-skipping = 跳过时交叉淡入淡出
-settings-crossfade-when-skipping-desc = 当您向前跳时，也会淡入下一首歌曲。返回或选择一首歌曲仍然会立即切换。
 settings-hide-explicit-songs = 隐藏露骨歌曲
 settings-hide-explicit-songs-desc = 将标记为 E 的歌曲保留在列表、搜索、队列和自动播放之外。那些已经玩完了。
 settings-show-podcasts = 显示播客

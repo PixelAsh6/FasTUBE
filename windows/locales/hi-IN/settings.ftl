@@ -39,11 +39,6 @@ settings-switching = स्विचिंग…
 
 settings-autoplay = ऑटोप्ले
 settings-autoplay-desc = कतार समाप्त होने पर इसी तरह के गाने बजाते रहें।
-settings-crossfade-songs = क्रॉसफ़ेड गाने
-settings-crossfade-songs-desc = प्रत्येक गीत के अंत को अगले गीत की शुरुआत में मिलाएं।
-settings-crossfade-length = क्रॉसफ़ेड लंबाई
-settings-crossfade-when-skipping = स्किप करते समय क्रॉसफ़ेड
-settings-crossfade-when-skipping-desc = जब आप आगे बढ़ते हैं तो यह अगले गीत में भी फीका पड़ जाता है। वापस जाना या कोई गाना चुनना अभी भी तुरंत स्विच हो जाता है।
 settings-hide-explicit-songs = स्पष्ट गाने छुपाएं
 settings-hide-explicit-songs-desc = ई के रूप में चिह्नित गानों को सूची से बाहर छोड़ें, खोजें, कतार में रखें और ऑटोप्ले करें। जो पहले से ही खेल रहे हैं वे समाप्त हो गए हैं।
 settings-show-podcasts = पॉडकास्ट दिखाएं

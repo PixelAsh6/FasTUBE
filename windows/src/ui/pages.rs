@@ -3070,57 +3070,74 @@ fn settings_playback(app: &mut App, ui: &mut Ui) {
             },
         );
         divider(ui);
-        // Off (and shown off) while crossfade is on: songs overlap rather than chaining end to end.
-        ui.add_enabled_ui(!app.crossfade, |ui| {
-            setting_row(
+        // How one song gives way to the next: the whole old gapless/crossfade pair
+        // in one pick.
+        setting_row(
+            ui,
+            tr!("settings-transition-style"),
+            Some(tr!("settings-transition-style-desc")),
+            |ui| {
+                let btn = dropdown_button(
+                    ui,
+                    app.transition.label(),
+                    210.0,
+                    tr!("settings-transition-style"),
+                );
+                widgets::menu_popup(&btn).show(|ui| {
+                    widgets::menu_body(ui, 280.0);
+                    dropdown_list(ui, 300.0, |ui| {
+                        for s in super::transition::TransitionStyle::ALL {
+                            let checked = s == app.transition;
+                            if option_row(ui, s.label(), checked).clicked() {
+                                app.transition = s;
+                                app.set_transition();
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            },
+        );
+        if app.transition.fades() {
+            divider(ui);
+            setting_row_wide(
                 ui,
-                tr!("settings-gapless-playback"),
-                Some(tr!("settings-gapless-playback-desc")),
+                tr!("settings-transition-length"),
+                None,
+                SLIDER_W,
                 |ui| {
-                    let mut on = !app.crossfade && app.gapless;
-                    if toggle(ui, &mut on, tr!("settings-gapless-playback")).changed() {
-                        app.gapless = on;
-                        app.set_gapless();
+                    if seconds_slider(
+                        ui,
+                        &mut app.transition_secs,
+                        1..=super::CROSSFADE_MAX,
+                        tr!("settings-transition-length"),
+                    )
+                    .changed()
+                    {
+                        app.set_transition();
                     }
                 },
             );
-        });
-        divider(ui);
-        setting_row(
-            ui,
-            tr!("settings-crossfade-songs"),
-            Some(tr!("settings-crossfade-songs-desc")),
-            |ui| {
-                if toggle(ui, &mut app.crossfade, tr!("settings-crossfade-songs")).changed() {
-                    app.set_crossfade();
-                }
-            },
-        );
-        if app.crossfade {
-            divider(ui);
-            setting_row_wide(ui, tr!("settings-crossfade-length"), None, SLIDER_W, |ui| {
-                if seconds_slider(
-                    ui,
-                    &mut app.crossfade_secs,
-                    1..=super::CROSSFADE_MAX,
-                    tr!("settings-crossfade-length"),
-                )
-                .changed()
-                {
-                    app.set_crossfade();
-                }
-            });
             divider(ui);
             setting_row(
                 ui,
-                tr!("settings-crossfade-when-skipping"),
-                Some(tr!("settings-crossfade-when-skipping-desc")),
+                tr!("settings-transition-skips"),
+                Some(tr!("settings-transition-skips-desc")),
                 |ui| {
                     toggle(
                         ui,
-                        &mut app.crossfade_skips,
-                        tr!("settings-crossfade-when-skipping"),
+                        &mut app.transition_skips,
+                        tr!("settings-transition-skips"),
                     );
+                },
+            );
+            divider(ui);
+            setting_row(
+                ui,
+                tr!("settings-transition-curve"),
+                Some(tr!("settings-transition-curve-desc")),
+                |ui| {
+                    toggle(ui, &mut app.fade_eq_power, tr!("settings-transition-curve"));
                 },
             );
         }

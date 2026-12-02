@@ -39,11 +39,6 @@ settings-switching = Перемикання…
 
 settings-autoplay = Автовідтворення
 settings-autoplay-desc = Продовжує відтворювати схожі треки після завершення черги.
-settings-crossfade-songs = Плавний перехід між треками
-settings-crossfade-songs-desc = Плавно поєднує кінець треку з початком наступного.
-settings-crossfade-length = Тривалість переходу
-settings-crossfade-when-skipping = Плавний перехід під час пропуску
-settings-crossfade-when-skipping-desc = Застосовує плавний перехід і під час пропуску вперед. Повернення назад або вибір треку відбувається одразу.
 settings-hide-explicit-songs = Приховувати треки з позначкою E
 settings-hide-explicit-songs-desc = Прибирає треки з позначкою E зі списків, пошуку, черги й автовідтворення. Поточний трек дограє до кінця.
 settings-show-podcasts = Показувати подкасти

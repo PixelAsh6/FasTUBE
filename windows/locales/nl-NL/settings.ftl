@@ -39,11 +39,6 @@ settings-switching = Wisselen…
 
 settings-autoplay = Automatisch afspelen
 settings-autoplay-desc = Speelt vergelijkbare nummers af als de wachtrij klaar is.
-settings-crossfade-songs = Nummers laten overvloeien
-settings-crossfade-songs-desc = Laat het einde van elk nummer overvloeien in het begin van het volgende.
-settings-crossfade-length = Duur van de overgang
-settings-crossfade-when-skipping = Overvloeien bij overslaan
-settings-crossfade-when-skipping-desc = Laat nummers ook bij het overslaan overvloeien. Teruggaan en een nummer kiezen gebeurt meteen.
 settings-hide-explicit-songs = Expliciete nummers verbergen
 settings-hide-explicit-songs-desc = Sluit nummers met een E uit van lijsten, zoeken, de wachtrij en automatisch afspelen. Het huidige nummer speelt uit.
 settings-show-podcasts = Podcasts tonen

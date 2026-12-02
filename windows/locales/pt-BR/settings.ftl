@@ -39,11 +39,6 @@ settings-switching = Alternando…
 
 settings-autoplay = Reprodução automática
 settings-autoplay-desc = Continua tocando músicas parecidas quando a fila acaba.
-settings-crossfade-songs = Crossfade entre músicas
-settings-crossfade-songs-desc = Mistura o fim de cada música com o início da próxima.
-settings-crossfade-length = Duração do crossfade
-settings-crossfade-when-skipping = Crossfade ao pular
-settings-crossfade-when-skipping-desc = Também faz fade para a próxima música ao pular. Voltar ou escolher uma música ainda troca na hora.
 settings-hide-explicit-songs = Ocultar músicas explícitas
 settings-hide-explicit-songs-desc = Tira das listas, da busca, da fila e da reprodução automática as músicas marcadas com E. As que já estão tocando terminam.
 settings-show-podcasts = Mostrar podcasts

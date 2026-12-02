@@ -39,11 +39,6 @@ settings-switching = Lagi pindah…
 
 settings-autoplay = Putar otomatis
 settings-autoplay-desc = Terus putar lagu yang mirip pas antrean habis.
-settings-crossfade-songs = Crossfade lagu
-settings-crossfade-songs-desc = Gabungin ujung tiap lagu dengan awal lagu berikutnya biar mulus.
-settings-crossfade-length = Durasi crossfade
-settings-crossfade-when-skipping = Crossfade saat lompat lagu
-settings-crossfade-when-skipping-desc = Lagu juga memudar ke lagu berikutnya pas kamu lompat ke depan. Pas mundur atau pilih lagu langsung, tetap pindah seketika.
 settings-hide-explicit-songs = Sembunyikan lagu eksplisit
 settings-hide-explicit-songs-desc = Lagu bertanda E nggak ditampilkan di daftar lagu, pencarian, antrean, dan putar otomatis. Lagu yang lagi diputar tetap dilanjut sampai habis.
 settings-show-podcasts = Tampilkan podcast

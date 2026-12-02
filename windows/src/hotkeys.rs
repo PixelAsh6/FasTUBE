@@ -313,7 +313,8 @@ mod tests {
 
     #[test]
     fn bindings_round_trip_through_disk() {
-        let dir = std::env::temp_dir().join(format!("ytm-rs-hotkeys-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ytm-rs-hotkeys-round-trip-{}", std::process::id()));
         let mut bindings = Bindings::default();
         bindings.set(
             Cmd::Next,
@@ -341,7 +342,8 @@ mod tests {
 
     #[test]
     fn an_untouched_device_shortcut_moves_to_the_new_default() {
-        let dir = std::env::temp_dir().join(format!("ytm-rs-hotkeys-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("ytm-rs-hotkeys-device-move-{}", std::process::id()));
         // The first release of the shortcut took Alt with it.
         let old = Bindings {
             device: "shift+alt+ArrowDown".to_owned(),

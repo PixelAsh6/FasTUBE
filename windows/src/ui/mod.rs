@@ -35,6 +35,7 @@ mod seek_wheel;
 mod shell;
 mod shuffle;
 mod titlebar;
+mod transition;
 #[cfg(target_os = "macos")]
 pub use titlebar::set_view as set_titlebar_view;
 pub use titlebar::{
@@ -760,13 +761,13 @@ pub struct App {
     time_left: bool,
     /// Skip the parts of music videos SponsorBlock marks as not music.
     sponsorblock: bool,
-    /// Play consecutive songs without a pause between them (Settings › Playback).
-    gapless: bool,
-    /// Crossfade between songs, and over how many seconds.
-    crossfade: bool,
-    crossfade_secs: u32,
-    /// Also crossfade when skipping or picking a song.
-    crossfade_skips: bool,
+    /// How one song gives way to the next, over how many seconds (the styles
+    /// that fade), whether those fades also cover a skip, and whether their
+    /// gains take the equal-power curve (Settings › Playback).
+    transition: transition::TransitionStyle,
+    transition_secs: u32,
+    transition_skips: bool,
+    fade_eq_power: bool,
     /// The equalizer: whether it's on, its bands (dB) and whether it keeps clear of clipping.
     eq_on: bool,
     eq_gains: crate::audio::eq::Gains,
@@ -1314,15 +1315,27 @@ impl App {
             seek_knob_always: get("seek_knob_always").is_some_and(|v| v == "1"),
             time_left: get("time_left").is_some_and(|v| v == "1"),
             sponsorblock: get("sponsorblock").is_some_and(|v| v == "1"),
-            gapless: get("gapless").is_none_or(|v| v == "1"),
-            crossfade: get("crossfade").is_some_and(|v| v == "1"),
+            // The styles replaced the gapless and crossfade toggles: a file from
+            // before them names its style through those.
+            transition: get("transition")
+                .and_then(|v| transition::TransitionStyle::from_key(&v))
+                .unwrap_or_else(|| {
+                    transition::migrate(
+                        get("gapless").is_none_or(|v| v == "1"),
+                        get("crossfade").is_some_and(|v| v == "1"),
+                    )
+                }),
             handoff: false,
             sleep: None,
-            crossfade_skips: get("crossfade_skips").is_some_and(|v| v == "1"),
-            crossfade_secs: get("crossfade_secs")
+            transition_skips: get("transition_skips")
+                .or_else(|| get("crossfade_skips"))
+                .is_some_and(|v| v == "1"),
+            transition_secs: get("transition_secs")
+                .or_else(|| get("crossfade_secs"))
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(5)
                 .clamp(1, CROSSFADE_MAX),
+            fade_eq_power: get("fade_eq_power").is_some_and(|v| v == "1"),
             eq_on: get("eq").is_some_and(|v| v == "1"),
             eq_gains: get("eq_gains")
                 .and_then(|v| parse_gains(&v))
@@ -1527,9 +1540,8 @@ impl App {
         jam::dev_hooks(&mut app);
         crate::jam::set_relay(app.relay_url.clone());
         app.audio.set_normalize(app.normalize);
-        app.set_gapless();
         app.audio.set_spectrum(app.visualizer);
-        app.set_crossfade();
+        app.set_transition();
         app.audio.set_pause_fade(app.pause_fade);
         app.audio.set_skip_silence(app.skip_silence);
         app.set_eq();
@@ -2882,10 +2894,10 @@ impl eframe::App for App {
         storage.set_string("time_left", b(self.time_left));
         storage.set_string("sponsorblock", b(self.sponsorblock));
         storage.set_string("download_liked", b(self.download_liked));
-        storage.set_string("gapless", b(self.gapless));
-        storage.set_string("crossfade", b(self.crossfade));
-        storage.set_string("crossfade_secs", self.crossfade_secs.to_string());
-        storage.set_string("crossfade_skips", b(self.crossfade_skips));
+        storage.set_string("transition", self.transition.key().to_owned());
+        storage.set_string("transition_secs", self.transition_secs.to_string());
+        storage.set_string("transition_skips", b(self.transition_skips));
+        storage.set_string("fade_eq_power", b(self.fade_eq_power));
         storage.set_string("eq", b(self.eq_on));
         storage.set_string("eq_gains", self.eq_gains.map(|g| g.to_string()).join(","));
         storage.set_string("eq_no_clip", b(self.eq_no_clip));

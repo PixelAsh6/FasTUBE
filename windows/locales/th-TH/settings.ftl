@@ -39,11 +39,6 @@ settings-switching = กำลังสลับ...
 
 settings-autoplay = เล่นอัตโนมัติ
 settings-autoplay-desc = เปิดเพลงที่คล้ายกันต่อไปเมื่อคิวสิ้นสุดลง
-settings-crossfade-songs = เพลงครอสเฟด
-settings-crossfade-songs-desc = ผสมผสานตอนจบของแต่ละเพลงเข้ากับจุดเริ่มต้นของเพลงถัดไป
-settings-crossfade-length = ความยาวครอสเฟด
-settings-crossfade-when-skipping = ครอสเฟดเมื่อข้าม
-settings-crossfade-when-skipping-desc = และจางหายไปในเพลงถัดไปเมื่อคุณข้ามไปข้างหน้า การย้อนกลับหรือเลือกเพลงจะยังคงสลับไปทันที
 settings-hide-explicit-songs = ซ่อนเพลงที่ไม่เหมาะสม
 settings-hide-explicit-songs-desc = ปล่อยให้เพลงที่มีเครื่องหมาย E อยู่ในรายการ ค้นหา คิว และเล่นอัตโนมัติ พวกที่เล่นจบแล้ว
 settings-show-podcasts = แสดงพอดแคสต์

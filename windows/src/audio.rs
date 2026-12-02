@@ -18,6 +18,7 @@ pub use crate::stream::TrackDecoder;
 
 pub mod eq;
 pub mod limiter;
+pub mod smartfade;
 pub mod spectrum;
 pub mod stereo;
 pub mod tempo;
@@ -152,6 +153,10 @@ pub struct AudioStatus {
     latency_ms: AtomicU32,
     /// Crossfade length in ms; 0 = off.
     crossfade_ms: AtomicU32,
+    /// A Smart fade rides the ramp with a filter sweep (Settings › Playback).
+    smart: AtomicBool,
+    /// Crossfade gains follow an equal-power curve instead of a straight line.
+    eq_power: AtomicBool,
     /// The sleep timer waits for the song's end: nothing runs into the next song (no
     /// crossfade's `Ending`), so it plays out and ends with `Finished`. Anything that would
     /// start the next song early has to check this.
@@ -273,9 +278,21 @@ enum Ramp {
 }
 
 impl Ramp {
-    fn gain(self) -> f32 {
+    fn progress(&self) -> f32 {
+        let (at, len) = match self {
+            Ramp::In { at, len } | Ramp::Out { at, len, .. } => (*at, *len),
+        };
+        (at as f32 / len as f32).min(1.0)
+    }
+
+    /// The gain now: a straight line, or the equal-power curve (`fade_eq_power`)
+    /// whose two songs together hold the level instead of dipping half way.
+    fn gain_with(self, eq: bool) -> f32 {
+        let p = self.progress();
         match self {
+            Ramp::In { .. } if eq => (p * std::f32::consts::FRAC_PI_2).sin(),
             Ramp::In { at, len } => at as f32 / len as f32,
+            Ramp::Out { from, .. } if eq => from * (p * std::f32::consts::FRAC_PI_2).cos(),
             Ramp::Out { from, at, len } => from * (1.0 - at as f32 / len as f32),
         }
     }
@@ -332,7 +349,18 @@ struct Meter<S> {
     smooth: f32,
     /// Set up the first time the visualizer is on for this song.
     spectrum: Option<spectrum::Spectrum>,
+    /// A Smart fade's per-channel sweep filters, re-cut every so often as the
+    /// fade goes by. Empty (passing through) when no fade is riding them.
+    sweep: Vec<smartfade::Biquad>,
+    /// Samples since the sweep's cutoffs were last re-cut, and the channel the
+    /// next sample belongs to.
+    sweep_at: u32,
+    sweep_chan: usize,
 }
+
+/// How many samples a swept cutoff stays put: about 1.5 ms at 44.1 kHz, far
+/// under what an ear can follow.
+const SWEEP_BLOCK: u32 = 64;
 
 impl<S: rodio::Source> Meter<S> {
     fn new(inner: S, status: Arc<AudioStatus>, fade_in_ms: u32, fade_out: Arc<AtomicU32>) -> Self {
@@ -358,6 +386,9 @@ impl<S: rodio::Source> Meter<S> {
             n: 0,
             smooth: 0.0,
             spectrum: None,
+            sweep: Vec::new(),
+            sweep_at: 0,
+            sweep_chan: 0,
         };
         m.pause_step = 1.0 / m.samples(PAUSE_FADE_MS) as f32;
         m.instant_step = 1.0 / m.samples(INSTANT_FADE_MS) as f32;
@@ -414,9 +445,10 @@ impl<S: rodio::Source> Iterator for Meter<S> {
             return None;
         }
         let out = self.fade_out.load(Ordering::Relaxed);
+        let eq = self.status.eq_power.load(Ordering::Relaxed);
         if out != self.seen_out {
             self.seen_out = out;
-            let from = self.ramp.map_or(1.0, Ramp::gain);
+            let from = self.ramp.map_or(1.0, |r| r.gain_with(eq));
             self.ramp = Some(Ramp::Out {
                 from,
                 at: 0,
@@ -443,8 +475,43 @@ impl<S: rodio::Source> Iterator for Meter<S> {
                 .store(self.cur_norm.to_bits(), Ordering::Relaxed);
         }
         let mut s = self.inner.next()? * self.cur_norm;
+        let smart = self.status.smart.load(Ordering::Relaxed);
         if let Some(ramp) = &mut self.ramp {
-            s *= ramp.gain();
+            let p = ramp.progress();
+            // A Smart fade's sweep does the separating, so its gains take the
+            // equal-power curve whatever the knob says (see `sweep_out`/`sweep_in`).
+            let g = ramp.gain_with(eq || smart);
+            if smart {
+                let channels = self.inner.channels().get().max(1) as usize;
+                if self.sweep.len() != channels {
+                    self.sweep = vec![smartfade::Biquad::default(); channels];
+                    self.sweep_at = 0;
+                    self.sweep_chan = 0;
+                }
+                // Re-cut the swept filter once in a while; a per-sample redesign
+                // would be waste, a per-block slide is inaudible.
+                if self.sweep_at == 0 {
+                    let rate = self.inner.sample_rate().get() as f64;
+                    for b in &mut self.sweep {
+                        *b = match ramp {
+                            Ramp::In { .. } => {
+                                smartfade::Biquad::highpass(smartfade::sweep_in(p), rate)
+                            }
+                            Ramp::Out { .. } => {
+                                smartfade::Biquad::lowpass(smartfade::sweep_out(p), rate)
+                            }
+                        };
+                    }
+                }
+                self.sweep_at = (self.sweep_at + 1) % SWEEP_BLOCK;
+                let b = &mut self.sweep[self.sweep_chan % channels];
+                self.sweep_chan = (self.sweep_chan + 1) % channels;
+                s = b.process(s);
+            } else if !self.sweep.is_empty() {
+                // The next fade starts from a fresh filter, not this one's tail.
+                self.sweep.clear();
+            }
+            s *= g;
             match ramp {
                 Ramp::In { at, len } => {
                     *at += 1;
@@ -454,6 +521,8 @@ impl<S: rodio::Source> Iterator for Meter<S> {
                 }
                 Ramp::Out { at, .. } => *at += 1,
             }
+        } else if !self.sweep.is_empty() {
+            self.sweep.clear();
         }
         let silenced = self.status.silenced.load(Ordering::Relaxed);
         if silenced != self.seen_silenced {
@@ -586,6 +655,16 @@ impl AudioHandle {
         if !on {
             self.send(AudioCmd::ClearNext);
         }
+    }
+
+    /// Whether crossfades ride the filter sweep (the Smart fade).
+    pub fn set_smart(&self, on: bool) {
+        self.status.smart.store(on, Ordering::Relaxed);
+    }
+
+    /// Whether crossfade gains follow an equal-power curve.
+    pub fn set_eq_power(&self, on: bool) {
+        self.status.eq_power.store(on, Ordering::Relaxed);
     }
 
     /// Whether the visualizer's bars are measured (Settings › Appearance › Visualizer).
@@ -1697,15 +1776,16 @@ fn run(
                 }
             }
             // One crossfade at a time: skipping again mid-fade cuts over (below) instead
-            // of piling a third song on.
+            // of piling a third song on. Any skip hands over, though: with the crossfade
+            // off the old song just keeps playing at full volume while the next loads,
+            // and swaps in a declick's time once it does (the keep-playing swap).
             Ok(AudioCmd::Handoff)
-                if status.crossfade_ms.load(Ordering::Relaxed) > 0
-                    && current != 0
+                if current != 0
                     && !player.is_paused()
                     && !player.empty()
                     && fading.iter().all(|f| f.player.empty()) =>
             {
-                // Cancel any staged gapless track before handing the old player over to fade out.
+                // Cancel any staged gapless track before handing the old player over.
                 clear_queued(&mut queued, &mut prepare_sent, true);
                 // Keeps playing at full volume until the next song starts (see `Start`).
                 // In real time, at the speed it's playing.

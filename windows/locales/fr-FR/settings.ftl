@@ -39,11 +39,6 @@ settings-switching = Changement en cours…
 
 settings-autoplay = Lecture automatique
 settings-autoplay-desc = Continue à lire des titres similaires à la fin de la file d’attente.
-settings-crossfade-songs = Fondu enchaîné
-settings-crossfade-songs-desc = Mélange la fin de chaque titre avec le début du suivant.
-settings-crossfade-length = Durée du fondu
-settings-crossfade-when-skipping = Fondu en passant au titre suivant
-settings-crossfade-when-skipping-desc = Applique aussi le fondu en passant au titre suivant. Le retour en arrière et la sélection d’un titre restent immédiats.
 settings-hide-explicit-songs = Masquer les titres explicites
 settings-hide-explicit-songs-desc = Retire les titres marqués E des listes, de la recherche, de la file d’attente et de la lecture automatique. Un titre en cours se termine normalement.
 settings-show-podcasts = Afficher les podcasts

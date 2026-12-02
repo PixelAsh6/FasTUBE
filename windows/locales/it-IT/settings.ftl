@@ -39,11 +39,6 @@ settings-switching = Cambio in corso…
 
 settings-autoplay = Riproduzione automatica
 settings-autoplay-desc = Continua con brani simili quando termina la coda.
-settings-crossfade-songs = Dissolvenza tra brani
-settings-crossfade-songs-desc = Sovrappone la fine di ogni brano all’inizio del successivo.
-settings-crossfade-length = Durata della dissolvenza
-settings-crossfade-when-skipping = Dissolvenza quando salti un brano
-settings-crossfade-when-skipping-desc = Applica la dissolvenza anche quando salti al brano successivo. Tornando indietro o scegliendo un brano, il cambio è immediato.
 settings-hide-explicit-songs = Nascondi i brani espliciti
 settings-hide-explicit-songs-desc = Esclude i brani contrassegnati con E da elenchi, ricerca, coda e riproduzione automatica. I brani già in riproduzione proseguono fino alla fine.
 settings-show-podcasts = Mostra i podcast

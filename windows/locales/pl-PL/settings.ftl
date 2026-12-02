@@ -39,11 +39,6 @@ settings-switching = Przełączanie…
 
 settings-autoplay = Autoodtwarzanie
 settings-autoplay-desc = Odtwarza podobne utwory po zakończeniu kolejki.
-settings-crossfade-songs = Płynne przejścia między utworami
-settings-crossfade-songs-desc = Łączy koniec utworu z początkiem następnego.
-settings-crossfade-length = Czas przejścia
-settings-crossfade-when-skipping = Płynne przejście przy pomijaniu
-settings-crossfade-when-skipping-desc = Stosuje płynne przejście także podczas pomijania utworu. Cofnięcie lub wybranie utworu przełącza od razu.
 settings-hide-explicit-songs = Ukryj utwory z oznaczeniem E
 settings-hide-explicit-songs-desc = Ukrywa utwory oznaczone E na listach, w wynikach wyszukiwania, kolejce i autoodtwarzaniu. Bieżący utwór zostanie odtworzony do końca.
 settings-show-podcasts = Pokazuj podcasty

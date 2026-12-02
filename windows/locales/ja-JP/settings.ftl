@@ -39,11 +39,6 @@ settings-switching = 切り替え中…
 
 settings-autoplay = 自動再生
 settings-autoplay-desc = 再生キューが終わったら、似た曲を続けて再生します。
-settings-crossfade-songs = 曲をクロスフェード
-settings-crossfade-songs-desc = 曲の終わりと次の曲の始まりを重ねて、なめらかにつなぎます。
-settings-crossfade-length = クロスフェードの長さ
-settings-crossfade-when-skipping = スキップ時にクロスフェード
-settings-crossfade-when-skipping-desc = 次の曲へのスキップにもクロスフェードを使います。前の曲に戻るときや曲を選ぶときはすぐに切り替わります。
 settings-hide-explicit-songs = 露骨な表現を含む曲を非表示
 settings-hide-explicit-songs-desc = E マークの付いた曲を一覧、検索、再生キュー、自動再生から除外します。再生中の曲は最後まで流れます。
 settings-show-podcasts = ポッドキャストを表示

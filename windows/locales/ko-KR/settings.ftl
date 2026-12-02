@@ -39,11 +39,6 @@ settings-switching = 전환 중…
 
 settings-autoplay = 자동 재생
 settings-autoplay-desc = 대기열이 끝나면 비슷한 노래를 계속 재생합니다.
-settings-crossfade-songs = 크로스페이드 노래
-settings-crossfade-songs-desc = 각 노래의 끝 부분을 다음 노래의 시작 부분에 섞습니다.
-settings-crossfade-length = 크로스페이드 길이
-settings-crossfade-when-skipping = 건너뛸 때 크로스페이드
-settings-crossfade-when-skipping-desc = 또한 앞으로 건너뛰면 다음 곡으로 페이드됩니다. 돌아가거나 노래를 선택하는 것은 여전히 ​​즉시 전환됩니다.
 settings-hide-explicit-songs = 노골적인 노래 숨기기
 settings-hide-explicit-songs-desc = E로 표시된 노래를 목록, 검색, 대기열 및 자동 재생에서 제외하세요. 이미 플레이 중인 게임은 종료됩니다.
 settings-show-podcasts = 팟캐스트 표시

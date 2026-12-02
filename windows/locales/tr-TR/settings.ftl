@@ -39,11 +39,6 @@ settings-switching = Değiştiriliyor…
 
 settings-autoplay = Otomatik oynatma
 settings-autoplay-desc = Sıra bittiğinde benzer şarkıları çalmaya devam edin.
-settings-crossfade-songs = Crossfade şarkıları
-settings-crossfade-songs-desc = Her şarkının sonunu bir sonrakinin başlangıcıyla harmanlayın.
-settings-crossfade-length = Çapraz geçiş uzunluğu
-settings-crossfade-when-skipping = Atlarken çapraz geçiş
-settings-crossfade-when-skipping-desc = Ayrıca ileri atladığınızda bir sonraki şarkıya geçiş yapın. Geri dönmek veya bir şarkı seçmek yine de hemen değişiyor.
 settings-hide-explicit-songs = Müstehcen şarkıları gizle
 settings-hide-explicit-songs-desc = E işaretli şarkıları listelerin, aramanın, kuyruğun ve otomatik oynatmanın dışında bırakın. Zaten oynayanlar bitiriyor.
 settings-show-podcasts = Podcast'leri göster
