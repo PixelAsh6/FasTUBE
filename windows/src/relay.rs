@@ -96,8 +96,10 @@ pub async fn list_accounts(token: &str) -> Result<Vec<Account>, Error> {
 }
 
 /// The script-upload metadata: modules, the compat date, and the two SQLite Durable
-/// Object migrations (`Room` at v1, `Stats` at v2 - `new_tag: v2` creates both on a
-/// fresh script, and is a no-op on an update that already has them).
+/// Object migrations - the same steps `server/wrangler.jsonc` declares (`Room` at v1,
+/// `Stats` at v2; a class must be named in a migration's `new_sqlite_classes` before a
+/// binding to it is accepted). On a redeploy to a script that already has the tags,
+/// the upload retries without them.
 fn metadata(migrate: bool) -> String {
     serde_json::json!({
         "main_module": MAIN_MODULE,
@@ -106,7 +108,12 @@ fn metadata(migrate: bool) -> String {
             { "type": "durable_object_namespace", "name": "ROOMS", "class_name": "Room" },
             { "type": "durable_object_namespace", "name": "STATS", "class_name": "Stats" },
         ],
-        "migrations": migrate.then(|| serde_json::json!({ "new_tag": "v2" })),
+        "migrations": migrate.then(|| {
+            serde_json::json!([
+                { "tag": "v1", "new_sqlite_classes": ["Room"] },
+                { "tag": "v2", "new_sqlite_classes": ["Stats"] },
+            ])
+        }),
     })
     .to_string()
 }
@@ -267,7 +274,13 @@ mod tests {
         let m = serde_json::from_str::<serde_json::Value>(&metadata(true)).unwrap();
         assert_eq!(m["main_module"], MAIN_MODULE);
         assert_eq!(m["compatibility_date"], COMPAT_DATE);
-        assert_eq!(m["migrations"]["new_tag"], "v2");
+        // The same steps wrangler declares: a class joins through new_sqlite_classes,
+        // which is what makes the DO bindings acceptable.
+        let migrations = m["migrations"].as_array().unwrap();
+        assert_eq!(migrations[0]["tag"], "v1");
+        assert_eq!(migrations[0]["new_sqlite_classes"][0], "Room");
+        assert_eq!(migrations[1]["tag"], "v2");
+        assert_eq!(migrations[1]["new_sqlite_classes"][0], "Stats");
         let names: Vec<&str> = m["bindings"]
             .as_array()
             .unwrap()
