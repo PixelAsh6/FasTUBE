@@ -9,6 +9,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version for the artifact names, no leading v (e.g. 1.0.0)'
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -29,15 +34,20 @@ jobs:
         with:
           workspaces: windows
 
-      # The tag must name the crate's own version: v1.0.0 releases 1.0.0.
-      - name: Check the tag matches the crate
+      # A tag run: the tag must name the crate's own version (v1.0.0 releases 1.0.0).
+      # A hand run: the version comes from the dispatch input.
+      - name: The version
         shell: bash
         working-directory: windows
         run: |
-          cargo_ver=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-          echo "Cargo.toml $cargo_ver, tag ${GITHUB_REF_NAME}"
-          [ "${GITHUB_REF_NAME#v}" = "$cargo_ver" ] || { echo "tag ${GITHUB_REF_NAME} does not match v$cargo_ver"; exit 1; }
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "VERSION=${{ inputs.version }}" >> "$GITHUB_ENV"
+          else
+            cargo_ver=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+            echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+            echo "Cargo.toml $cargo_ver, tag ${GITHUB_REF_NAME}"
+            [ "${GITHUB_REF_NAME#v}" = "$cargo_ver" ] || { echo "tag ${GITHUB_REF_NAME} does not match v$cargo_ver"; exit 1; }
+          fi
 
       - name: Build
         working-directory: windows
@@ -68,6 +78,7 @@ jobs:
 
   release:
     needs: windows
+    if: ${{ github.event_name == 'push' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v5
