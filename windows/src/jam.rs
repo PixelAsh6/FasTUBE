@@ -585,6 +585,13 @@ impl Conn {
             self.emit(Event::Closed(crate::tr!("jam-no-relay").to_owned()));
             return End::Done(None);
         };
+        // The relay's address is an https:// page; the socket speaks wss://. Only ws
+        // and wss are valid to tungstenite, so the scheme follows the address.
+        let base = match base.split_once("://") {
+            Some(("https", rest)) => format!("wss://{rest}"),
+            Some(("http", rest)) => format!("ws://{rest}"),
+            _ => base,
+        };
         let create = if self.create { "1" } else { "0" };
         let mut params = vec![
             ("create", create.to_owned()),
