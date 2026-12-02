@@ -3590,6 +3590,23 @@ fn settings_lyrics(app: &mut App, ui: &mut Ui) {
             }
         });
         divider(ui);
+        // Languages the listener knows: left as sung, however the translator feels.
+        setting_row(
+            ui,
+            tr!("settings-no-translate"),
+            Some(tr!("settings-no-translate-desc")),
+            |ui| {
+                let mut raw = app.lyric_prefs.no_translate.join(",");
+                let resp = ui.add(egui::TextEdit::singleline(&mut raw).desired_width(180.0));
+                if resp.changed() {
+                    app.lyric_prefs.no_translate = raw
+                        .split(',')
+                        .map(|c| c.trim().to_ascii_lowercase())
+                        .collect();
+                }
+            },
+        );
+        divider(ui);
         // Another theme's lyrics (Spicy's, Apple Music's, …) under this theme's pages.
         setting_row(
             ui,

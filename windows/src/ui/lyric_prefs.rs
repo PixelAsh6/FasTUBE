@@ -11,6 +11,9 @@ use crate::preset::{LyricStyle, Preset, Weight};
 pub struct Prefs {
     pub order: Vec<(Provider, bool)>,
     pub target: String,
+    /// Languages left as sung (the listener knows them): codes like "ro", checked
+    /// against what the lyrics say and what the translator detects.
+    pub no_translate: Vec<String>,
     pub global_offset: f32,
     pub word_trim: f32,
     pub line_trim: f32,
@@ -71,6 +74,17 @@ impl Prefs {
             target: get("lyric_lang")
                 .filter(|l| !l.is_empty())
                 .unwrap_or_else(|| "en".into()),
+            no_translate: get("lyric_no_translate")
+                .map(|s| {
+                    s.split([',', ';', ' '])
+                        .map(|c| c.trim().to_ascii_lowercase())
+                        .filter(|c| {
+                            c.len() >= 2
+                                && c.chars().all(|ch| ch.is_ascii_alphanumeric() || ch == '-')
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
             global_offset: num("lyric_offset"),
             word_trim: num("lyric_trim_word"),
             line_trim: num("lyric_trim_line"),
@@ -110,6 +124,7 @@ impl Prefs {
             .collect();
         storage.set_string("lyric_providers", order.join(","));
         storage.set_string("lyric_lang", self.target.clone());
+        storage.set_string("lyric_no_translate", self.no_translate.join(","));
         storage.set_string("lyric_offset", format!("{:.1}", self.global_offset));
         storage.set_string("lyric_trim_word", format!("{:.1}", self.word_trim));
         storage.set_string("lyric_trim_line", format!("{:.1}", self.line_trim));

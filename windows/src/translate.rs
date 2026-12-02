@@ -44,17 +44,22 @@ impl Client {
     }
 
     /// Romanization (non-Latin lines only) and translation into `target` for `lines`.
-    /// `cache_key` names the song and source; `lang` is the language the lyrics say they're in.
+    /// `cache_key` names the song and source; `lang` is the language the lyrics say
+    /// they're in; `skip` names languages the listener knows, which come back
+    /// untranslated (romanization still applies - it's about reading, not meaning).
     pub async fn extras(
         &self,
         cache_key: &str,
         lines: &[String],
         lang: Option<&str>,
         target: &str,
+        skip: &[String],
     ) -> Option<Extras> {
+        // The skip list is part of what the cache answers to: adding one changes
+        // what should come back.
         let file = self.dir.join(format!(
             "{}.json",
-            safe_name(&format!("{cache_key}_{target}"))
+            safe_name(&format!("{cache_key}_{}_{}", target, skip.join("-")))
         ));
         if let Some(e) = std::fs::read(&file)
             .ok()
@@ -121,7 +126,9 @@ impl Client {
             }
         }
         let need_trans: Vec<usize> = (0..uniq.len()).filter(|&i| trans[i].is_none()).collect();
+        let skipped = lang.is_some_and(|l| in_skip(skip, l));
         if !need_trans.is_empty()
+            && !skipped
             && lang.is_none_or(|l| {
                 !same_lang(l, target) || need_trans.iter().any(|&i| non_latin(uniq[i]))
             })
@@ -131,13 +138,19 @@ impl Client {
             order.sort_by_key(|&i| !non_latin(uniq[i]));
             let texts: Vec<&str> = order.iter().map(|&i| uniq[i]).collect();
             match self.translate(&texts, target).await {
-                Ok(out) => {
-                    for (k, &i) in order.iter().enumerate() {
-                        trans[i] = out
-                            .get(k)
-                            .cloned()
-                            .flatten()
-                            .filter(|t| !t.eq_ignore_ascii_case(uniq[i]));
+                Ok((out, detected)) => {
+                    // The lyrics didn't say, and the listener knows what came back:
+                    // the song keeps its original lines.
+                    if detected.as_deref().is_some_and(|d| in_skip(skip, d)) {
+                        trans = vec![None; uniq.len()];
+                    } else {
+                        for (k, &i) in order.iter().enumerate() {
+                            trans[i] = out
+                                .get(k)
+                                .cloned()
+                                .flatten()
+                                .filter(|t| !t.eq_ignore_ascii_case(uniq[i]));
+                        }
                     }
                 }
                 Err(e) => {
@@ -265,13 +278,19 @@ impl Client {
     }
 
     /// `translateBatch`'s Google pass: lines joined with a separator Google keeps.
-    async fn translate(&self, lines: &[&str], target: &str) -> anyhow::Result<Vec<Option<String>>> {
+    /// Also the language Google detected, for the caller's skip list.
+    async fn translate(
+        &self,
+        lines: &[&str],
+        target: &str,
+    ) -> anyhow::Result<(Vec<Option<String>>, Option<String>)> {
         let v = self
             .call(
                 &[("sl", "auto"), ("tl", target), ("dt", "t")],
                 &lines.join(BATCH_SEPARATOR),
             )
             .await?;
+        let detected = v.get(2).and_then(Value::as_str).map(str::to_owned);
         let text: String = v[0]
             .as_array()
             .into_iter()
@@ -301,13 +320,16 @@ impl Client {
                 );
             }
         }
-        Ok((0..lines.len())
-            .map(|i| {
-                out.get(i)
-                    .map(|s| s.trim().to_owned())
-                    .filter(|s| !s.is_empty())
-            })
-            .collect())
+        Ok((
+            (0..lines.len())
+                .map(|i| {
+                    out.get(i)
+                        .map(|s| s.trim().to_owned())
+                        .filter(|s| !s.is_empty())
+                })
+                .collect(),
+            detected,
+        ))
     }
 }
 
@@ -331,6 +353,11 @@ fn same_lang(a: &str, b: &str) -> bool {
             .to_ascii_lowercase()
     };
     base(a) == base(b)
+}
+
+/// Whether `code` names one of the languages the listener left alone.
+fn in_skip(skip: &[String], code: &str) -> bool {
+    skip.iter().any(|s| same_lang(s, code))
 }
 
 /// Languages Google romanizes (`ROMANIZATION_LANGUAGES`).
@@ -411,4 +438,21 @@ pub fn script_language(s: &str) -> Option<&'static str> {
 /// Whether a line has letters outside the Latin script (kana, hangul, Cyrillic, ...).
 pub fn non_latin(s: &str) -> bool {
     s.chars().any(|c| c.is_alphabetic() && !matches!(c as u32, 0..=0x024F | 0x1E00..=0x1EFF | 0x2C60..=0x2C7F | 0xA720..=0xA7FF | 0xFF21..=0xFF5A))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_skip;
+
+    #[test]
+    fn the_skip_list_matches_the_base_language() {
+        let skip = ["ro".to_owned()];
+        assert!(in_skip(&skip, "ro"));
+        // A regional variant of a skipped language is skipped with it.
+        assert!(in_skip(&skip, "ro-RO"));
+        // A language the listener didn't name still translates.
+        assert!(!in_skip(&skip, "ru"));
+        assert!(!in_skip(&skip, "ron"));
+        assert!(!in_skip(&[], "ro"));
+    }
 }

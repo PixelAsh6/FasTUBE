@@ -38,7 +38,13 @@ impl App {
         let Some(l) = self.lyric_choice() else { return };
         let Some((id, _)) = &self.lyrics else { return };
         let target = self.lyric_prefs.target.clone();
-        let want = (id.clone(), l.provider.key().to_owned(), target.clone());
+        let skip = self.lyric_prefs.no_translate.clone();
+        let want = (
+            id.clone(),
+            l.provider.key().to_owned(),
+            target.clone(),
+            skip.clone(),
+        );
         if self.extras_asked.as_ref() == Some(&want) {
             return;
         }
@@ -66,6 +72,7 @@ impl App {
                 .collect(),
             lang: l.language.clone(),
             target,
+            skip,
         });
         self.extras_asked = Some(want);
         if let Some(r) = req {

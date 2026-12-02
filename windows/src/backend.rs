@@ -116,6 +116,8 @@ pub enum Req {
         lines: Vec<String>,
         lang: Option<String>,
         target: String,
+        /// Languages the listener knows: they come back untranslated.
+        skip: Vec<String>,
     },
     /// Process cover art for the background; `key` is echoed back. `None`: the song has
     /// no cover (answered at once, with none).
@@ -1721,11 +1723,12 @@ impl Backend {
                     lines,
                     lang,
                     target,
+                    skip,
                 } => {
                     let key = format!("{video_id}_{source}");
                     let Some(extras) = self
                         .translate
-                        .extras(&key, &lines, lang.as_deref(), &target)
+                        .extras(&key, &lines, lang.as_deref(), &target, &skip)
                         .await
                     else {
                         return Ok(None);
