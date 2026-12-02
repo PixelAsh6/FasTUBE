@@ -696,7 +696,8 @@ impl Queue {
                 break;
             }
             self.mixed.insert(t.id.clone());
-            self.elsewhere.insert(t.id.clone());
+            // Mixed-in radio songs are the list's own (Next up), like a radio's.
+            self.from_fill.insert(t.id.clone());
             self.tracks.insert(at, t);
             at += 1;
         }
@@ -730,7 +731,9 @@ impl Queue {
                 t.id != seed && !have.contains(&t.id) && !(self.hide_explicit && t.explicit)
             })
             .collect();
-        self.elsewhere.extend(added.iter().map(|t| t.id.clone()));
+        // A radio the app started counts as the list's own (Next up), not as the
+        // user's queue: only Play next and Add to queue are theirs.
+        self.from_fill.extend(added.iter().map(|t| t.id.clone()));
         self.tracks.extend(added);
         was_at_end
     }
@@ -973,7 +976,8 @@ mod tests {
         let ids: Vec<&str> = q.tracks.iter().map(|t| t.id.as_str()).collect();
         // Add to queue lands past the user's own adds, before what the list brought.
         assert_eq!(ids, ["a", "next", "last", "b", "radio"]);
-        for (i, elsewhere) in [false, true, true, false, true].into_iter().enumerate() {
+        // The radio's song is the list's own now; only the user's adds count as elsewhere.
+        for (i, elsewhere) in [false, true, true, false, false].into_iter().enumerate() {
             q.index = Some(i);
             assert_eq!(q.plays_elsewhere(), elsewhere, "{}", ids[i]);
         }

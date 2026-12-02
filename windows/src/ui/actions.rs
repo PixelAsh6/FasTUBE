@@ -227,6 +227,8 @@ impl App {
                 self.queue.index = Some(i);
                 self.queue.drop_explicit();
                 self.play_current();
+                // Their pick: the drawer goes back up to the new Now playing.
+                self.queue_jump_scroll = true;
             }
             Action::HistoryJump(i) => {
                 // The clicked song takes the current slot and plays; the song that
@@ -234,6 +236,7 @@ impl App {
                 if self.queue.play_history(i).is_some() {
                     self.play_pending = None;
                     self.play_current();
+                    self.queue_jump_scroll = true;
                 }
             }
             Action::QueueRemove(i) => {

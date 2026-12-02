@@ -1926,8 +1926,18 @@ fn suggested_hits(ui: &mut Ui, app: &mut App) {
             theme::text_dim(),
             width,
         );
+        // A song or video row right-clicks into the same menu the lists use.
+        if let Target::Song(t) = &c.target {
+            widgets::right_click_menu(&resp).show(|ui| {
+                widgets::song_menu(ui, t, None, None, &mut app.actions);
+            });
+        }
         // Pointer-down, as for the terms: the text box loses focus (hiding this) first.
-        if resp.is_pointer_button_down_on() || resp.clicked() {
+        // The left button only - right-click is the menu's.
+        if (resp.is_pointer_button_down_on()
+            && ui.input(|i| i.pointer.button_down(egui::PointerButton::Primary)))
+            || resp.clicked()
+        {
             app.suggestions = Default::default();
             app.search_focused = false;
             app.actions.push(Action::Open(c.target));
@@ -3706,11 +3716,16 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
         crate::tr!("ui-auto-similar"),
     );
     ui.add_space(6.0);
-    // The list keeps its place when a song changes: the playing song is always the
-    // first row here, so jumping would only move what the user is reading.
-    let area = egui::ScrollArea::vertical()
+    // The list keeps its place when a song changes by itself: the playing song is
+    // always the first row here, so jumping would only move what the user is
+    // reading. A row they picked brings the drawer back up to Now playing.
+    let mut area = egui::ScrollArea::vertical()
         .id_salt(("queue", salt))
         .auto_shrink(false);
+    if app.queue_jump_scroll {
+        app.queue_jump_scroll = false;
+        area = area.vertical_scroll_offset(0.0);
+    }
     ui.data_mut(|d| d.insert_temp(egui::Id::unique("in-queue"), differs));
     // Everything the sections need, gathered before the scroll area borrows the app
     // for its rows.
@@ -3764,12 +3779,19 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                     .color(theme::text_dim()),
             );
         };
-        // One row, by its true queue index: grips, adder, picks, clicks.
-        let row = |app: &mut App, ui: &mut Ui, i: usize, current: bool, movable: bool| {
-            let list = egui::Id::unique(("qrow", salt));
+        // One row, by its true queue index: grips, adder, picks, clicks. `j` is the
+        // row's place in its section, which drags count in (the section's feedback
+        // maps it back); `list` is the stable id its section's drags answer to.
+        let row = |app: &mut App,
+                   ui: &mut Ui,
+                   i: usize,
+                   j: usize,
+                   current: bool,
+                   movable: bool,
+                   list: egui::Id| {
             let t = &app.queue.tracks[i];
             if movable && !current {
-                row_drag::grip(ui, &mut app.row_drag, list, i, t);
+                row_drag::grip(ui, &mut app.row_drag, list, j, t);
             }
             let queue_remove = (!current && app.row_drag.is_none()).then_some(i);
             let owner = app
@@ -3840,7 +3862,9 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
             }
         };
         // A section's rows (true queue indices), its header, and the drags that land
-        // in it: back come the actions, in the rows' true indices.
+        // in it: back come the actions, in the rows' true indices. The section's
+        // drag id is stable, or a grip picked up last frame would answer to
+        // nobody this one.
         let section =
             |app: &mut App, ui: &mut Ui, name: &str, fill: bool, rows: &mut Vec<usize>| {
                 if rows.is_empty() {
@@ -3848,11 +3872,11 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
                 }
                 section_header(ui, name);
                 let top = ui.cursor().top();
-                let list = egui::Id::unique(("qsec", salt, fill));
+                let list = ui.make_persistent_id(("qsec", salt, fill));
                 let accent = app.accent_color();
                 let secs = rows.clone();
                 widgets::visible_rows(ui, secs.len(), |ui, j| {
-                    row(app, ui, secs[j], false, movable);
+                    row(app, ui, secs[j], j, false, movable, list);
                 });
                 let drag_rows = row_drag::Rows {
                     top,
@@ -3885,7 +3909,8 @@ pub fn queue_list(app: &mut App, ui: &mut Ui, salt: &str) {
             };
         if has_current {
             section_header(ui, crate::tr!("queue-now"));
-            widgets::visible_rows(ui, 1, |ui, _| row(app, ui, cur, true, movable));
+            let list = ui.make_persistent_id(("qnow", salt));
+            widgets::visible_rows(ui, 1, |ui, _| row(app, ui, cur, 0, true, movable, list));
             ui.add_space(8.0);
         }
         section(

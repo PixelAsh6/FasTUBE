@@ -782,6 +782,9 @@ pub struct App {
     keep_pitch: bool,
     /// The next song starts because this one is ending: crossfade into it.
     handoff: bool,
+    /// A queue row was just picked (or a history row jumped): the drawer goes back
+    /// to the top, where Now playing is. Not for songs that change on their own.
+    queue_jump_scroll: bool,
     /// The sleep timer, when it's set (not saved).
     sleep: Option<Sleep>,
     /// SponsorBlock segments for a video, and when one was last skipped.
@@ -1326,6 +1329,7 @@ impl App {
                     )
                 }),
             handoff: false,
+            queue_jump_scroll: false,
             sleep: None,
             transition_skips: get("transition_skips")
                 .or_else(|| get("crossfade_skips"))

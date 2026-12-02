@@ -488,19 +488,18 @@ impl<S: rodio::Source> Iterator for Meter<S> {
                     self.sweep_at = 0;
                     self.sweep_chan = 0;
                 }
-                // Re-cut the swept filter once in a while; a per-sample redesign
-                // would be waste, a per-block slide is inaudible.
+                // Slide the cutoffs once in a while, keeping the filters' memory:
+                // rebuilding them would wipe their delays and click every block.
+                // Both songs ride a low-pass: the old one slides down, the new one
+                // opens up (see `sweep_out`/`sweep_in`).
                 if self.sweep_at == 0 {
                     let rate = self.inner.sample_rate().get() as f64;
+                    let f = match ramp {
+                        Ramp::In { .. } => smartfade::sweep_in(p),
+                        Ramp::Out { .. } => smartfade::sweep_out(p),
+                    };
                     for b in &mut self.sweep {
-                        *b = match ramp {
-                            Ramp::In { .. } => {
-                                smartfade::Biquad::highpass(smartfade::sweep_in(p), rate)
-                            }
-                            Ramp::Out { .. } => {
-                                smartfade::Biquad::lowpass(smartfade::sweep_out(p), rate)
-                            }
-                        };
+                        b.retune(f, rate);
                     }
                 }
                 self.sweep_at = (self.sweep_at + 1) % SWEEP_BLOCK;
