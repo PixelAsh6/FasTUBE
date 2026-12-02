@@ -4739,7 +4739,7 @@ fn options_menu(
                 sleep_row(app, ui);
                 menu_divider(ui);
             }
-            widgets::song_actions_rest(ui, track, &mut app.actions);
+            widgets::song_actions_rest(ui, track, None, &mut app.actions);
         });
     open
 }

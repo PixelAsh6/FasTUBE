@@ -149,7 +149,9 @@ fn fresh(app: &mut App, created: bool) {
         created,
         code_input,
         name,
-        queue: true,
+        // The host's toggles as last left: a new room opens the way they like it.
+        queue: app.jam_add,
+        control: app.jam_control,
         load_ms: 800,
         ..Default::default()
     };
@@ -600,6 +602,9 @@ fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
 fn set_control(app: &mut App, on: bool, queue: bool) {
     app.jam.control = on;
     app.jam.queue = queue;
+    // Remembered for the next room.
+    app.jam_add = queue;
+    app.jam_control = on;
     if let Some(c) = &app.jam.conn {
         c.set_control(on, queue);
     }

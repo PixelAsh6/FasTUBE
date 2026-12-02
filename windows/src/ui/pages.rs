@@ -141,6 +141,7 @@ impl Rows {
             added_avatar: None,
             pick: false,
             selected: None,
+            batch: None,
             remove: None,
             queue_remove: None,
         }
@@ -361,6 +362,15 @@ fn list(
         ui.cursor().top(),
     );
     let g = arrive::group(ui, ("list", page));
+    // The picked rows' songs, shared by every row's menu: a menu on a picked row acts
+    // on the whole pick.
+    let batch: Option<std::sync::Arc<[Track]>> = selecting.then(|| {
+        sel.rows
+            .iter()
+            .filter_map(|&i| tracks.get(i).cloned())
+            .collect::<Vec<_>>()
+            .into()
+    });
     widgets::visible_rows(ui, n, |ui, k| {
         let i = shown.as_ref().map_or(k, |s| s[k]);
         let t = &tracks[i];
@@ -371,6 +381,11 @@ fn list(
             row_drag::grip(ui, drag, drag_list, k, t);
             let o = RowOpts {
                 selected: selecting.then(|| sel.rows.contains(&i)),
+                batch: if sel.rows.contains(&i) {
+                    batch.clone()
+                } else {
+                    None
+                },
                 remove: own.then_some(i),
                 plays_col,
                 ..rows.opts(liked, t, number(i, t), show_album)

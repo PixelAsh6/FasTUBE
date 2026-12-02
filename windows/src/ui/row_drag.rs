@@ -511,6 +511,7 @@ mod tests {
                                 added_avatar: None,
                                 pick: false,
                                 selected: None,
+                                batch: None,
                                 remove: None,
                                 queue_remove: None,
                             };

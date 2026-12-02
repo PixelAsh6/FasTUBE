@@ -1535,7 +1535,7 @@ pub fn download_veil(ui: &Ui, img: Rect, radius: f32, id: &str) {
 /// A card's menu. `pin`: whether the playlist is pinned, where pinning it is offered.
 pub fn card_menu_contents(ui: &mut Ui, c: &Card, pin: Option<bool>, acts: &mut Vec<Action>) {
     match &c.target {
-        Target::Song(t) => song_menu(ui, t, None, acts),
+        Target::Song(t) => song_menu(ui, t, None, None, acts),
         t => {
             menu_body(ui, crate::preset::active().app.menu_look.min_px);
             if menu_action(ui, Some(icon::PLAY), crate::tr!("ui-play")) {
@@ -1863,14 +1863,26 @@ fn menu_row(
 }
 
 /// `remove`: the song's row in the open playlist, when it's yours and the song can come out.
-pub fn song_menu(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Vec<Action>) {
+pub fn song_menu(
+    ui: &mut Ui,
+    t: &Track,
+    remove: Option<usize>,
+    batch: Option<&[Track]>,
+    acts: &mut Vec<Action>,
+) {
     menu_body(ui, crate::preset::active().app.menu_look.min_px);
-    song_actions(ui, t, remove, acts);
+    song_actions(ui, t, remove, batch, acts);
 }
 
 /// The song menu's items, for menus that add their own (now playing's options).
 /// Add to playlist is the bar's own button; it isn't in here a second time.
-pub fn song_actions(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Vec<Action>) {
+pub fn song_actions(
+    ui: &mut Ui,
+    t: &Track,
+    remove: Option<usize>,
+    batch: Option<&[Track]>,
+    acts: &mut Vec<Action>,
+) {
     if let Some(i) = remove
         && menu_action(ui, Some(icon::LIST_MINUS), crate::tr!("ui-remove-playlist"))
     {
@@ -1896,7 +1908,7 @@ pub fn song_actions(ui: &mut Ui, t: &Track, remove: Option<usize>, acts: &mut Ve
         }
     }
     menu_divider(ui);
-    song_actions_rest(ui, t, acts);
+    song_actions_rest(ui, t, batch, acts);
 }
 
 /// [`song_actions`]' row of icons, each named on hover, for a menu that has to stay
@@ -1952,12 +1964,23 @@ pub fn song_action_icons(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
 
 /// The rest of [`song_actions`], past its first five: play next, queue, radio, and to
 /// the album and artist.
-pub fn song_actions_rest(ui: &mut Ui, t: &Track, acts: &mut Vec<Action>) {
+pub fn song_actions_rest(ui: &mut Ui, t: &Track, batch: Option<&[Track]>, acts: &mut Vec<Action>) {
+    // On a picked row, play next and add to queue take the whole pick, in order.
+    let (next, queue) = match batch {
+        Some(rows) => (
+            rows.iter().map(|t| Action::PlayNext(t.clone())).collect(),
+            rows.iter().map(|t| Action::Enqueue(t.clone())).collect(),
+        ),
+        None => (
+            vec![Action::PlayNext(t.clone())],
+            vec![Action::Enqueue(t.clone())],
+        ),
+    };
     if menu_action(ui, Some(icon::SKIP_FORWARD), crate::tr!("player-play-next")) {
-        acts.push(Action::PlayNext(t.clone()));
+        acts.extend(next);
     }
     if menu_action(ui, Some(icon::LIST_MUSIC), crate::tr!("ui-add-queue")) {
-        acts.push(Action::Enqueue(t.clone()));
+        acts.extend(queue);
     }
     if menu_action(ui, Some(icon::RADIO), crate::tr!("player-start-radio")) {
         acts.push(Action::Radio(t.clone()));
@@ -2158,6 +2181,8 @@ pub struct RowOpts {
     pub pick: bool,
     /// Selecting songs: a checkbox leads the row; `Some(true)` when this one is picked.
     pub selected: Option<bool>,
+    /// The rows picked alongside this one (this row's menu then acts on all of them).
+    pub batch: Option<std::sync::Arc<[crate::model::Track]>>,
     /// The row's index in your own open playlist, so its menu can take it out.
     pub remove: Option<usize>,
     /// The row's index in the queue: on hover, an × takes the duration's place to take it out.
@@ -2607,7 +2632,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
         let more = more_button(ui, more_rect, more_id, crate::tr!("ui-song-options"));
         menu_popup(&more)
             .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| song_menu(ui, t, o.remove, acts));
+            .show(|ui| song_menu(ui, t, o.remove, o.batch.as_deref(), acts));
         if rl.hover_menu {
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&more));
             ui.data_mut(|d| d.insert_temp(open_id, open));
@@ -2616,7 +2641,7 @@ pub fn track_row(ui: &mut Ui, t: &Track, o: &RowOpts, acts: &mut Vec<Action>) ->
     // Right-click anywhere on the row opens the same menu.
     context_popup(&resp)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| song_menu(ui, t, o.remove, acts));
+        .show(|ui| song_menu(ui, t, o.remove, o.batch.as_deref(), acts));
     resp
 }
 

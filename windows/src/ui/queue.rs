@@ -59,6 +59,10 @@ pub struct Queue {
     /// The songs that played before the current one, most recent first. Clicking one
     /// plays it, trading places with the song it replaced.
     pub history: Vec<Track>,
+    /// Songs that came with the playlist being filled (the "rest of the songs"): the
+    /// user's own queue ends before them, so Add to queue lands there, not at the
+    /// very end.
+    from_fill: std::collections::HashSet<String>,
     /// Smart shuffle's songs mixed in since shuffle went on (see `mix_in`).
     mixed: std::collections::HashSet<String>,
 }
@@ -74,6 +78,8 @@ const MIX_EVERY: usize = 3;
 pub struct Saved {
     tracks: Vec<Track>,
     elsewhere: std::collections::HashSet<String>,
+    /// The playlist's own songs (see `Queue::from_fill`).
+    from_fill: std::collections::HashSet<String>,
     index: Option<usize>,
     fill: Option<QueueFill>,
     /// Shuffle as it was: the order to go back to.
@@ -95,6 +101,7 @@ impl Queue {
         Self {
             tracks: Vec::new(),
             elsewhere: Default::default(),
+            from_fill: Default::default(),
             index: None,
             repeat,
             unshuffled: None,
@@ -181,6 +188,13 @@ impl Queue {
         self.elsewhere.clear();
         self.unshuffled = None;
         self.mixed.clear();
+        // What the playlist brought counts as the playlist's rest, past which the
+        // user's own queue ends.
+        self.from_fill = if self.fill.is_some() {
+            self.tracks.iter().map(|t| t.id.clone()).collect()
+        } else {
+            Default::default()
+        };
         true
     }
 
@@ -193,6 +207,7 @@ impl Queue {
         self.elsewhere.clear();
         self.unshuffled = None;
         self.mixed.clear();
+        self.from_fill.clear();
         self.fill = None;
         Some(cur)
     }
@@ -219,6 +234,7 @@ impl Queue {
         self.fill = None;
         self.unshuffled = unshuffled;
         self.mixed.clear();
+        self.from_fill.clear();
         self.drop_explicit();
     }
 
@@ -376,15 +392,40 @@ impl Queue {
         true
     }
 
-    /// Add `t` at the end: true when nothing was playing, so it starts now.
+    /// Add `t` where the user's own queue ends - past their added songs, before the
+    /// playlist's rest (see `from_fill`) - so Add to queue doesn't bury it under the
+    /// whole playlist. True when nothing was playing, so it starts now.
     pub fn enqueue(&mut self, t: Track) -> bool {
         self.note_added(&t.id);
-        self.tracks.push(t);
-        if self.index.is_some() {
-            return false;
+        match self.user_queue_end() {
+            Some(after) => {
+                self.tracks.insert(after + 1, t);
+                false
+            }
+            // Nothing playing (or nothing queued past it): the end, where it starts.
+            None => {
+                self.tracks.push(t);
+                if self.index.is_some() {
+                    return false;
+                }
+                self.index = Some(self.tracks.len() - 1);
+                true
+            }
         }
-        self.index = Some(self.tracks.len() - 1);
-        true
+    }
+
+    /// Where the user's own queue ends: the last song after the current one that
+    /// didn't come with the playlist. `None` with nothing playing (the queue's end is
+    /// the list's end).
+    fn user_queue_end(&self) -> Option<usize> {
+        let cur = self.index?;
+        let mut end = cur;
+        for i in cur + 1..self.tracks.len() {
+            if !self.from_fill.contains(&self.tracks[i].id) {
+                end = i;
+            }
+        }
+        Some(end)
     }
 
     /// Take song `i` out, unless it's the one playing: the queue before, for Undo.
@@ -437,6 +478,7 @@ impl Queue {
         self.tracks = keep.into_iter().collect();
         self.index = self.index.map(|_| 0);
         self.fill = None;
+        self.from_fill.clear();
         Some(self.left(before))
     }
 
@@ -455,7 +497,15 @@ impl Queue {
             self.index,
             self.fill,
             self.unshuffled,
-        ) = (s.tracks, s.elsewhere, s.index, s.fill, s.unshuffled);
+            self.from_fill,
+        ) = (
+            s.tracks,
+            s.elsewhere,
+            s.index,
+            s.fill,
+            s.unshuffled,
+            s.from_fill,
+        );
         self.mixed.clear();
         for (tracks, more) in s.pages {
             let Some(f) = &self.fill else { break };
@@ -505,6 +555,7 @@ impl Queue {
         Saved {
             tracks: self.tracks.clone(),
             elsewhere: self.elsewhere.clone(),
+            from_fill: self.from_fill.clone(),
             index: self.index,
             fill: self.fill.clone(),
             unshuffled: self.unshuffled.clone(),
@@ -650,6 +701,7 @@ impl Queue {
                     self.tracks.remove(cur + 1 + at);
                 }
             }
+            self.from_fill.insert(t.id.clone());
         }
         let was_at_end = self.at_end();
         if let Some(order) = &mut self.unshuffled {
@@ -751,6 +803,29 @@ mod tests {
         q2.history.push(track("x"));
         assert!(q2.play_history(0).is_none());
         assert_eq!(q2.history.len(), 1);
+    }
+
+    #[test]
+    fn add_to_queue_lands_past_the_user_s_songs_not_the_playlist_s() {
+        let mut q = Queue::new(Repeat::Off);
+        let songs: Vec<Track> = ["p1", "p2", "p3"].map(track).into();
+        q.replace(
+            songs,
+            0,
+            Some(QueueFill {
+                id: "pl".into(),
+                load: 1,
+                ran_out: false,
+            }),
+        );
+        q.play_next(track("u1"));
+        q.enqueue(track("u2"));
+        let ids: Vec<&str> = q.tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["p1", "u1", "u2", "p2", "p3"]);
+        // A third add joins the user's queue's end, before the playlist's rest.
+        q.enqueue(track("u3"));
+        let ids: Vec<&str> = q.tracks.iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, ["p1", "u1", "u2", "u3", "p2", "p3"]);
     }
 
     #[test]

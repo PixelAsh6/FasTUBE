@@ -702,6 +702,9 @@ pub struct App {
     queue_anchor: Option<usize>,
     /// What this device's search box remembers (at most 20), most recent first.
     search_history: Vec<String>,
+    /// The host's room toggles as last left: a new room opens the way they like it.
+    jam_add: bool,
+    jam_control: bool,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -1215,6 +1218,8 @@ impl App {
             search_history: get("search_history")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
+            jam_add: get("jam_add").is_none_or(|v| v == "1"),
+            jam_control: get("jam_control").is_some_and(|v| v == "1"),
             language,
             updater: None,
             storage: Default::default(),
@@ -2717,6 +2722,8 @@ impl eframe::App for App {
             serde_json::to_string(&self.search_history).unwrap_or_default(),
         );
         let b = |v: bool| if v { "1" } else { "0" }.to_owned();
+        storage.set_string("jam_add", b(self.jam_add));
+        storage.set_string("jam_control", b(self.jam_control));
         storage.set_string("autoplay", b(self.autoplay));
         storage.set_string("smart_shuffle", b(self.smart_shuffle));
         storage.set_string("jam_name", self.jam.name.clone());

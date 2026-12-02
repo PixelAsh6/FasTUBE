@@ -2938,7 +2938,7 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         for r in &menu_on {
             widgets::context_popup(r)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-                .show(|ui| widgets::song_menu(ui, t, None, &mut app.actions));
+                .show(|ui| widgets::song_menu(ui, t, None, None, &mut app.actions));
         }
         let aresp = ui.interact(
             lr,
@@ -2967,7 +2967,7 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             widgets::menu_popup(&more)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .align(egui::RectAlign::TOP_START)
-                .show(|ui| widgets::song_menu(ui, t, None, &mut app.actions));
+                .show(|ui| widgets::song_menu(ui, t, None, None, &mut app.actions));
             let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&more));
             ui.data_mut(|d| d.insert_temp(open_id, open));
         }
