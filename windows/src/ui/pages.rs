@@ -1588,13 +1588,19 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                 ui.add_space(2.0);
                 let (r, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-                // The owner only: YouTube's count would say the songs twice, and
-                // say it differently until every page of the list has loaded -
-                // the line below carries the count of what's really in the list.
+                // One line, the header's look: the creator, then the count of what
+                // the list really holds, then its length. YouTube's own count said
+                // it twice, and differently until every page had loaded.
+                let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
                 let byline = if tracks.is_empty() {
                     c.byline()
                 } else {
-                    c.subtitle.clone()
+                    format!(
+                        "{} • {} • {}",
+                        c.subtitle,
+                        c.item_count(tracks.len() as u64),
+                        tr!("transfer-minutes", count = total / 60)
+                    )
                 };
                 widgets::linked_text(
                     ui,
@@ -1606,18 +1612,6 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                     r.width(),
                     acts,
                 );
-                let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
-                if total > 0 {
-                    ui.label(
-                        RichText::new(format!(
-                            "{} • {}",
-                            c.item_count(tracks.len() as u64),
-                            tr!("transfer-minutes", count = total / 60)
-                        ))
-                        .font(theme::regular(13.5))
-                        .color(theme::text_faint()),
-                    );
-                }
                 if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
                     ui.add_space(6.0);
                     let trimmed = d.trim();
