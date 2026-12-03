@@ -1588,10 +1588,18 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                 ui.add_space(2.0);
                 let (r, _) =
                     ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+                // The owner only: YouTube's count would say the songs twice, and
+                // say it differently until every page of the list has loaded -
+                // the line below carries the count of what's really in the list.
+                let byline = if tracks.is_empty() {
+                    c.byline()
+                } else {
+                    c.subtitle.clone()
+                };
                 widgets::linked_text(
                     ui,
                     r.min,
-                    &c.byline(),
+                    &byline,
                     &c.artists,
                     theme::regular(15.0),
                     theme::text_dim(),
