@@ -1628,11 +1628,10 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                 }
             });
             ui.add_space(16.0);
-            // The most these buttons take (Save to library's the widest); below that, the
-            // find box takes a line of its own.
-            const BUTTONS_W: f32 = 820.0;
             let tools_w = super::find::BOX_W + if is_album { 0.0 } else { SORT_W };
-            let beside = full >= BUTTONS_W + tools_w;
+            // Beside, like the albums: Sort then the find box against the row's
+            // right edge. A narrow window wraps the pills under, not the tools.
+            let beside = true;
             let page = &app.page;
             let (selection, find) = (&mut app.selection, &mut app.find);
             ui.horizontal(|ui| {

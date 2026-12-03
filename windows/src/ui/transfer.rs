@@ -1892,6 +1892,7 @@ pub fn use_pick(app: &mut App, t: YtTrack) {
     let Some(at) = app.xfer.picking.take() else {
         return;
     };
+    log::info!("transfer: {} picked as the match #{}", t.id, at);
     app.transfer.decide_with(at, t);
     // Back on the next song still to check (after this one, then from the top).
     app.xfer.focus = app.transfer.job.lock().unwrap().as_ref().and_then(|j| {

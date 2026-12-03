@@ -1168,7 +1168,12 @@ pub(crate) async fn github_api(
         }
         anyhow::bail!("{status} from {url}");
     }
-    Ok(resp.error_for_status()?)
+    // 404 passes through for callers that read it (the update check: no release
+    // published yet); the rest of the failures turn into errors here.
+    if status == reqwest::StatusCode::NOT_FOUND || !status.is_client_error() {
+        return Ok(resp);
+    }
+    anyhow::bail!("{status} from {url}");
 }
 
 /// How long until a refusal for GitHub's rate limit ends, if this is one: `retry-after`

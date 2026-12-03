@@ -295,9 +295,7 @@ impl ListFind {
                 edit.request_focus();
             }
         }
-        if field.clicked()
-            || ui.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::F))
-        {
+        if field.clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
             edit.request_focus();
         }
         changed

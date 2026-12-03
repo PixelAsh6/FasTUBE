@@ -66,6 +66,11 @@ impl Client {
             .and_then(|b| serde_json::from_slice::<Extras>(&b).ok())
             && e.roman.len() == lines.len()
         {
+            log::info!(
+                "translate: cache hit for {cache_key} (skip {:?}, translations {})",
+                skip,
+                e.trans.iter().flatten().count()
+            );
             return Some(e);
         }
         // Distinct non-empty lines only; choruses repeat.
@@ -94,6 +99,11 @@ impl Client {
         let skipped = lang.is_some_and(|l| in_skip(skip, l));
         let unison_trans = !skipped && (lang.is_some() || skip.is_empty());
 
+        log::info!(
+            "translate: {cache_key} skip {:?}, lyrics say {:?}, target {target}",
+            skip,
+            lang.unwrap_or("unknown"),
+        );
         match self.unison(&uniq, lang, target).await {
             Ok(rows) => {
                 for (i, (t, r)) in rows.into_iter().enumerate() {
@@ -149,6 +159,11 @@ impl Client {
                 Ok((out, detected)) => {
                     // The lyrics didn't say, and the listener knows what came back:
                     // the song keeps its original lines.
+                    log::info!(
+                        "translate: google detected {:?}, skipped = {}",
+                        detected.as_deref().unwrap_or("nothing"),
+                        detected.as_deref().is_some_and(|d| in_skip(skip, d))
+                    );
                     if detected.as_deref().is_some_and(|d| in_skip(skip, d)) {
                         trans = vec![None; uniq.len()];
                     } else {
@@ -178,8 +193,16 @@ impl Client {
             trans: lines.iter().map(|l| pick(&trans, l)).collect(),
         };
         if complete {
+            log::info!(
+                "translate: cached {} (skip {:?}), {} translations",
+                file.file_name().unwrap_or_default().to_string_lossy(),
+                skip,
+                e.trans.iter().flatten().count()
+            );
             let _ = std::fs::create_dir_all(&self.dir);
             let _ = std::fs::write(&file, serde_json::to_vec(&e).unwrap_or_default());
+        } else {
+            log::info!("translate: incomplete result, not cached");
         }
         Some(e)
     }

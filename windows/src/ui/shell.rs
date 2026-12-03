@@ -1402,8 +1402,13 @@ pub fn top_bar(app: &mut App, ui: &mut Ui) {
             }
         }
         if field.clicked()
-            || ui
-                .input(|i| i.modifiers.command && !i.modifiers.shift && i.key_pressed(egui::Key::F))
+            || ui.input(|i| {
+                i.modifiers.command
+                    && !i.modifiers.shift
+                    && i.key_pressed(egui::Key::F)
+                    // On a playlist or album, Ctrl+F finds in that list instead.
+                    && !matches!(app.page, super::Page::Album(_) | super::Page::Playlist(_))
+            })
         {
             edit.request_focus();
         }

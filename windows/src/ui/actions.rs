@@ -114,6 +114,14 @@ impl App {
                 _ => None,
             };
             if let Some(t) = picked {
+                log::info!(
+                    "transfer pick mode: {} intercepted as the match for {}",
+                    t.id,
+                    self.xfer
+                        .picking
+                        .map(|at| at.to_string())
+                        .unwrap_or_default()
+                );
                 return self.apply(Action::TransferPick(t));
             }
         }
