@@ -1650,10 +1650,8 @@ impl App {
         self.suggestions = Default::default();
         self.suggest_sel = None;
         self.settings_query.clear();
-        // Choosing a transfer match lasts while searching; any other page ends it.
-        if !matches!(self.page, Page::Search(_)) {
-            self.xfer.picking = None;
-        }
+        // Choosing a transfer match follows onto every page now (the banner and
+        // the pick-on-any-row), so browsing for the right version keeps it.
         if let Some(id) = self.page_list().map(str::to_owned) {
             self.lists.move_to_front(&id);
         }

@@ -56,10 +56,11 @@ impl Client {
         skip: &[String],
     ) -> Option<Extras> {
         // The skip list is part of what the cache answers to: adding one changes
-        // what should come back.
+        // what should come back. The v2 suffix: caches from before the skip list
+        // rode on unison too hold wrong translations under the old names.
         let file = self.dir.join(format!(
             "{}.json",
-            safe_name(&format!("{cache_key}_{}_{}", target, skip.join("-")))
+            safe_name(&format!("{cache_key}_{}_{}_v2", target, skip.join("-")))
         ));
         if let Some(e) = std::fs::read(&file)
             .ok()
@@ -97,7 +98,10 @@ impl Client {
         // Google pass below (which detects) decides. Romanization always
         // applies: it's about reading, not meaning.
         let skipped = lang.is_some_and(|l| in_skip(skip, l));
-        let unison_trans = !skipped && (lang.is_some() || skip.is_empty());
+        // With a skip list, unison's translations never pass: the providers name
+        // languages wrongly often enough (Romanian lyrics marked "en") that only
+        // Google's detection, below, gets to decide.
+        let unison_trans = skip.is_empty();
 
         log::info!(
             "translate: {cache_key} skip {:?}, lyrics say {:?}, target {target}",
@@ -145,12 +149,17 @@ impl Client {
             }
         }
         let need_trans: Vec<usize> = (0..uniq.len()).filter(|&i| trans[i].is_none()).collect();
-        if !need_trans.is_empty()
-            && !skipped
-            && lang.is_none_or(|l| {
+        // A skip list always rides Google's pass: it detects the language, and
+        // its verdict below decides. Without one, a stated language equal to the
+        // target skips the call, unless some line needs its non-Latin script read.
+        let google_wanted = if skip.is_empty() {
+            lang.is_none_or(|l| {
                 !same_lang(l, target) || need_trans.iter().any(|&i| non_latin(uniq[i]))
             })
-        {
+        } else {
+            true
+        };
+        if !need_trans.is_empty() && !skipped && google_wanted {
             // Non-Latin lines first, like the extension, so one language leads detection.
             let mut order = need_trans.clone();
             order.sort_by_key(|&i| !non_latin(uniq[i]));
