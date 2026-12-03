@@ -38,3 +38,5 @@ status-skipped-track = «{ $title }» saltato: { $reason }
 status-track-failed = Impossibile riprodurre «{ $title }»: { $reason }
 status-track-from-device = «{ $title }» ripreso dall’altro dispositivo. Premi Riproduci per continuare.
 status-track-disconnected = Connessione persa durante «{ $title }». Premi Riproduci per continuare.
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

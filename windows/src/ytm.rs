@@ -2508,6 +2508,18 @@ pub async fn set_like(api: &Api, video_id: &str, like: bool) -> anyhow::Result<(
     Ok(())
 }
 
+/// Tell YouTube the account dislikes a song, the way music.youtube.com's thumbs-down
+/// does.
+pub async fn dislike(api: &Api, video_id: &str) -> anyhow::Result<()> {
+    write(
+        api,
+        "like/dislike",
+        json!({ "target": { "videoId": video_id } }),
+    )
+    .await?;
+    Ok(())
+}
+
 /// After taking a song's like away, its other half's. A music video and its song are
 /// liked separately, but with Premium, Liked Music lists a liked music video as its song,
 /// so the song shown may not be the one holding the like. `epoch`: the account and channel

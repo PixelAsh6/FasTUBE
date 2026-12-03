@@ -212,6 +212,12 @@ pub enum Req {
         video_id: String,
         was_disliked: bool,
     },
+    /// `skip_generation`: the player's generation when the button was pressed, so the
+    /// answer can skip past a disliked song that is still the one playing.
+    Dislike {
+        video_id: String,
+        skip_generation: Option<u64>,
+    },
     CreatePlaylist {
         title: String,
         video_ids: Vec<String>,
@@ -312,7 +318,7 @@ impl Req {
             Req::Like { .. } | Req::LikeMany { .. } | Req::UnlikeBoth { .. } => {
                 crate::tr!("ui-like")
             }
-            Req::RemoveRating { .. } => crate::tr!("backend-rating"),
+            Req::RemoveRating { .. } | Req::Dislike { .. } => crate::tr!("backend-rating"),
             Req::CreatePlaylist { .. } => crate::tr!("transfer-create-playlist"),
             Req::EditPlaylist { .. } => crate::tr!("dialog-edit-playlist"),
             Req::SortPlaylist { .. } => crate::tr!("ui-sort"),
@@ -677,6 +683,13 @@ pub enum Resp {
         was_disliked: bool,
         ok: bool,
     },
+    /// `skip_generation`: the player's generation when the dislike was asked, so a song
+    /// that is playing can be skipped past once the dislike is confirmed.
+    Disliked {
+        video_id: String,
+        skip_generation: Option<u64>,
+        ok: bool,
+    },
     SongRating {
         video_id: String,
         round: u64,
@@ -789,6 +802,7 @@ impl Resp {
                 | Resp::ServerQueue(_)
                 | Resp::Liked { .. }
                 | Resp::RatingRemoved { .. }
+                | Resp::Disliked { .. }
                 | Resp::SongRating { .. }
                 | Resp::LikeProgress { .. }
                 | Resp::LikedMany { .. }
@@ -2044,6 +2058,20 @@ impl Backend {
                     Resp::RatingRemoved {
                         video_id,
                         was_disliked,
+                        ok: result.is_ok(),
+                    }
+                }
+                Req::Dislike {
+                    video_id,
+                    skip_generation,
+                } => {
+                    let result = ytm::dislike(api, &video_id).await;
+                    if let Err(e) = &result {
+                        log::warn!("disliking {video_id}: {e:#}");
+                    }
+                    Resp::Disliked {
+                        video_id,
+                        skip_generation,
                         ok: result.is_ok(),
                     }
                 }

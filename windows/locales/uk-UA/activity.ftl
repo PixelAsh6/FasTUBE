@@ -38,3 +38,5 @@ status-skipped-track = Трек «{ $title }» пропущено: { $reason }
 status-track-failed = Не вдалося відтворити «{ $title }»: { $reason }
 status-track-from-device = Трек «{ $title }» підхоплено з іншого пристрою. Натисніть відтворення, щоб продовжити.
 status-track-disconnected = З’єднання перервалося під час «{ $title }». Натисніть відтворення, щоб продовжити.
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

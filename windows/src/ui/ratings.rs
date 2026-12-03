@@ -296,6 +296,59 @@ pub(super) fn like_gesture(
     }
 }
 
+/// The bar's thumbs-down: one click dislikes the playing song, another takes it back.
+/// Red while disliked, whatever the theme's accent.
+pub(super) fn player_button(
+    app: &mut App,
+    ui: &Ui,
+    rect: Rect,
+    track: &Track,
+    size: f32,
+    visible: bool,
+) {
+    let disliked = app.ratings.get(&track.id) == Some(SongRating::Dislike);
+    let name = if disliked {
+        crate::tr!("ui-remove-dislike")
+    } else {
+        crate::tr!("ui-dislike-song")
+    };
+    let resp = widgets::named(
+        ui.interact(rect, ui.scope_id().with("dislike"), egui::Sense::click()),
+        name,
+    )
+    .on_hover_text(name)
+    .on_hover_cursor(egui::CursorIcon::PointingHand);
+    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.15);
+    let a = theme::anim_bool(
+        ui.ctx(),
+        resp.id.with("show"),
+        visible || disliked || resp.has_focus(),
+        0.15,
+    );
+    ui.painter()
+        .circle_filled(rect.center(), rect.width() / 2.0, theme::glass(0.1 * h));
+    let color = if disliked {
+        theme::RED
+    } else {
+        theme::lerp_color(theme::text_dim(), theme::text(), h)
+    };
+    super::vector::dislike(
+        ui,
+        rect.center(),
+        size,
+        disliked,
+        theme::with_alpha(color, a),
+    );
+    widgets::focus_ring(ui, &resp, rect, rect.width() / 2.0);
+    if resp.clicked() {
+        app.actions.push(if disliked {
+            super::Action::RemoveDislike(track.id.clone())
+        } else {
+            super::Action::Dislike(track.clone())
+        });
+    }
+}
+
 pub(super) fn unlike_hint(ui: &Ui, response: &Response) {
     let ctx = ui.ctx();
     let layer = LayerId::new(Order::Tooltip, response.id.with("unlike-hint"));

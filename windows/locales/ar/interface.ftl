@@ -81,3 +81,4 @@ ui-custom-order = ترتيب مخصص
 ui-newest-first = الأحدث أولاً
 ui-oldest-first = الأقدم أولاً
 ui-recent = حديثة
+ui-dislike-song = Dislike song

@@ -38,3 +38,5 @@ status-skipped-track = Pominięto „{ $title }”: { $reason }
 status-track-failed = Nie można odtworzyć „{ $title }”: { $reason }
 status-track-from-device = Wznowiono „{ $title }” z innego urządzenia. Naciśnij Odtwórz, aby kontynuować.
 status-track-disconnected = Utracono połączenie podczas odtwarzania „{ $title }”. Naciśnij Odtwórz, aby kontynuować.
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

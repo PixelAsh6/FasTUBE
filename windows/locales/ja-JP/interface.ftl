@@ -81,3 +81,4 @@ ui-custom-order = カスタム順
 ui-newest-first = 新しい順
 ui-oldest-first = 古い順
 ui-recent = 最近
+ui-dislike-song = Dislike song

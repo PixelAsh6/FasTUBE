@@ -288,6 +288,7 @@ pub enum Action {
     /// Like (or unlike) a selection of songs.
     LikeMany(Vec<Track>, bool),
     RemoveLike(Track),
+    Dislike(Track),
     RemoveDislike(String),
     Share(Target),
     /// Keep a playlist at the top of the sidebar and Library › Playlists (true), or not.

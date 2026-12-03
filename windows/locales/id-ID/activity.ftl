@@ -38,3 +38,5 @@ status-skipped-track = “{ $title }” dilewati: { $reason }
 status-track-failed = Nggak bisa memutar “{ $title }”: { $reason }
 status-track-from-device = “{ $title }” dilanjutkan dari perangkat kamu yang lain. Tekan putar buat lanjut.
 status-track-disconnected = Koneksi putus saat memutar “{ $title }”. Tekan putar buat lanjut.
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

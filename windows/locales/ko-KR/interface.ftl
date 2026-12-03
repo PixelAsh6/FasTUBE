@@ -81,3 +81,4 @@ ui-custom-order = 맞춤주문
 ui-newest-first = 최신순
 ui-oldest-first = 오래된 것부터
 ui-recent = 최근
+ui-dislike-song = Dislike song

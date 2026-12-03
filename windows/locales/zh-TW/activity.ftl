@@ -38,3 +38,5 @@ status-skipped-track = 跳過“{ $title }”：{ $reason }
 status-track-failed = 無法播放「{ $title }」：{ $reason }
 status-track-from-device = 從您的其他裝置拾取了「{ $title }」。按播放繼續。
 status-track-disconnected = 播放「{ $title }」時失去連線。按播放繼續。
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

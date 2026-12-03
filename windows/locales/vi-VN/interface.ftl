@@ -81,3 +81,4 @@ ui-custom-order = Đơn hàng tùy chỉnh
 ui-newest-first = Mới nhất đầu tiên
 ui-oldest-first = Cũ nhất đầu tiên
 ui-recent = Gần đây
+ui-dislike-song = Dislike song

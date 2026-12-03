@@ -2628,7 +2628,19 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         .thumb_px
         .unwrap_or(full.height() - 26.0)
         .clamp(28.0, (full.height() - 12.0).max(28.0));
-    let song_tail = 80.0;
+    // The thumbs-down sits between the add-to-playlist button and the song's menu, and
+    // takes 36 px of tail while it's on. In a narrow window it folds away (the song's
+    // menu has Dislike too) unless the song is disliked: the red thumb is all that
+    // shows it, and the menu can't take it back.
+    let disliked = app
+        .playing_track()
+        .is_some_and(|t| app.ratings.get(&t.id) == Some(crate::ytm::SongRating::Dislike));
+    let show_dislike = app.logged_in
+        && app.rating_settings.player_button
+        && (song_middle
+            || disliked
+            || row.center().x - 141.0 - 32.0 - 116.0 - (row.left() + 30.0 + 15.0) >= 80.0);
+    let song_tail = if show_dislike { 116.0 } else { 80.0 };
     // How wide the longer of the title and byline really is, buttons excluded.
     let song_text = track.as_ref().map_or(0.0, |t| {
         let width = |s: String, font: egui::FontId| {
@@ -2926,7 +2938,15 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         let text_end = tr.right().max(ax).min(x + w);
         let lpos = pos2(text_end + 24.0, cy);
         let lr = Rect::from_center_size(lpos, Vec2::splat(36.0));
-        let kr = Rect::from_center_size(pos2(lpos.x + 34.0, cy), Vec2::splat(30.0));
+        let dpos = lpos + vec2(36.0, 0.0);
+        let dr = Rect::from_center_size(dpos, Vec2::splat(34.0));
+        if show_dislike {
+            super::ratings::player_button(app, ui, dr, t, 19.0, true);
+        }
+        let kr = Rect::from_center_size(
+            pos2(if show_dislike { dpos.x } else { lpos.x } + 34.0, cy),
+            Vec2::splat(30.0),
+        );
         if let (Some(slot), Some([a, r])) = (block_slot, chrome.track_block) {
             let block = Rect::from_min_max(
                 art.min - Vec2::splat(4.0),

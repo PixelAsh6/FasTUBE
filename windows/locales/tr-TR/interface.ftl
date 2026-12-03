@@ -81,3 +81,4 @@ ui-custom-order = Özel sipariş
 ui-newest-first = Önce en yeni
 ui-oldest-first = Önce en eski
 ui-recent = En Son
+ui-dislike-song = Dislike song

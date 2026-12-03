@@ -81,3 +81,4 @@ ui-custom-order = 客製訂單
 ui-newest-first = 最新的在前
 ui-oldest-first = 最舊的在前
 ui-recent = 最近
+ui-dislike-song = Dislike song

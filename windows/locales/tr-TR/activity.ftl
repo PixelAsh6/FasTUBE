@@ -38,3 +38,5 @@ status-skipped-track = “{ $title }” atlandı: { $reason }
 status-track-failed = “{ $title }” oynatılamıyor: { $reason }
 status-track-from-device = Diğer cihazınızdan “{ $title }”yi aldım. Devam etmek için oynat tuşuna basın.
 status-track-disconnected = “{ $title }” oynatılırken bağlantı kesildi. Devam etmek için oynat tuşuna basın.
+status-disliked = Disliked song
+status-dislike-failed = Couldn't dislike song

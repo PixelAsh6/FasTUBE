@@ -81,3 +81,4 @@ ui-custom-order = Свой порядок
 ui-newest-first = Сначала новые
 ui-oldest-first = Сначала старые
 ui-recent = Недавние
+ui-dislike-song = Dislike song

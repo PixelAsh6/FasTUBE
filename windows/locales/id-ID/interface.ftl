@@ -81,3 +81,4 @@ ui-custom-order = Urutan kustom
 ui-newest-first = Terbaru dulu
 ui-oldest-first = Terlama dulu
 ui-recent = Baru-baru ini
+ui-dislike-song = Dislike song

@@ -81,3 +81,4 @@ ui-custom-order = Eigen volgorde
 ui-newest-first = Nieuwste eerst
 ui-oldest-first = Oudste eerst
 ui-recent = Recent
+ui-dislike-song = Dislike song

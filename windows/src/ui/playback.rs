@@ -994,6 +994,36 @@ impl App {
         self.backend.request(Req::Segments { video_id });
     }
 
+    /// The song playing was just disliked: past it, the way music.youtube.com moves on
+    /// (the "skip disliked" setting). A guest in a jam follows the host, who does it.
+    pub(super) fn skip_disliked(&mut self) {
+        if self.jam.guest() {
+            return;
+        }
+        let generation = self.generation;
+        // With just this track in the queue, Repeat all would play it again.
+        if self.queue.repeat != Repeat::All
+            || self.queue.tracks.len() > 1
+            || self.queue.fill.is_some()
+        {
+            self.next();
+        }
+        if self.generation == generation {
+            // Nothing to advance to yet: stop this one without it counting as heard,
+            // and carry on if more of the playlist or an autoplay queue arrives.
+            self.clear_staged();
+            self.generation = self.alloc_generation();
+            self.audio
+                .status
+                .wanted_gen
+                .store(self.generation, Ordering::Relaxed);
+            self.audio.send(AudioCmd::Stop);
+            self.buffering = false;
+            self.seek_drag = None;
+            self.resume_at = Some(Duration::ZERO);
+        }
+    }
+
     /// Jump over a SponsorBlock segment once playback is inside it; one that runs to the
     /// end finishes the song. A guest in a jam follows the host, who does the skipping.
     pub(super) fn skip_segments(&mut self, ctx: &egui::Context, now: f64) {
