@@ -1738,76 +1738,76 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                         ui, find, selection, page, tracks, &c.sorts, busy, sorting, acts, false,
                     );
                 }
-                // A normal gap under the pill row, then the text block: the column is
-                // laid from its bottom, so the title block sits low beside the art
-                // instead of floating at the top of a tall gap.
+                // The column is laid from its bottom: the pill row first, at the art's
+                // bottom edge, then the text block stacked above it - so the label,
+                // title and byline sit low beside the art and the column's leftover
+                // height stays at the top, not between the text and the pills. Laid
+                // from the bottom means drawn in the reverse of the reading order.
                 ui.add_space(16.0);
-                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                    ui.set_max_width(full.min(760.0));
-                    let kind = if is_album {
-                        tr!("ui-album")
-                    } else if c.is_show() {
-                        tr!("ui-podcast")
-                    } else {
-                        tr!("transfer-playlist")
-                    };
-                    ui.label(
-                        RichText::new(kind.to_uppercase())
-                            .font(theme::semibold(12.0))
-                            .color(theme::text_dim()),
-                    );
-                    ui.label(
-                        RichText::new(&c.title)
-                            .font(theme::weighted(
-                                look.app.header_title_weight,
-                                look.app.header_title_px,
-                            ))
-                            .color(theme::text()),
-                    );
-                    ui.add_space(2.0);
-                    let (r, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-                    // One line, the header's look: the creator, then the count of what
-                    // the list really holds, then its length. YouTube's own count said
-                    // it twice, and differently until every page had loaded.
-                    let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
-                    let byline = if tracks.is_empty() {
-                        c.byline()
-                    } else {
-                        format!(
-                            "{} • {} • {}",
-                            c.subtitle,
-                            c.item_count(tracks.len() as u64),
-                            tr!("transfer-minutes", count = total / 60)
-                        )
-                    };
-                    widgets::linked_text(
+                ui.set_max_width(full.min(760.0));
+                if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                    let trimmed = d.trim();
+                    let g = widgets::galley_wrapped(
                         ui,
-                        r.min,
-                        &byline,
-                        &c.artists,
-                        theme::regular(15.0),
+                        trimmed,
+                        theme::regular(13.5),
                         theme::text_dim(),
-                        r.width(),
-                        acts,
+                        ui.available_width(),
+                        2,
                     );
-                    if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
-                        ui.add_space(6.0);
-                        let trimmed = d.trim();
-                        let g = widgets::galley_wrapped(
-                            ui,
-                            trimmed,
-                            theme::regular(13.5),
-                            theme::text_dim(),
-                            ui.available_width(),
-                            2,
-                        );
-                        let resp = ui.label(g.clone());
-                        if widgets::is_elided(&g, trimmed) {
-                            resp.on_hover_text(trimmed);
-                        }
+                    let resp = ui.label(g.clone());
+                    if widgets::is_elided(&g, trimmed) {
+                        resp.on_hover_text(trimmed);
                     }
-                });
+                    ui.add_space(6.0);
+                }
+                let (r, _) =
+                    ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+                // One line, the header's look: the creator, then the count of what
+                // the list really holds, then its length. YouTube's own count said
+                // it twice, and differently until every page had loaded.
+                let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
+                let byline = if tracks.is_empty() {
+                    c.byline()
+                } else {
+                    format!(
+                        "{} • {} • {}",
+                        c.subtitle,
+                        c.item_count(tracks.len() as u64),
+                        tr!("transfer-minutes", count = total / 60)
+                    )
+                };
+                widgets::linked_text(
+                    ui,
+                    r.min,
+                    &byline,
+                    &c.artists,
+                    theme::regular(15.0),
+                    theme::text_dim(),
+                    r.width(),
+                    acts,
+                );
+                ui.add_space(2.0);
+                ui.label(
+                    RichText::new(&c.title)
+                        .font(theme::weighted(
+                            look.app.header_title_weight,
+                            look.app.header_title_px,
+                        ))
+                        .color(theme::text()),
+                );
+                let kind = if is_album {
+                    tr!("ui-album")
+                } else if c.is_show() {
+                    tr!("ui-podcast")
+                } else {
+                    tr!("transfer-playlist")
+                };
+                ui.label(
+                    RichText::new(kind.to_uppercase())
+                        .font(theme::semibold(12.0))
+                        .color(theme::text_dim()),
+                );
             },
         );
     });
