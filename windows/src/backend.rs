@@ -633,11 +633,14 @@ pub enum Resp {
         id: String,
         pic: Option<crate::discord::Badge>,
     },
-    /// Romanization/translation for one source's lines, arriving after them.
+    /// Romanization/translation for one source's lines, arriving after them. The skip
+    /// list rides along so a stale answer (asked before the listener changed it) can be
+    /// told apart from the one still wanted.
     LyricsExtras {
         video_id: String,
         source: String,
         target: String,
+        skip: Vec<String>,
         extras: crate::translate::Extras,
     },
     /// `None`: there's no cover to take colours from (the song has none, or it couldn't
@@ -1737,6 +1740,7 @@ impl Backend {
                         video_id,
                         source,
                         target,
+                        skip,
                         extras,
                     }
                 }

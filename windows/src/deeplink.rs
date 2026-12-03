@@ -323,7 +323,7 @@ mod win {
     use std::io::Write;
 
     use windows::Win32::Foundation::{
-        CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, HANDLE,
+        CloseHandle, E_ACCESSDENIED, ERROR_ALREADY_EXISTS, ERROR_PIPE_CONNECTED, HANDLE,
     };
     use windows::Win32::Storage::FileSystem::{
         FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_INBOUND, ReadFile,
@@ -354,6 +354,11 @@ mod win {
                 let _ = handle;
                 windows::core::Error::from_thread().code() != ERROR_ALREADY_EXISTS.to_hresult()
             }
+            // An existing mutex can refuse us the handle rather than answer
+            // "already exists": one held by a copy running at a higher integrity
+            // level answers ACCESS_DENIED to a plain one. That's still another
+            // copy of the app, not a free launch.
+            Err(e) if e.code() == E_ACCESSDENIED => false,
             Err(_) => true, // couldn't even ask: take the launch rather than lose it
         }
     }

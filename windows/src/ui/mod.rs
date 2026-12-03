@@ -855,7 +855,13 @@ pub struct App {
     /// Every source's lyrics for the current song (by video ID).
     lyrics: Option<(String, LyricsSet)>,
     /// Romanization/translation for one source's lines: (video ID, source key, language, extras).
-    lyrics_extras: Option<(String, String, String, crate::translate::Extras)>,
+    lyrics_extras: Option<(
+        String,
+        String,
+        String,
+        Vec<String>,
+        crate::translate::Extras,
+    )>,
     /// The extras last asked for, so each is requested once.
     extras_asked: Option<(String, String, String, Vec<String>)>,
     show_roman: bool,

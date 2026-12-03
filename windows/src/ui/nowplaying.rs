@@ -4355,13 +4355,22 @@ fn decorations<'a>(
     show_roman: bool,
     show_trans: bool,
     target: &'a str,
-    extras: Option<&'a (String, String, String, crate::translate::Extras)>,
+    skip: &[String],
+    extras: Option<&'a (
+        String,
+        String,
+        String,
+        Vec<String>,
+        crate::translate::Extras,
+    )>,
     id: &str,
     lyrics: &'a Lyrics,
 ) -> (Vec<Option<karaoke::Roman<'a>>>, Vec<Option<&'a str>>) {
     let extras = extras
-        .filter(|(v, s, t, _)| v == id && s == lyrics.provider.key() && t == target)
-        .map(|(_, _, _, e)| e);
+        .filter(|(v, s, t, k, _)| {
+            v == id && s == lyrics.provider.key() && t == target && *k == skip
+        })
+        .map(|(_, _, _, _, e)| e);
     let same = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
     let roman = lyrics
         .lines
@@ -4427,6 +4436,7 @@ fn synced(
         app.show_roman,
         app.show_trans,
         &app.lyric_prefs.target,
+        &app.lyric_prefs.no_translate,
         app.lyrics_extras.as_ref(),
         id,
         lyrics,

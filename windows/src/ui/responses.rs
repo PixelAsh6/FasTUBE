@@ -479,10 +479,22 @@ impl App {
                 video_id,
                 source,
                 target,
+                skip,
                 extras,
             } => {
-                if self.playing_id() == Some(video_id.as_str()) {
-                    self.lyrics_extras = Some((video_id, source, target, extras));
+                // An answer for a wish the listener has since changed (the skip list
+                // edited while a slow one was in flight) goes unread: the next frame
+                // asks again for what's wanted now.
+                let asked = (
+                    video_id.clone(),
+                    source.clone(),
+                    target.clone(),
+                    skip.clone(),
+                );
+                if self.playing_id() == Some(video_id.as_str())
+                    && self.extras_asked.as_ref() == Some(&asked)
+                {
+                    self.lyrics_extras = Some((video_id, source, target, skip, extras));
                 }
             }
             Resp::Art { key, art } => {

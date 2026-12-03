@@ -559,9 +559,13 @@ fn sort_options(page: &Page) -> Vec<(Sort, &'static str)> {
 /// A list's Sort button, with its orders in a menu. Away while the list is still coming in.
 fn sort_pill(ui: &mut Ui, find: &mut ListFind, page: &Page) {
     let options = sort_options(page);
-    if options.is_empty() || find.holding(page) {
+    if options.is_empty() {
         return;
     }
+    // The list still coming in keeps its own order (a sort of a half-loaded list would
+    // strand the songs still on their way), so the pill waits here but disabled, not
+    // popping in late after the pages have landed.
+    let held = find.holding(page);
     let now = find.sort(page);
     let label = match options
         .iter()
@@ -570,7 +574,9 @@ fn sort_pill(ui: &mut Ui, find: &mut ListFind, page: &Page) {
         Some((_, name)) => tr!("ui-sort-by", name = *name),
         None => crate::tr!("ui-sort").to_owned(),
     };
-    let resp = pill(ui, &label, None, false);
+    let resp = ui
+        .add_enabled_ui(!held, |ui| pill(ui, &label, None, false))
+        .inner;
     widgets::menu_popup(&resp).show(|ui| {
         widgets::menu_body(ui, 190.0);
         for (s, name) in options {
@@ -594,11 +600,9 @@ fn saved_sort_pill(
     sorting: bool,
     acts: &mut Vec<Action>,
 ) {
-    if find.holding(page) {
-        return;
-    }
+    let held = find.holding(page);
     // It comes in the order picked here: none of the app's own sorts on top.
-    if find.sort(page) != Sort::Default {
+    if !held && find.sort(page) != Sort::Default {
         find.set_sort(page, Sort::Default);
     }
     // One sort at a time: what's ticked is stale until the playlist has loaded again.
@@ -608,7 +612,7 @@ fn saved_sort_pill(
         None => crate::tr!("ui-sort").to_owned(),
     };
     let resp = ui
-        .add_enabled_ui(!busy, |ui| pill(ui, &label, None, false))
+        .add_enabled_ui(!busy && !held, |ui| pill(ui, &label, None, false))
         .inner;
     widgets::menu_popup(&resp).show(|ui| {
         widgets::menu_body(ui, 190.0);
@@ -1560,85 +1564,15 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         paint_cover(ui, img, &c.thumbs, theme::card_radius() + 2.0, 1.0);
         widgets::download_veil(ui, img, theme::card_radius() + 2.0, id);
         ui.add_space(26.0);
-        // The text and the tools live in a column as tall as the art, with the
-        // pill row pushed to its bottom edge: level with the art's bottom.
+        // The text and the tools live in a column as tall as the art, laid from its
+        // bottom: the pill row sits level with the art's bottom edge and the text
+        // hangs under the top of the column, so the title block sits low beside the
+        // art instead of floating at the top of a tall gap.
         ui.allocate_ui_with_layout(
             vec2(ui.available_width(), 232.0),
-            egui::Layout::top_down(egui::Align::Min),
+            egui::Layout::bottom_up(egui::Align::Min),
             |ui| {
                 let full = ui.available_width();
-                ui.vertical(|ui| {
-                    ui.add_space(24.0);
-                    ui.set_max_width(full.min(760.0));
-                    let kind = if is_album {
-                        tr!("ui-album")
-                    } else if c.is_show() {
-                        tr!("ui-podcast")
-                    } else {
-                        tr!("transfer-playlist")
-                    };
-                    ui.label(
-                        RichText::new(kind.to_uppercase())
-                            .font(theme::semibold(12.0))
-                            .color(theme::text_dim()),
-                    );
-                    ui.label(
-                        RichText::new(&c.title)
-                            .font(theme::weighted(
-                                look.app.header_title_weight,
-                                look.app.header_title_px,
-                            ))
-                            .color(theme::text()),
-                    );
-                    ui.add_space(2.0);
-                    let (r, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-                    // One line, the header's look: the creator, then the count of what
-                    // the list really holds, then its length. YouTube's own count said
-                    // it twice, and differently until every page had loaded.
-                    let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
-                    let byline = if tracks.is_empty() {
-                        c.byline()
-                    } else {
-                        format!(
-                            "{} • {} • {}",
-                            c.subtitle,
-                            c.item_count(tracks.len() as u64),
-                            tr!("transfer-minutes", count = total / 60)
-                        )
-                    };
-                    widgets::linked_text(
-                        ui,
-                        r.min,
-                        &byline,
-                        &c.artists,
-                        theme::regular(15.0),
-                        theme::text_dim(),
-                        r.width(),
-                        acts,
-                    );
-                    if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
-                        ui.add_space(6.0);
-                        let trimmed = d.trim();
-                        let g = widgets::galley_wrapped(
-                            ui,
-                            trimmed,
-                            theme::regular(13.5),
-                            theme::text_dim(),
-                            ui.available_width(),
-                            2,
-                        );
-                        let resp = ui.label(g.clone());
-                        if widgets::is_elided(&g, trimmed) {
-                            resp.on_hover_text(trimmed);
-                        }
-                    }
-                });
-                // The rest of the art's height goes between the text and the tools,
-                // so the tools sit at the column's bottom: level with the art's
-                // bottom edge (the tools take 38, plus the row's spacing).
-                let used = ui.min_rect().height();
-                ui.add_space((232.0 - 48.0 - used).max(0.0));
                 let tools_w = super::find::BOX_W + if is_album { 0.0 } else { SORT_W };
                 // Beside, like the albums: Sort then the find box against the row's
                 // right edge. A narrow window wraps the pills under, not the tools.
@@ -1804,6 +1738,76 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
                         ui, find, selection, page, tracks, &c.sorts, busy, sorting, acts, false,
                     );
                 }
+                // A normal gap under the pill row, then the text block: the column is
+                // laid from its bottom, so the title block sits low beside the art
+                // instead of floating at the top of a tall gap.
+                ui.add_space(16.0);
+                ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                    ui.set_max_width(full.min(760.0));
+                    let kind = if is_album {
+                        tr!("ui-album")
+                    } else if c.is_show() {
+                        tr!("ui-podcast")
+                    } else {
+                        tr!("transfer-playlist")
+                    };
+                    ui.label(
+                        RichText::new(kind.to_uppercase())
+                            .font(theme::semibold(12.0))
+                            .color(theme::text_dim()),
+                    );
+                    ui.label(
+                        RichText::new(&c.title)
+                            .font(theme::weighted(
+                                look.app.header_title_weight,
+                                look.app.header_title_px,
+                            ))
+                            .color(theme::text()),
+                    );
+                    ui.add_space(2.0);
+                    let (r, _) =
+                        ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+                    // One line, the header's look: the creator, then the count of what
+                    // the list really holds, then its length. YouTube's own count said
+                    // it twice, and differently until every page had loaded.
+                    let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
+                    let byline = if tracks.is_empty() {
+                        c.byline()
+                    } else {
+                        format!(
+                            "{} • {} • {}",
+                            c.subtitle,
+                            c.item_count(tracks.len() as u64),
+                            tr!("transfer-minutes", count = total / 60)
+                        )
+                    };
+                    widgets::linked_text(
+                        ui,
+                        r.min,
+                        &byline,
+                        &c.artists,
+                        theme::regular(15.0),
+                        theme::text_dim(),
+                        r.width(),
+                        acts,
+                    );
+                    if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                        ui.add_space(6.0);
+                        let trimmed = d.trim();
+                        let g = widgets::galley_wrapped(
+                            ui,
+                            trimmed,
+                            theme::regular(13.5),
+                            theme::text_dim(),
+                            ui.available_width(),
+                            2,
+                        );
+                        let resp = ui.label(g.clone());
+                        if widgets::is_elided(&g, trimmed) {
+                            resp.on_hover_text(trimmed);
+                        }
+                    }
+                });
             },
         );
     });
