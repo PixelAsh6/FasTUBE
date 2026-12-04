@@ -116,7 +116,9 @@ fn main() -> eframe::Result {
     // One copy per user, whatever launched us. Another copy running = hand it the
     // link (or just the window) and leave; its pipe may be between clients or it
     // may still be starting, so the handover gets a few seconds before this copy
-    // carries on alone.
+    // carries on alone. The claim is Windows' alone (a named mutex there): the
+    // other platforms keep the old behaviour of running a second copy.
+    #[cfg(windows)]
     if !deeplink::claim_single_instance() {
         for _ in 0..12 {
             let handed = match &join_at_start {
@@ -132,7 +134,9 @@ fn main() -> eframe::Result {
         if let Some(code) = &join_at_start {
             deeplink::push(code.clone());
         }
-    } else if let Some(code) = &join_at_start {
+    }
+    #[cfg(not(windows))]
+    if let Some(code) = &join_at_start {
         deeplink::push(code.clone());
     }
     init_logging();
