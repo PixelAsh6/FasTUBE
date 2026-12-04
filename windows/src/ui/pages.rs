@@ -463,12 +463,14 @@ fn find_box_right(
         false,
         &mut Vec::new(),
         true,
+        true,
     );
 }
 
 /// The Sort button, then the find box; `right`: against the right edge of the row. Your own
 /// playlist (`saved` has its orders) gets YouTube Music's Sort, the rest the app's own;
-/// `busy`: it can't be sorted for now; `sorting`: because a sort of it is under way.
+/// `busy`: it can't be sorted for now; `sorting`: because a sort of it is under way;
+/// `with_sort`: false leaves out the Sort button, for a row too narrow to hold it.
 #[allow(clippy::too_many_arguments)]
 fn find_tools(
     ui: &mut Ui,
@@ -481,6 +483,7 @@ fn find_tools(
     sorting: bool,
     acts: &mut Vec<Action>,
     right: bool,
+    with_sort: bool,
 ) {
     let layout = if right {
         egui::Layout::right_to_left(egui::Align::Center)
@@ -493,11 +496,13 @@ fn find_tools(
         if right {
             find_field(ui, find, sel, page, tracks);
         }
-        match page {
-            Page::Playlist(id) if !saved.is_empty() => {
-                saved_sort_pill(ui, find, page, id, saved, busy, sorting, acts)
+        if with_sort {
+            match page {
+                Page::Playlist(id) if !saved.is_empty() => {
+                    saved_sort_pill(ui, find, page, id, saved, busy, sorting, acts)
+                }
+                _ => sort_pill(ui, find, page),
             }
-            _ => sort_pill(ui, find, page),
         }
         if !right {
             find_field(ui, find, sel, page, tracks);
@@ -1546,271 +1551,284 @@ fn collection(app: &mut App, ui: &mut Ui, id: &str, now: f64) {
         }
     }
     ui.add_space(18.0);
-    ui.horizontal_top(|ui| {
-        let (img, img_resp) = ui.allocate_exact_size(Vec2::splat(232.0), Sense::hover());
-        let img = if look.app.header_art_hover != 1.0 {
-            Rect::from_center_size(
-                img.center(),
-                img.size()
-                    * (1.0
-                        + (look.app.header_art_hover - 1.0)
-                            * theme::anim_bool(ui.ctx(), "header-art-h", img_resp.hovered(), 0.2)),
-            )
-        } else {
-            img
-        };
-        let [sy, sb, sa] = look.app.header_art_shadow.unwrap_or([0.0, 40.0, 0.5]);
-        widgets::soft_shadow(ui, img.translate(vec2(0.0, sy)), 10.0, sb, sa);
-        paint_cover(ui, img, &c.thumbs, theme::card_radius() + 2.0, 1.0);
-        widgets::download_veil(ui, img, theme::card_radius() + 2.0, id);
-        ui.add_space(26.0);
-        // The text and the tools live in a column as tall as the art, laid from its
-        // bottom: the pill row sits level with the art's bottom edge and the text
-        // hangs under the top of the column, so the title block sits low beside the
-        // art instead of floating at the top of a tall gap.
-        ui.allocate_ui_with_layout(
-            vec2(ui.available_width(), 232.0),
-            egui::Layout::bottom_up(egui::Align::Min),
-            |ui| {
-                let full = ui.available_width();
-                let tools_w = super::find::BOX_W + if is_album { 0.0 } else { SORT_W };
-                // Beside, like the albums: Sort then the find box against the row's
-                // right edge. A narrow window wraps the pills under, not the tools.
-                let beside = true;
-                let page = &app.page;
-                let (selection, find) = (&mut app.selection, &mut app.find);
-                ui.horizontal(|ui| {
-                    let width = if beside { full - tools_w - 16.0 } else { full };
-                    ui.allocate_ui_with_layout(
-                        vec2(width, 38.0),
-                        egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                        |ui| {
-                            ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
-                            let target = if is_album {
-                                Target::Album(id.to_owned())
-                            } else {
-                                Target::Playlist(id.to_owned())
-                            };
-                            play_pill(ui, acts, &target, tracks, find, page);
-                            if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false)
-                                .clicked()
-                                && !tracks.is_empty()
-                            {
-                                acts.push(Action::Shuffle(tracks.clone()));
-                            }
-                            if let Some(first) = tracks.first()
-                                && pill(ui, crate::tr!("ui-radio"), Some(icon::RADIO), false)
-                                    .clicked()
-                            {
-                                acts.push(Action::Radio(first.clone()));
-                            }
-                            if !tracks.is_empty() {
-                                select_pill(ui, selection, page);
-                            }
-                            // Liked Music and Episodes for later are the account's own lists: they can't be
-                            // saved, removed, edited or deleted.
-                            let auto = matches!(id, "LM" | "SE");
-                            if app.logged_in && !auto {
-                                let saved = app.library.as_ref().is_some_and(|l| {
-                                    let cards = if is_album { &l.albums } else { &l.playlists };
-                                    cards.iter().any(|card| card.target == target)
-                                });
-                                // Saving only applies to someone else's playlist or an album.
-                                let save_id = if is_album {
-                                    c.save_id.clone()
-                                } else {
-                                    (!c.owned).then(|| id.to_owned())
-                                };
-                                if let Some(save_id) = save_id
-                                    && pill(
-                                        ui,
-                                        if saved {
-                                            crate::tr!("ui-remove-library")
-                                        } else {
-                                            crate::tr!("ui-save-library")
-                                        },
-                                        None,
-                                        false,
-                                    )
-                                    .clicked()
-                                {
-                                    acts.push(Action::SaveCollection(save_id, !saved));
-                                }
-                            }
-                            if let Some((.., true)) = run {
-                                // Cancelled: the songs on their way finish first.
-                                pill(ui, crate::tr!("ui-stopping"), None, false);
-                            } else if let Some((done, total, _)) = run {
-                                if pill(
-                                    ui,
-                                    &tr!("ui-download-progress", done = done, total = total),
-                                    Some(icon::X),
-                                    false,
-                                )
-                                .on_hover_text(crate::tr!("ui-cancel-download"))
-                                .clicked()
-                                {
-                                    acts.push(Action::CancelDownload(id.to_owned()));
-                                }
-                            } else if downloaded {
-                                let tip = if c.is_show() {
-                                    tr!("ui-all-episodes-downloaded")
-                                } else {
-                                    tr!("ui-all-downloaded")
-                                };
-                                pill(ui, crate::tr!("ui-downloaded"), Some(icon::CHECK), false)
-                                    .on_hover_text(tip);
-                            } else if !tracks.is_empty()
-                                && pill(
-                                    ui,
-                                    crate::tr!("settings-download"),
-                                    Some(icon::DOWNLOAD),
-                                    false,
-                                )
-                                .clicked()
-                            {
-                                // A whole list goes as it is; a partial one is fetched in full by the backend.
-                                acts.push(Action::DownloadMany(
-                                    Some(target.clone()),
-                                    c.title.clone(),
-                                    o.complete.then(|| tracks.clone()),
-                                ));
-                            }
-                            // Only your own playlists can be edited or deleted (mixes and others' playlists can't).
-                            let own = app.logged_in && !auto && !is_album && c.owned;
-                            let more = widgets::more_pill(ui, crate::tr!("ui-more-options"));
-                            widgets::menu_popup(&more).show(|ui| {
-                                widgets::menu_body(ui, 190.0);
-                                if super::actions::shareable(&target)
-                                    && widgets::menu_action(
-                                        ui,
-                                        Some(icon::LINK),
-                                        crate::tr!("ui-share"),
-                                    )
-                                {
-                                    acts.push(Action::Share(target.clone()));
-                                }
-                                if (crate::downloads::has_list_folder(id)
-                                    || crate::downloads::any_listed(tracks))
-                                    && widgets::menu_action(
-                                        ui,
-                                        Some(icon::FOLDER_OPEN),
-                                        tr!("widget-show-in-folder"),
-                                    )
-                                {
-                                    crate::downloads::show_list(id, tracks);
-                                }
-                                if own {
-                                    if widgets::menu_action(
-                                        ui,
-                                        Some(icon::SETTINGS),
-                                        crate::tr!("ui-edit"),
-                                    ) {
-                                        acts.push(Action::EditPlaylist);
-                                    }
-                                    if widgets::menu_action(
-                                        ui,
-                                        Some(icon::USERS),
-                                        crate::tr!("ui-collaborate"),
-                                    ) {
-                                        acts.push(Action::Collaborate);
-                                    }
-                                    if widgets::menu_action(
-                                        ui,
-                                        Some(icon::TRASH_2),
-                                        crate::tr!("ui-delete"),
-                                    ) {
-                                        acts.push(Action::DeletePlaylist);
-                                    }
-                                }
-                            });
-                        },
-                    );
-                    if beside {
-                        find_tools(
-                            ui, find, selection, page, tracks, &c.sorts, busy, sorting, acts, true,
-                        );
+    // The header is one row, laid out by hand: the art on the left, the text and the
+    // tools in a column on the right. The tools' row sits on the art's bottom edge,
+    // and the text above it - so the pills never sit under the art, and never wrap
+    // into a second row, whatever the window's size. One scope for the whole header:
+    // a nested one would move the page's cursor twice.
+    let art_side = 232.0;
+    let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), art_side));
+    ui.scope_builder(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+        |ui| {
+            let img = Rect::from_min_size(row.min, Vec2::splat(art_side));
+            let img_resp = ui.interact(img, ui.make_persistent_id(("art", id)), Sense::hover());
+            let img = if look.app.header_art_hover != 1.0 {
+                Rect::from_center_size(
+                    img.center(),
+                    img.size()
+                        * (1.0
+                            + (look.app.header_art_hover - 1.0)
+                                * theme::anim_bool(
+                                    ui.ctx(),
+                                    "header-art-h",
+                                    img_resp.hovered(),
+                                    0.2,
+                                )),
+                )
+            } else {
+                img
+            };
+            let [sy, sb, sa] = look.app.header_art_shadow.unwrap_or([0.0, 40.0, 0.5]);
+            widgets::soft_shadow(ui, img.translate(vec2(0.0, sy)), 10.0, sb, sa);
+            paint_cover(ui, img, &c.thumbs, theme::card_radius() + 2.0, 1.0);
+            widgets::download_veil(ui, img, theme::card_radius() + 2.0, id);
+            // The column beside the art: as wide as the page, as tall as the art.
+            let col = Rect::from_min_max(
+                pos2(img.right() + 26.0, row.top()),
+                pos2(row.right(), row.bottom()),
+            );
+            // The find box takes the room it is given, up to its own width; the Sort
+            // button sits before it. A row too narrow for both leaves the Sort out.
+            let tools_w = super::find::BOX_W + if is_album { 0.0 } else { SORT_W };
+            let with_sort = col.width() > tools_w + 220.0;
+            let page = &app.page;
+            let (selection, find) = (&mut app.selection, &mut app.find);
+            let target = if is_album {
+                Target::Album(id.to_owned())
+            } else {
+                Target::Playlist(id.to_owned())
+            };
+            // The tools' row: on the art's bottom edge, one row however narrow the
+            // window is. The action pills take what they need; the Sort and find box
+            // sit against the right edge, and the gap between them takes the rest.
+            let tools_row = Rect::from_min_max(
+                pos2(col.left(), col.bottom() - 38.0),
+                pos2(col.right(), col.bottom()),
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(tools_row)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+                |ui| {
+                    ui.spacing_mut().item_spacing = vec2(10.0, 10.0);
+                    play_pill(ui, acts, &target, tracks, find, page);
+                    if pill(ui, crate::tr!("ui-shuffle"), Some(icon::SHUFFLE), false).clicked()
+                        && !tracks.is_empty()
+                    {
+                        acts.push(Action::Shuffle(tracks.clone()));
                     }
-                });
-                if !beside {
-                    ui.add_space(10.0);
+                    if let Some(first) = tracks.first()
+                        && pill(ui, crate::tr!("ui-radio"), Some(icon::RADIO), false).clicked()
+                    {
+                        acts.push(Action::Radio(first.clone()));
+                    }
+                    if !tracks.is_empty() {
+                        select_pill(ui, selection, page);
+                    }
+                    // Liked Music and Episodes for later are the account's own lists: they can't be
+                    // saved, removed, edited or deleted.
+                    let auto = matches!(id, "LM" | "SE");
+                    if app.logged_in && !auto {
+                        let saved = app.library.as_ref().is_some_and(|l| {
+                            let cards = if is_album { &l.albums } else { &l.playlists };
+                            cards.iter().any(|card| card.target == target)
+                        });
+                        // Saving only applies to someone else's playlist or an album.
+                        let save_id = if is_album {
+                            c.save_id.clone()
+                        } else {
+                            (!c.owned).then(|| id.to_owned())
+                        };
+                        if let Some(save_id) = save_id
+                            && pill(
+                                ui,
+                                if saved {
+                                    crate::tr!("ui-remove-library")
+                                } else {
+                                    crate::tr!("ui-save-library")
+                                },
+                                None,
+                                false,
+                            )
+                            .clicked()
+                        {
+                            acts.push(Action::SaveCollection(save_id, !saved));
+                        }
+                    }
+                    if let Some((.., true)) = run {
+                        // Cancelled: the songs on their way finish first.
+                        pill(ui, crate::tr!("ui-stopping"), None, false);
+                    } else if let Some((done, total, _)) = run {
+                        if pill(
+                            ui,
+                            &tr!("ui-download-progress", done = done, total = total),
+                            Some(icon::X),
+                            false,
+                        )
+                        .on_hover_text(crate::tr!("ui-cancel-download"))
+                        .clicked()
+                        {
+                            acts.push(Action::CancelDownload(id.to_owned()));
+                        }
+                    } else if downloaded {
+                        let tip = if c.is_show() {
+                            tr!("ui-all-episodes-downloaded")
+                        } else {
+                            tr!("ui-all-downloaded")
+                        };
+                        pill(ui, crate::tr!("ui-downloaded"), Some(icon::CHECK), false)
+                            .on_hover_text(tip);
+                    } else if !tracks.is_empty()
+                        && pill(
+                            ui,
+                            crate::tr!("settings-download"),
+                            Some(icon::DOWNLOAD),
+                            false,
+                        )
+                        .clicked()
+                    {
+                        // A whole list goes as it is; a partial one is fetched in full by the backend.
+                        acts.push(Action::DownloadMany(
+                            Some(target.clone()),
+                            c.title.clone(),
+                            o.complete.then(|| tracks.clone()),
+                        ));
+                    }
+                    // Only your own playlists can be edited or deleted (mixes and others' playlists can't).
+                    let own = app.logged_in && !auto && !is_album && c.owned;
+                    let more = widgets::more_pill(ui, crate::tr!("ui-more-options"));
+                    widgets::menu_popup(&more).show(|ui| {
+                        widgets::menu_body(ui, 190.0);
+                        if super::actions::shareable(&target)
+                            && widgets::menu_action(ui, Some(icon::LINK), crate::tr!("ui-share"))
+                        {
+                            acts.push(Action::Share(target.clone()));
+                        }
+                        if (crate::downloads::has_list_folder(id)
+                            || crate::downloads::any_listed(tracks))
+                            && widgets::menu_action(
+                                ui,
+                                Some(icon::FOLDER_OPEN),
+                                tr!("widget-show-in-folder"),
+                            )
+                        {
+                            crate::downloads::show_list(id, tracks);
+                        }
+                        if own {
+                            if widgets::menu_action(ui, Some(icon::SETTINGS), crate::tr!("ui-edit"))
+                            {
+                                acts.push(Action::EditPlaylist);
+                            }
+                            if widgets::menu_action(
+                                ui,
+                                Some(icon::USERS),
+                                crate::tr!("ui-collaborate"),
+                            ) {
+                                acts.push(Action::Collaborate);
+                            }
+                            if widgets::menu_action(
+                                ui,
+                                Some(icon::TRASH_2),
+                                crate::tr!("ui-delete"),
+                            ) {
+                                acts.push(Action::DeletePlaylist);
+                            }
+                        }
+                    });
+                    // The Sort button and the find box, against the right edge. The room
+                    // between the pills and them takes the rest of the row; the find box
+                    // shrinks to what is left, so the row never wraps into a second one.
+                    let rest = ui.available_width() - tools_w;
+                    if rest > 8.0 {
+                        ui.add_space(rest);
+                    }
                     find_tools(
-                        ui, find, selection, page, tracks, &c.sorts, busy, sorting, acts, false,
+                        ui, find, selection, page, tracks, &c.sorts, busy, sorting, acts, true,
+                        with_sort,
                     );
-                }
-                // The column is laid from its bottom: the pill row first, at the art's
-                // bottom edge, then the text block stacked above it - so the label,
-                // title and byline sit low beside the art and the column's leftover
-                // height stays at the top, not between the text and the pills. Laid
-                // from the bottom means drawn in the reverse of the reading order.
-                ui.add_space(16.0);
-                ui.set_max_width(full.min(760.0));
-                if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
-                    let trimmed = d.trim();
-                    let g = widgets::galley_wrapped(
+                },
+            );
+            // The text above the tools' row: the kind, the title and the byline, each
+            // at its own line, so the block sits low beside the art.
+            let text_col = Rect::from_min_max(
+                pos2(col.left(), col.top()),
+                pos2(col.right(), tools_row.top() - 14.0),
+            );
+            ui.scope_builder(
+                egui::UiBuilder::new()
+                    .max_rect(text_col)
+                    .layout(egui::Layout::bottom_up(egui::Align::Min)),
+                |ui| {
+                    let width = ui.available_width().min(760.0);
+                    // Drawn from the bottom up: the byline, then the title, then the kind.
+                    let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
+                    let byline = if tracks.is_empty() {
+                        c.byline()
+                    } else {
+                        format!(
+                            "{} • {} • {}",
+                            c.subtitle,
+                            c.item_count(tracks.len() as u64),
+                            tr!("transfer-minutes", count = total / 60)
+                        )
+                    };
+                    let (r, _) = ui.allocate_exact_size(vec2(width, 20.0), Sense::hover());
+                    // One line, the header's look: the creator, then the count of what
+                    // the list really holds, then its length. YouTube's own count said
+                    // it twice, and differently until every page had loaded.
+                    widgets::linked_text(
                         ui,
-                        trimmed,
-                        theme::regular(13.5),
+                        r.min,
+                        &byline,
+                        &c.artists,
+                        theme::regular(15.0),
                         theme::text_dim(),
-                        ui.available_width(),
-                        2,
+                        r.width(),
+                        acts,
                     );
-                    let resp = ui.label(g.clone());
-                    if widgets::is_elided(&g, trimmed) {
-                        resp.on_hover_text(trimmed);
+                    ui.add_space(2.0);
+                    ui.label(
+                        RichText::new(&c.title)
+                            .font(theme::weighted(
+                                look.app.header_title_weight,
+                                look.app.header_title_px,
+                            ))
+                            .color(theme::text()),
+                    );
+                    let kind = if is_album {
+                        tr!("ui-album")
+                    } else if c.is_show() {
+                        tr!("ui-podcast")
+                    } else {
+                        tr!("transfer-playlist")
+                    };
+                    ui.label(
+                        RichText::new(kind.to_uppercase())
+                            .font(theme::semibold(12.0))
+                            .color(theme::text_dim()),
+                    );
+                    if let Some(d) = c.description.as_deref().filter(|d| !d.trim().is_empty()) {
+                        let trimmed = d.trim();
+                        let g = widgets::galley_wrapped(
+                            ui,
+                            trimmed,
+                            theme::regular(13.5),
+                            theme::text_dim(),
+                            width,
+                            2,
+                        );
+                        let resp = ui.label(g.clone());
+                        if widgets::is_elided(&g, trimmed) {
+                            resp.on_hover_text(trimmed);
+                        }
                     }
-                    ui.add_space(6.0);
-                }
-                let (r, _) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
-                // One line, the header's look: the creator, then the count of what
-                // the list really holds, then its length. YouTube's own count said
-                // it twice, and differently until every page had loaded.
-                let total: u32 = tracks.iter().filter_map(|t| t.duration).sum();
-                let byline = if tracks.is_empty() {
-                    c.byline()
-                } else {
-                    format!(
-                        "{} • {} • {}",
-                        c.subtitle,
-                        c.item_count(tracks.len() as u64),
-                        tr!("transfer-minutes", count = total / 60)
-                    )
-                };
-                widgets::linked_text(
-                    ui,
-                    r.min,
-                    &byline,
-                    &c.artists,
-                    theme::regular(15.0),
-                    theme::text_dim(),
-                    r.width(),
-                    acts,
-                );
-                ui.add_space(2.0);
-                ui.label(
-                    RichText::new(&c.title)
-                        .font(theme::weighted(
-                            look.app.header_title_weight,
-                            look.app.header_title_px,
-                        ))
-                        .color(theme::text()),
-                );
-                let kind = if is_album {
-                    tr!("ui-album")
-                } else if c.is_show() {
-                    tr!("ui-podcast")
-                } else {
-                    tr!("transfer-playlist")
-                };
-                ui.label(
-                    RichText::new(kind.to_uppercase())
-                        .font(theme::semibold(12.0))
-                        .color(theme::text_dim()),
-                );
-            },
-        );
-    });
+                },
+            );
+        },
+    );
     ui.add_space(26.0);
     let number = |i: usize, t: &Track| is_album.then(|| t.track_nr.map_or(i + 1, |n| n as usize));
     let own = app.logged_in && c.owned && !is_album;
