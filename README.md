@@ -34,26 +34,35 @@ is that project shaped onto Windows and our own design; see
 - Downloads with lyrics, sleep timer, SponsorBlock skip, autoplay radio
 - Ten-band equalizer, crossfeed, balance, playback speed and tempo with pitch
   keep, normalization, crossfade and a Smart fade that muffles out and opens up
+- Four transition styles (Normal, Gapless, Crossfade, Smart fade) with a
+  keep-playing swap: the next song is ready before this one ends
+- A thumbs-down on the player bar: dislike a song, and the room moves on
 
 **Lyrics and looks**
 
 - Karaoke-style synced lyrics, romanization and translation with a skip list
-  for languages you already speak
+  for languages you already speak - the list takes effect on the song you're
+  on, not just the next one
 - Thirty themes, from Apple Music to YouTube TV; custom accent and colors;
   light and dark; animated covers and backgrounds
 - Fullscreen now playing built for the big screen, with the queue beside the
   lyrics
+- A visualizer behind the player bar, drawn in the theme's own colours
 
 **Together**
 
 - Group Control: share a link or QR, up to 16 people see the same queue and
   steer the same playback, avatars and all - on a relay you deploy to **your
   own** Cloudflare account from inside the app
+- The host decides what the guests may do: add songs, control the playback,
+  and whether the guests hear the music or follow it silently
 - Spotify playlist transfer, Last.fm and ListenBrainz scrobbling, Discord rich
   presence
 
 **Desktop**
 
+- One copy of the app, whatever launches it: a link or a second start hands
+  over to the copy already running
 - System-wide shortcuts (Shift+arrows by default), with a switch to hand the
   keys back to other apps
 - Pin two output devices and jump between them from anywhere
@@ -113,6 +122,11 @@ itself to the user's own Cloudflare account (Settings > Account > Cloudflare
 relay); for development, `npx wrangler dev --local` in `server/` and
 `YTM_JAM_SERVER=ws://127.0.0.1:8787`. The relay carries queue metadata and
 controls, never audio.
+
+There is no relay of ours: Group Control needs one, and the app has to put up
+your own first (Settings > Account > Cloudflare relay). It takes a Cloudflare
+API token with the Workers edit permission, and the workers.dev address it
+gets is remembered for the next start.
 
 ## Notes
 
