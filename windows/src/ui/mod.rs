@@ -708,6 +708,8 @@ pub struct App {
     /// The host's room toggles as last left: a new room opens the way they like it.
     jam_add: bool,
     jam_control: bool,
+    /// The guests play the song too (true) or only follow it in silence (false).
+    jam_audio: bool,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -1238,6 +1240,7 @@ impl App {
                 .unwrap_or_default(),
             jam_add: get("jam_add").is_none_or(|v| v == "1"),
             jam_control: get("jam_control").is_some_and(|v| v == "1"),
+            jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
             language,
             updater: None,
             storage: Default::default(),
@@ -2757,6 +2760,7 @@ impl eframe::App for App {
         let b = |v: bool| if v { "1" } else { "0" }.to_owned();
         storage.set_string("jam_add", b(self.jam_add));
         storage.set_string("jam_control", b(self.jam_control));
+        storage.set_string("jam_audio", b(self.jam_audio));
         storage.set_string("autoplay", b(self.autoplay));
         storage.set_string("smart_shuffle", b(self.smart_shuffle));
         storage.set_string("jam_name", self.jam.name.clone());

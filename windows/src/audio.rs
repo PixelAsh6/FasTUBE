@@ -175,6 +175,9 @@ pub struct AudioStatus {
     silenced: AtomicU32,
     /// Pausing and playing again are instant, with no fade (Settings › Sound).
     instant_pause: AtomicBool,
+    /// The room plays silently here: the song still runs (so the position and the
+    /// lyrics follow the host), but nothing comes out of the speakers.
+    pub silent: AtomicBool,
     /// A song ends where it goes silent for good (Settings › Playback).
     skip_silence: AtomicBool,
     /// The equalizer's settings, applied to everything on its way to the device.
@@ -687,6 +690,14 @@ impl AudioHandle {
         self.send(AudioCmd::Volume);
     }
 
+    /// The room plays silently here: the song still runs, so the position and the
+    /// lyrics follow the host, but nothing comes out.
+    pub fn set_silent(&self, on: bool) {
+        if self.status.silent.swap(on, Ordering::Relaxed) != on {
+            self.send(AudioCmd::Volume);
+        }
+    }
+
     /// Takes effect at once, gliding there. `no_clip` turns everything down by the
     /// curve's highest boost, leaving room for it in loud songs.
     pub fn set_eq(&self, on: bool, gains: &eq::Gains, no_clip: bool) {
@@ -872,6 +883,9 @@ const HANDOFF_WAIT: Duration = Duration::from_secs(3);
 /// so on a linear slider nearly all the change is in its bottom few pixels; the cubic
 /// curve (PulseAudio's) spreads it out: half way is -18 dB.
 fn slider_gain(status: &AudioStatus, v: f32) -> f32 {
+    if status.silent.load(Ordering::Relaxed) {
+        return 0.0;
+    }
     if status.log_volume.load(Ordering::Relaxed) {
         v.powi(3)
     } else {

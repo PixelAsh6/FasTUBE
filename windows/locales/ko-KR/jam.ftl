@@ -51,3 +51,7 @@ jam-queue-limit = 대기열이 꽉 찼습니다({ $count }). 한 곡이 재생�
 jam-explicit-skipped = 노골적인 노래 건너뛰기 { $name } 추가됨
 jam-guest-added = { $name }에 "{ $title }"가 추가되었습니다.
 jam-guest-queued-next = { $name }가 다음 대기열에 "{ $title }"를 추가했습니다.
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

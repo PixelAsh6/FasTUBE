@@ -119,6 +119,11 @@ pub struct RoomState {
     /// Position in ms at `ts`.
     pub pos: u64,
     pub playing: bool,
+    /// The host's listening mode: the guests play the song too (true) or only follow
+    /// it in silence (false, the default). The relay passes the state on as it is,
+    /// so this rides along without the relay knowing of it.
+    #[serde(default)]
+    pub audio: bool,
 }
 
 /// Where playback is, without the queue (the host's periodic heartbeat).

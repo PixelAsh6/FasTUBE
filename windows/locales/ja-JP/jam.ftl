@@ -51,3 +51,7 @@ jam-queue-limit = キューは上限の { $count } 曲です。1 曲再生され
 jam-explicit-skipped = { $name } が追加した E マーク付きの曲をスキップしました
 jam-guest-added = { $name } が「{ $title }」を追加しました
 jam-guest-queued-next = { $name } が「{ $title }」を次の曲に追加しました
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
