@@ -51,3 +51,7 @@ jam-queue-limit = Antreanmu penuh ({ $count }). Tambah lagu lagi setelah ada yan
 jam-explicit-skipped = Lagu eksplisit yang ditambahkan { $name } dilewati
 jam-guest-added = { $name } menambahkan “{ $title }”
 jam-guest-queued-next = { $name } menaruh “{ $title }” sebagai lagu berikutnya
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

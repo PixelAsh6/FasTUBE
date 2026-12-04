@@ -51,3 +51,7 @@ jam-queue-limit = Votre file est pleine ({ $count }). Ajoutez un titre après le
 jam-explicit-skipped = Un titre explicite ajouté par { $name } a été ignoré
 jam-guest-added = { $name } a ajouté « { $title } »
 jam-guest-queued-next = { $name } a mis « { $title } » en suivant
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

@@ -51,3 +51,7 @@ jam-queue-limit = Sua fila está cheia ({ $count }). Adicione outra faixa quando
 jam-explicit-skipped = Uma faixa explícita adicionada por { $name } foi pulada
 jam-guest-added = { $name } adicionou “{ $title }”
 jam-guest-queued-next = { $name } colocou “{ $title }” a seguir
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

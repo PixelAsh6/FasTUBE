@@ -51,3 +51,7 @@ jam-queue-limit = Hàng đợi của bạn đã đầy ({ $count }). Thêm một
 jam-explicit-skipped = Đã thêm bài hát tục tĩu { $name }
 jam-guest-added = { $name } đã thêm “{ $title }”
 jam-guest-queued-next = { $name } xếp hàng tiếp theo “{ $title }”
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

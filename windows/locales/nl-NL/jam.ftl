@@ -51,3 +51,7 @@ jam-queue-limit = Je wachtrij is vol ({ $count }). Voeg een nummer toe zodra er 
 jam-explicit-skipped = Een expliciet nummer van { $name } is overgeslagen
 jam-guest-added = { $name } voegde ‘{ $title }’ toe
 jam-guest-queued-next = { $name } zette ‘{ $title }’ als volgende in de rij
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
