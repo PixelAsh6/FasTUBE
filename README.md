@@ -71,17 +71,11 @@ is that project shaped onto Windows and our own design; see
 ## Installation
 
 Windows x64. The [releases](https://github.com/PixelAsh6/FasTUBE/releases) page
-has the current setup and portable zip; the in-app updater keeps it current
-after that.
+has the current setup; the in-app updater keeps it current after that.
 
-**Setup** - run `fastube-setup-<version>.exe`. Installs to your user programs
-folder, puts shortcuts down, registers the `fastube://` link that Group
-Control invites use, and stays removable from Add/Remove Programs.
-
-**Portable** - unzip `fastube-portable-<version>.zip` anywhere and run
-`fastube.exe`. While `portable.txt` sits next to it, settings and caches live
-in a `data` folder beside it, and updates install into that same folder.
-Delete the file to use the normal `%APPDATA%\fastube` location instead.
+Run `fastube-setup-<version>.exe`. It installs to your user programs folder,
+puts shortcuts down, registers the `fastube://` link that Group Control invites
+use, and stays removable from Add/Remove Programs.
 
 If the updater hits GitHub's rate limit (403s on a shared IP), a personal
 access token in the `YTM_GITHUB_TOKEN` environment variable lifts it.
