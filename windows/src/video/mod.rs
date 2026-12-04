@@ -4,6 +4,9 @@
 //! The audio engine stays the clock: a thread here fetches one fragment at a time from
 //! where the song is, decodes it, and keeps a few frames ready. The UI takes whichever frame
 //! is due. Nothing runs unless the listener turned video on.
+//!
+//! The GPU's own H.264 decoder can do the same work for free ([`hw`]), where Media
+//! Foundation has one: the same pictures, without a CPU core's worth of work.
 
 use std::collections::{BinaryHeap, VecDeque};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,6 +19,9 @@ use openh264::formats::YUVSource;
 
 use crate::audio::AudioStatus;
 use crate::innertube::VideoStream;
+
+#[cfg(windows)]
+pub mod hw;
 
 /// Frames kept ready: under half a second, about 30 MB at 720p.
 const READY: usize = 12;
