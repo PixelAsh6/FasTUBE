@@ -40,6 +40,9 @@ pub struct Session {
     control: bool,
     /// Guests may add songs.
     queue: bool,
+    /// The guests play the song too (the old behaviour) or only follow it in silence.
+    /// The host's choice, told to the guests with the room's state.
+    audio: bool,
     pub members: Vec<Member>,
     /// Who added which song (video ID → name), for songs guests added.
     pub by: HashMap<String, String>,
@@ -149,9 +152,11 @@ fn fresh(app: &mut App, created: bool) {
         created,
         code_input,
         name,
-        // The host's toggles as last left: a new room opens the way they like it.
+        // The host's toggles as last left: a new room opens the way they like it. A
+        // guest starts silent: the host's choice comes with the room's state.
         queue: app.jam_add,
         control: app.jam_control,
+        audio: created && app.jam_audio,
         load_ms: 800,
         ..Default::default()
     };
@@ -176,6 +181,8 @@ fn start_with(app: &mut App, code: String) {
         false,
         my_avatar(app),
     ));
+    // The host hears the room.
+    app.audio.set_silent(false);
     // Guests get the host's exact upload: a song version standing in for a music video
     // goes back to the video, from the same point.
     app.play_listed_upload();
@@ -203,6 +210,8 @@ pub fn join(app: &mut App, code: &str) {
         false,
         my_avatar(app),
     ));
+    // A guest hears nothing until the host's state says they may.
+    app.audio.set_silent(true);
     app.play_listed_upload();
 }
 
@@ -210,6 +219,8 @@ pub fn join(app: &mut App, code: &str) {
 pub fn leave(app: &mut App) {
     app.jam.leave();
     fresh(app, false);
+    // The room's silence was the host's choice: it goes with the room.
+    app.audio.set_silent(false);
     // A guest's queue was the host's: hidden explicit songs leave it.
     app.queue.drop_explicit();
 }
@@ -358,6 +369,8 @@ fn on_event(app: &mut App, e: Event) {
             s.members = members;
             if promoted {
                 s.sent_sig = 0;
+                // The room is ours now: the music is ours to hear.
+                app.audio.set_silent(false);
                 // The queue is ours now: hidden explicit songs leave it.
                 app.queue.drop_explicit();
                 app.toast(crate::tr!("jam-became-host"));
@@ -428,6 +441,8 @@ fn host_tick(app: &App) -> (std::ops::Range<usize>, Tick, u64) {
     vid.hash(&mut h);
     playing.hash(&mut h);
     app.generation.hash(&mut h);
+    // The listening mode rides in the state, so a change of it has to send one.
+    app.jam.audio.hash(&mut h);
     (
         from..to,
         Tick {
@@ -463,6 +478,7 @@ fn host_state(app: &App, range: std::ops::Range<usize>, tick: &Tick) -> RoomStat
         vid: tick.vid.clone(),
         pos: tick.pos,
         playing: tick.playing,
+        audio: app.jam.audio,
     }
 }
 
@@ -625,6 +641,15 @@ fn set_control(app: &mut App, on: bool, queue: bool) {
     }
 }
 
+/// Host: the guests play the song too, or only follow it in silence.
+fn set_audio(app: &mut App, on: bool) {
+    app.jam.audio = on;
+    // Remembered for the next room.
+    app.jam_audio = on;
+    // The room's state carries it, so the guests hear about it at once.
+    app.jam.sent_sig = 0;
+}
+
 // ----------------------------------------------------------------------- guest
 
 fn apply_state(app: &mut App, state: RoomState, at: Instant) {
@@ -635,6 +660,9 @@ fn apply_state(app: &mut App, state: RoomState, at: Instant) {
     };
     app.jam.by = state.by;
     app.jam.owner = state.owner;
+    // The host's choice: the guests play the song too, or only follow it in silence.
+    app.jam.audio = state.audio;
+    app.audio.set_silent(!state.audio);
     app.queue_source = None;
     app.queue.fill = None;
     // The host's queue, in the host's order.
@@ -735,6 +763,9 @@ fn sync(app: &mut App) {
 }
 
 fn guest_follow(app: &mut App) {
+    // A guest hears nothing until the host says they may: the room's state carries
+    // the choice, and before it arrives the room is silent.
+    app.audio.set_silent(!app.jam.audio);
     // A song we started for the room just began: learn how long that took, and
     // line up with the host.
     if let Some(t) = app.jam.load_started
@@ -1001,7 +1032,7 @@ fn room(app: &mut App, ui: &mut Ui) {
     section_label(ui, crate::tr!("settings-playback"), None);
     settings_card(ui, |ui| {
         if host {
-            let (mut queue, mut on) = (app.jam.queue, app.jam.control);
+            let (mut queue, mut on, mut audio) = (app.jam.queue, app.jam.control, app.jam.audio);
             setting_row(
                 ui,
                 crate::tr!("jam-allow-add"),
@@ -1023,6 +1054,17 @@ fn room(app: &mut App, ui: &mut Ui) {
                     }
                 },
             );
+            divider(ui);
+            setting_row(
+                ui,
+                crate::tr!("jam-allow-audio"),
+                Some(crate::tr!("jam-allow-audio-desc")),
+                |ui| {
+                    if toggle(ui, &mut audio, crate::tr!("jam-allow-audio")).changed() {
+                        set_audio(app, audio);
+                    }
+                },
+            );
         } else {
             let desc = match (app.jam.queue, app.jam.control) {
                 (true, true) => crate::tr!("jam-guest-can-do-both"),
@@ -1031,6 +1073,15 @@ fn room(app: &mut App, ui: &mut Ui) {
                 (false, false) => crate::tr!("jam-host-controls"),
             };
             setting_row(ui, crate::tr!("jam-follow-host"), Some(desc), |_| {});
+            if !app.jam.audio {
+                divider(ui);
+                setting_row(
+                    ui,
+                    crate::tr!("jam-follow-silent"),
+                    Some(crate::tr!("jam-follow-silent-desc")),
+                    |_| {},
+                );
+            }
         }
         divider(ui);
         let (title, desc, label) = if host {
@@ -1381,10 +1432,11 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
                 });
             }
         });
-    // The host's two switches, each with its label: what guests may do.
+    // The host's switches, each with its label: what guests may do, and whether they
+    // hear the music or only follow it.
     if host {
         ui.add_space(6.0);
-        let (mut queue, mut on) = (app.jam.queue, app.jam.control);
+        let (mut queue, mut on, mut audio) = (app.jam.queue, app.jam.control, app.jam.audio);
         ui.horizontal(|ui| {
             dim(ui, crate::tr!("jam-allow-add"));
             ui.add_space(ui.available_width() - 50.0);
@@ -1398,6 +1450,14 @@ pub fn popup_section(app: &mut App, ui: &mut Ui, width: f32) {
             ui.add_space(ui.available_width() - 50.0);
             if toggle(ui, &mut on, crate::tr!("jam-allow-control")).changed() {
                 set_control(app, on, queue);
+            }
+        });
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            dim(ui, crate::tr!("jam-allow-audio"));
+            ui.add_space(ui.available_width() - 50.0);
+            if toggle(ui, &mut audio, crate::tr!("jam-allow-audio")).changed() {
+                set_audio(app, audio);
             }
         });
     }

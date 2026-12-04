@@ -61,3 +61,7 @@ jam-explicit-skipped = Skipped an explicit song { $name } added
 jam-guest-added = { $name } added “{ $title }”
 jam-guest-queued-next = { $name } queued “{ $title }” next
 jam-no-relay = Set up your Cloudflare relay in Settings > Account first. Everyone brings their own relay; there is no built-in one.
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

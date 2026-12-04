@@ -51,3 +51,7 @@ jam-queue-limit = आपकी कतार भरी हुई है ({ $count
 jam-explicit-skipped = जोड़ा गया एक स्पष्ट गाना { $name } छोड़ दिया गया
 jam-guest-added = { $name } ने "{ $title }" जोड़ा
 jam-guest-queued-next = { $name } अगली पंक्ति में "{ $title }" है
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

@@ -51,3 +51,7 @@ jam-queue-limit = 您的队列已满 ({ $count })。播放一首歌曲后添加�
 jam-explicit-skipped = 已添加跳过一首露骨歌曲 { $name }
 jam-guest-added = { $name } 添加了“{ $title }”
 jam-guest-queued-next = { $name } 接下来排队“{ $title }”
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

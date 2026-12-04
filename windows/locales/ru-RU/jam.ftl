@@ -51,3 +51,7 @@ jam-queue-limit = В вашей очереди уже { $count }. Добавьт
 jam-explicit-skipped = Трек с пометкой E от { $name } пропущен
 jam-guest-added = { $name } добавил(а) «{ $title }»
 jam-guest-queued-next = { $name } поставил(а) «{ $title }» следующим
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.

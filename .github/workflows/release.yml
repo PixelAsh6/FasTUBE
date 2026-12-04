@@ -1,10 +1,9 @@
 name: Release
 
-# Builds the Windows x64 installer and portable zip from a tagged source with the fully
-# optimized release profile (fat LTO, one codegen unit, stripped), and attaches both to
-# the GitHub release for that tag. The asset names are what the app's updater looks
-# for: fastube-setup-<version>.exe and fastube-portable-<version>.zip, where <version>
-# is the tag without its v.
+# Builds the Windows x64 installer from a tagged source with the fully optimized
+# release profile (fat LTO, one codegen unit, stripped), and attaches it to the
+# GitHub release for that tag. The asset name is what the app's updater looks for:
+# fastube-setup-<version>.exe, where <version> is the tag without its v.
 on:
   push:
     tags: ["v*"]
@@ -56,16 +55,11 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --no-progress -y
 
-      - name: Build the installer and the portable zip
+      - name: Build the installer
         working-directory: windows
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "/DAppVersion=$env:VERSION" installer\fastube.iss
-          if ($LASTEXITCODE) { exit 1 }
-          $out = "installer\Output\portable"
-          New-Item -ItemType Directory -Force $out | Out-Null
-          Copy-Item "target\release\fastube.exe", "installer\portable.txt", "..\README.md", "..\LICENSE" $out
-          & "$env:SystemRoot\System32\tar.exe" -a -c -f "installer\Output\fastube-portable-$env:VERSION.zip" -C $out fastube.exe portable.txt README.md LICENSE
           if ($LASTEXITCODE) { exit 1 }
 
       - uses: actions/upload-artifact@v5
@@ -73,7 +67,6 @@ jobs:
           name: windows-x64
           path: |
             windows/installer/Output/fastube-setup-${{ env.VERSION }}.exe
-            windows/installer/Output/fastube-portable-${{ env.VERSION }}.zip
           if-no-files-found: error
 
   release:
@@ -89,4 +82,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" --repo PixelAsh6/FasTUBE --title "FasTUBE ${{ github.ref_name }}" --notes "FasTUBE ${{ github.ref_name }}: the Windows x64 setup and the portable zip." fastube-setup-*.exe fastube-portable-*.zip
+          gh release create "${{ github.ref_name }}" --repo PixelAsh6/FasTUBE --title "FasTUBE ${{ github.ref_name }}" --notes "FasTUBE ${{ github.ref_name }}: the Windows x64 setup." fastube-setup-*.exe

@@ -51,3 +51,7 @@ jam-queue-limit = Twoja kolejka jest pełna ({ $count }). Dodaj kolejny utwór, 
 jam-explicit-skipped = Pominięto utwór z oznaczeniem E dodany przez { $name }
 jam-guest-added = { $name } dodał(a) „{ $title }”
 jam-guest-queued-next = { $name } dodał(a) „{ $title }” jako następny utwór
+jam-allow-audio = Guests hear the music
+jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+jam-follow-silent = Playing silently
+jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
