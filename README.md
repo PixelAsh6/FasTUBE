@@ -21,8 +21,8 @@ is that project shaped onto Windows and our own design; see
 
 | | |
 |---|---|
-| ![Home](docs/readme/home.jpg) | ![Now playing](docs/readme/hero.jpg) |
-| ![Group Control](docs/readme/listen-together.jpg) | ![Themes](docs/readme/settings-themes.jpg) |
+| ![Home](docs/readme/home.jpg) | ![Now playing](docs/readme/nowplaying.jpg) |
+| ![Group Control](docs/readme/jam.jpg) | ![Themes](docs/readme/themes.jpg) |
 
 ## Features
 
