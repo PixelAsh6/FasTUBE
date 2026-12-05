@@ -14,15 +14,13 @@
 
 use std::path::PathBuf;
 
-use windows::core::GUID;
 use windows::Win32::Media::MediaFoundation::{
-    IMFActivate, IMFAttributes, IMFMediaBuffer, IMFSourceReader, IMFTransform,
-    MFCreateAttributes, MFCreateMediaType, MFCreateSourceReaderFromURL, MFCreateSample,
-    MFT_ENUM_FLAG_HARDWARE,
+    IMFActivate, IMFAttributes, IMFMediaBuffer, IMFSample, IMFSourceReader, IMFTransform,
+    MFCreateAttributes, MFCreateMediaBufferFromMediaType, MFCreateMediaType, MFCreateSample,
+    MFCreateSourceReaderFromURL, MFT_ENUM_FLAG_HARDWARE,
 };
-use windows::Win32::System::Com::{
-    CoInitializeEx, CoTaskMemFree, COINIT_APARTMENTTHREADED,
-};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree};
+use windows::core::GUID;
 
 /// The decoder's picture: the same numbers the software path hands over.
 pub struct HwFrame {
@@ -40,8 +38,6 @@ pub struct HwDecoder {
     file: PathBuf,
     width: usize,
     height: usize,
-    /// The samples handed to the transform so far.
-    sent: usize,
 }
 
 impl HwDecoder {
@@ -49,8 +45,11 @@ impl HwDecoder {
     /// machine has no hardware H.264 decoder: the software decoder then does
     /// the work, as before.
     pub fn new(init: &[u8], segments: &[Vec<u8>], width: u32, height: u32) -> Option<Self> {
-        // Media Foundation wants COM on this thread.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()? };
+        // Media Foundation wants COM on this thread. A failure here (COM already
+        // set up differently) is not fatal: the transform may still work.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
 
         // The clip as a file: the reader walks it as a normal MP4.
         let file = std::env::temp_dir().join(format!(
@@ -73,13 +72,17 @@ impl HwDecoder {
             MFCreateAttributes(&mut a, 0).ok()?;
             a
         };
-        let reader: IMFSourceReader = unsafe { MFCreateSourceReaderFromURL(&url, attrs.as_ref()) }.ok()?;
+        let reader: IMFSourceReader =
+            unsafe { MFCreateSourceReaderFromURL(&url, attrs.as_ref()) }.ok()?;
 
         // The transform: hardware H.264 in, NV12 out (what the GPU's decoder
         // hands back without a copy onto the GPU).
         let mut activates: Vec<IMFActivate> = Vec::new();
-        unsafe { enumerate_hardware_activates(&mut activates)? };
-        let transform: IMFTransform = unsafe { activates.into_iter().next()?.ActivateObject() }.ok()?;
+        unsafe {
+            enumerate_hardware_activates(&mut activates)?;
+        }
+        let transform: IMFTransform =
+            unsafe { activates.into_iter().next()?.ActivateObject() }.ok()?;
 
         // The input: H.264 in the MP4's own shape, as the header says.
         let input_type = unsafe { MFCreateMediaType() }.ok()?;
@@ -87,22 +90,30 @@ impl HwDecoder {
             use windows::Win32::Media::MediaFoundation::{
                 MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
             };
-            input_type.SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)?;
-            input_type.SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_H264)?;
-            input_type.SetUINT32(&MF_MT_FRAME_SIZE, (width as u64) << 32 | height as u64)?;
-            transform.SetInputType(0, &input_type, 0)?;
+            input_type
+                .SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)
+                .ok()?;
+            input_type
+                .SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_H264)
+                .ok()?;
+            input_type
+                .SetUINT64(&MF_MT_FRAME_SIZE, (width as u64) << 32 | height as u64)
+                .ok()?;
+            transform.SetInputType(0, &input_type, 0).ok()?;
         }
-        .ok()?;
 
         // The output: NV12, the format the hardware decoder gives.
         let output_type = unsafe { MFCreateMediaType() }.ok()?;
         unsafe {
             use windows::Win32::Media::MediaFoundation::{MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE};
-            output_type.SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)?;
-            output_type.SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_NV12)?;
-            transform.SetOutputType(0, &output_type, 0)?;
+            output_type
+                .SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)
+                .ok()?;
+            output_type
+                .SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_NV12)
+                .ok()?;
+            transform.SetOutputType(0, &output_type, 0).ok()?;
         }
-        .ok()?;
 
         Some(Self {
             transform,
@@ -110,57 +121,95 @@ impl HwDecoder {
             file,
             width: width as usize,
             height: height as usize,
-            sent: 0,
         })
     }
 
     /// The next picture, or `None` when the stream is done.
     pub fn next_frame(&mut self) -> Option<HwFrame> {
         unsafe {
+            use windows::Win32::Media::MediaFoundation::{
+                MF_SOURCE_READER_FIRST_VIDEO_STREAM, MFT_OUTPUT_DATA_BUFFER,
+            };
+
             // The next sample of the clip, as the reader gives it.
-            let mut flags = 0u32;
-            let mut sample: Option<windows::Win32::Media::MediaFoundation::IMFMediaSample> = None;
+            let mut stream_flags: u32 = 0;
+            let mut sample: Option<IMFSample> = None;
             self.reader
                 .ReadSample(
-                    windows::Win32::Media::MediaFoundation::MF_SOURCE_READER_FIRST_VIDEO_STREAM,
+                    MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32,
                     0,
-                    &mut flags,
-                    &mut None,
-                    &mut sample,
+                    None,
+                    Some(&mut stream_flags),
+                    None,
+                    Some(&mut sample),
                 )
                 .ok()?;
             let sample = sample?;
 
             // Into the transform.
-            let input = IMFMediaBuffer::from(sample);
-            let mut flags = 0u32;
-            self.transform
-                .ProcessInput(0, &input, &mut flags)
-                .ok()?;
+            self.transform.ProcessInput(0, &sample, 0).ok()?;
 
-            // And the picture out.
-            let mut out_flags = 0u32;
-            let mut out: Option<windows::Win32::Media::MediaFoundation::IMFMediaSample> = None;
-            self.transform
-                .GetSample(&mut out_flags, &mut out)
-                .ok()?;
-            let out = out?;
-            let buffer = out.ConvertToContiguousBuffer().ok()?;
-            let (data, len) = buffer.Lock2().ok()?;
-            let bytes = std::slice::from_raw_parts(data, len as usize).to_vec();
-            let _ = buffer.Unlock2();
-
+            // And the picture out: the transform fills a sample of ours.
             let (w, h) = (self.width, self.height);
+            let len = (w * h * 3 / 2) as u32;
+            let out_type = MFCreateMediaType().ok()?;
+            unsafe {
+                use windows::Win32::Media::MediaFoundation::{
+                    MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
+                };
+                out_type
+                    .SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)
+                    .ok()?;
+                out_type
+                    .SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_NV12)
+                    .ok()?;
+                out_type
+                    .SetUINT64(&MF_MT_FRAME_SIZE, (w as u64) << 32 | h as u64)
+                    .ok()?;
+            }
+            let buffer = MFCreateMediaBufferFromMediaType(&out_type, 0, len, 0).ok()?;
+            let sample = MFCreateSample().ok()?;
+            sample.AddBuffer(&buffer).ok()?;
+
+            let mut out = MFT_OUTPUT_DATA_BUFFER {
+                dwStreamID: 0,
+                pSample: std::mem::ManuallyDrop::new(Some(sample)),
+                dwStatus: 0,
+                pEvents: std::mem::ManuallyDrop::new(None),
+            };
+            let mut status: u32 = 0;
+            self.transform
+                .ProcessOutput(0, std::slice::from_mut(&mut out), &mut status)
+                .ok()?;
+            if status & MFT_OUTPUT_STATUS_SAMPLE_READY.0 as u32 == 0 {
+                return None;
+            }
+
+            // The picture the transform produced, back out of its sample.
+            let sample = out.pSample.take();
+            let sample = sample?;
+            let buffer: IMFMediaBuffer = sample.ConvertToContiguousBuffer().ok()?;
+            let mut data: *mut u8 = std::ptr::null_mut();
+            let mut current: u32 = 0;
+            buffer.Lock(&mut data, None, Some(&mut current)).ok()?;
+            let picture = if data.is_null() {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(data, current as usize).to_vec()
+            };
+            let _ = buffer.Unlock();
+            let _ = bytes;
+
             let y_len = w * h;
-            if bytes.len() < y_len {
+            if picture.len() < y_len {
                 return None;
             }
             let mut rgba = Vec::with_capacity(w * h * 4);
-            let u = &bytes[y_len..];
-            let v = &bytes[y_len + (w * h / 4)..];
+            let u = &picture[y_len..];
+            let v = &picture[y_len + (w * h / 4)..];
             for row in 0..h {
                 for x in 0..w {
-                    let luma = bytes[row * w + x] as i32;
+                    let luma = picture[row * w + x] as i32;
                     let chroma = (x / 2) + (row / 2) * (w / 2);
                     let cb = u.get(chroma).copied().unwrap_or(128) as i32 - 128;
                     let cr = v.get(chroma).copied().unwrap_or(128) as i32 - 128;
@@ -226,9 +275,3 @@ unsafe fn enumerate_hardware_activates(out: &mut Vec<IMFActivate>) -> Option<()>
 const GUID_MEDIATYPE_VIDEO: GUID = GUID::from_u128(0x73626176_0000_0010_8000_00aa00389b71u128);
 const GUID_MEDIASUBTYPE_H264: GUID = GUID::from_u128(0x34363248_0000_0010_8000_00aa00389b71u128);
 const GUID_MEDIASUBTYPE_NV12: GUID = GUID::from_u128(0x3231564e_0000_0010_8000_00aa00389b71u128);
-
-/// Kept so the import stays used while the source reader settles.
-#[allow(dead_code)]
-fn _unused() {
-    let _ = MFCreateSample;
-}
