@@ -4820,6 +4820,20 @@ fn settings_relay(app: &mut App, ui: &mut Ui) {
                         },
                     ),
                 }
+                // Trusted home, under the relay it needs: the phone joins the room
+                // derived from the same account id, on its own.
+                divider(ui);
+                setting_row(
+                    ui,
+                    tr!("settings-home-title"),
+                    Some(tr!("settings-home-desc")),
+                    |ui| {
+                        let mut on = app.jam_home;
+                        if toggle(ui, &mut on, "").changed() {
+                            app.jam_home = on;
+                        }
+                    },
+                );
             }
         },
     );

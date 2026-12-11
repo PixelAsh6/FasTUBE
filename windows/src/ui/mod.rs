@@ -710,6 +710,9 @@ pub struct App {
     jam_control: bool,
     /// The guests play the song too (true) or only follow it in silence (false).
     jam_audio: bool,
+    /// Trusted home: with a relay and the account known, host the room the phone
+    /// derives from the same account id, without anyone typing a code.
+    jam_home: bool,
     /// The language picked in Settings (`None`: the system's), saved; this run shows
     /// [`crate::i18n::current`] until the next start.
     language: Option<String>,
@@ -892,6 +895,9 @@ pub struct App {
     recognizing: recognize::Recognizing,
     /// Group listening: the room we're in, if any.
     jam: jam::Session,
+    /// The trusted-home room: the second, quiet host connection the phone finds on
+    /// its own. Lives beside any party group; `jam_home` turns it on.
+    home_room: Option<jam::HomeRoom>,
     signing_in: Arc<AtomicBool>,
     toast: Option<(String, f64)>,
     toast_after_unlike: Option<String>,
@@ -1241,6 +1247,7 @@ impl App {
             jam_add: get("jam_add").is_none_or(|v| v == "1"),
             jam_control: get("jam_control").is_some_and(|v| v == "1"),
             jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
+            jam_home: get("jam_home").is_none_or(|v| v == "1"),
             language,
             updater: None,
             storage: Default::default(),
@@ -1436,6 +1443,7 @@ impl App {
             recognize: crate::recognize::Recognizer::new(),
             recognizing: Default::default(),
             jam: Default::default(),
+            home_room: None,
             toast: None,
             toast_after_unlike: None,
             undo: None,
@@ -2019,6 +2027,7 @@ impl eframe::App for App {
             self.apply(a);
         }
         jam::tick(self);
+        jam::home_tick(self);
         self.seek_wheel_rest(ctx, now);
         jam::dev_script(self, ctx, now);
         self.dev_skip(ctx, now);
@@ -2761,6 +2770,7 @@ impl eframe::App for App {
         storage.set_string("jam_add", b(self.jam_add));
         storage.set_string("jam_control", b(self.jam_control));
         storage.set_string("jam_audio", b(self.jam_audio));
+        storage.set_string("jam_home", b(self.jam_home));
         storage.set_string("autoplay", b(self.autoplay));
         storage.set_string("smart_shuffle", b(self.smart_shuffle));
         storage.set_string("jam_name", self.jam.name.clone());

@@ -82,6 +82,26 @@ pub fn new_code() -> String {
         .collect()
 }
 
+/// The trusted-home room's code: derived from the Cloudflare account id the phone
+/// and this app both know (the phone keeps it from the token, the relay setup keeps
+/// it here). Same account, same room - no code typed on either side, and nobody
+/// without the account id can land in it. Guests join the shareable rooms instead.
+pub fn home_code(account: &str) -> Option<String> {
+    if account.is_empty() {
+        return None;
+    }
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(account.as_bytes());
+    let chars = ALPHABET.as_bytes();
+    Some(
+        digest
+            .iter()
+            .take(CODE_LEN)
+            .map(|b| chars[(*b % chars.len() as u8) as usize] as char)
+            .collect(),
+    )
+}
+
 /// `code` cleaned up (case, spaces, dashes) if it's a valid room code.
 pub fn normalize_code(code: &str) -> Option<String> {
     let c: String = code

@@ -543,23 +543,140 @@ fn waiting(app: &App, member: &str) -> usize {
         .count()
 }
 
+// ------------------------------------------------------------------ trusted home
+
+/// The trusted-home room: a second, quiet host connection the phone walks into on
+/// its own (both sides derive the room's code from the Cloudflare account id). It
+/// runs beside any party group, and carries nothing the UI needs - just the host's
+/// sends and the guests' requests.
+pub struct HomeRoom {
+    conn: Jam,
+    sent_sig: u64,
+    sent_from: usize,
+    sent: Option<(Tick, Instant)>,
+    vol_sent: Option<(f32, Instant)>,
+}
+
+/// Spawn, drive, and retire the home room. Called beside `tick` every frame.
+pub fn home_tick(app: &mut App) {
+    if !app.jam_home {
+        if let Some(mut home) = app.home_room.take() {
+            home.conn.leave();
+        }
+        return;
+    }
+    if app.home_room.is_none() {
+        let (Some(account), Some(_relay)) =
+            (app.relay_account.clone(), crate::jam::relay())
+        else {
+            return;
+        };
+        let Some(code) = crate::jam::home_code(&account) else {
+            return;
+        };
+        app.home_room = Some(HomeRoom {
+            conn: Jam::start(
+                &app.backend,
+                code,
+                true,
+                my_name(app),
+                false,
+                my_avatar(app),
+            ),
+            sent_sig: 0,
+            sent_from: 0,
+            sent: None,
+            vol_sent: None,
+        });
+        return;
+    }
+    let Some(home) = app.home_room.as_mut() else { unreachable!() };
+    let mut requests = Vec::new();
+    let mut closed = false;
+    while let Some(e) = home.conn.try_recv() {
+        match e {
+            Event::Req { from, name, cmd } => requests.push((from, name, cmd)),
+            // The room is gone for good (an idle wipe, a relay restart): the home
+            // connection comes back on a later tick, fresh.
+            Event::Closed(_) => closed = true,
+            _ => {}
+        }
+    }
+    let sent_from = home.sent_from;
+    drop(home);
+    if closed {
+        if let Some(mut home) = app.home_room.take() {
+            home.conn.leave();
+        }
+        return;
+    }
+    let has_requests = !requests.is_empty();
+    for (from, name, cmd) in requests {
+        apply_cmd(app, &from, &name, cmd, sent_from, true);
+    }
+    if app.buffering {
+        return;
+    }
+    let (range, tick, sig) = host_tick(app);
+    let needs_state = has_requests || sig != app.home_room.as_ref().unwrap().sent_sig;
+    let state = needs_state.then(|| host_state(app, range, &tick));
+    let now = Instant::now();
+    let Some(home) = app.home_room.as_mut() else { unreachable!() };
+    if let Some(state) = state {
+        home.conn.send_state(&state);
+        home.sent_sig = sig;
+        home.sent_from = app.queue.index.unwrap_or(0).saturating_sub(BEFORE);
+        home.sent = Some((tick, now));
+        return;
+    }
+    let vol = app.audio.volume();
+    let due = home.vol_sent.is_none_or(|(v, at)| {
+        (v - vol).abs() > 0.004 && at.elapsed() >= Duration::from_millis(250)
+    });
+    if due {
+        home.conn.broadcast_volume(vol);
+        home.vol_sent = Some((vol, now));
+    }
+    let Some((sent, at)) = &home.sent else { return };
+    let expected = sent.position_at(*at).as_millis() as i64;
+    let jumped = (expected - tick.pos as i64).abs() > 1500;
+    if jumped || (tick.playing && at.elapsed() >= TICK_EVERY) {
+        home.conn.send_tick(&tick);
+        home.sent = Some((tick, now));
+    }
+}
+
 fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
     if !app.jam.is_host() {
         return;
     }
+    let sent_from = app.jam.sent_from;
+    apply_cmd(app, &from, &name, cmd, sent_from, false);
+}
 
+/// The body of a guest's request, shared by the party host and the home room: the
+/// queue and playback move here, where the music is. `from_home` skips the party's
+/// waiting limit (the phone is trusted) and carries its own state window.
+fn apply_cmd(
+    app: &mut App,
+    from: &str,
+    name: &str,
+    cmd: Cmd,
+    sent_from: usize,
+    from_home: bool,
+) {
     if let Cmd::Add { track } | Cmd::Next { track } = &cmd {
         // The host's setting decides what the jam plays.
         if app.hide_explicit && track.explicit {
-            app.toast(crate::tr!("jam-explicit-skipped", name = name.as_str()));
+            app.toast(crate::tr!("jam-explicit-skipped", name = name));
             return;
         }
         // Their app checks this too; two adds can cross the latest state, though.
-        if waiting(app, &from) >= GUEST_WAITING && from != app.jam.you {
+        if !from_home && waiting(app, from) >= GUEST_WAITING && from != app.jam.you {
             log::info!("jam: {name} already has {GUEST_WAITING} songs waiting");
             return;
         }
-        app.jam.owner.insert(track.id.clone(), from);
+        app.jam.owner.insert(track.id.clone(), from.to_owned());
     }
     match cmd {
         // A remote steering the room: the volume moves here, where playback is.
@@ -568,10 +685,10 @@ fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
         Cmd::Add { track } => {
             app.toast(crate::tr!(
                 "jam-guest-added",
-                name = name.as_str(),
+                name = name,
                 title = track.title.as_str()
             ));
-            app.jam.by.insert(track.id.clone(), name);
+            app.jam.by.insert(track.id.clone(), name.to_owned());
             let Some(i) = app.queue.index else {
                 app.queue.tracks.push(track);
                 app.queue.index = Some(app.queue.tracks.len() - 1);
@@ -596,10 +713,10 @@ fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
         Cmd::Next { track } => {
             app.toast(crate::tr!(
                 "jam-guest-queued-next",
-                name = name.as_str(),
+                name = name,
                 title = track.title.as_str()
             ));
-            app.jam.by.insert(track.id.clone(), name);
+            app.jam.by.insert(track.id.clone(), name.to_owned());
             let at = app
                 .queue
                 .index
@@ -619,7 +736,7 @@ fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
         Cmd::Prev => app.prev(),
         Cmd::Seek { pos } => app.apply(Action::Seek(pos as f32 / 1000.0)),
         Cmd::Jump { index } => {
-            let i = app.jam.sent_from + index;
+            let i = sent_from + index;
             if i < app.queue.tracks.len() {
                 app.queue.index = Some(i);
                 app.queue.drop_explicit();
