@@ -129,6 +129,7 @@ impl HwDecoder {
         unsafe {
             use windows::Win32::Media::MediaFoundation::{
                 MF_SOURCE_READER_FIRST_VIDEO_STREAM, MFT_OUTPUT_DATA_BUFFER,
+                MFT_OUTPUT_STATUS_SAMPLE_READY,
             };
 
             // The next sample of the clip, as the reader gives it.
@@ -153,20 +154,18 @@ impl HwDecoder {
             let (w, h) = (self.width, self.height);
             let len = (w * h * 3 / 2) as u32;
             let out_type = MFCreateMediaType().ok()?;
-            unsafe {
-                use windows::Win32::Media::MediaFoundation::{
-                    MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
-                };
-                out_type
-                    .SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)
-                    .ok()?;
-                out_type
-                    .SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_NV12)
-                    .ok()?;
-                out_type
-                    .SetUINT64(&MF_MT_FRAME_SIZE, (w as u64) << 32 | h as u64)
-                    .ok()?;
-            }
+            use windows::Win32::Media::MediaFoundation::{
+                MF_MT_FRAME_SIZE, MF_MT_MAJOR_TYPE, MF_MT_SUBTYPE,
+            };
+            out_type
+                .SetGUID(&MF_MT_MAJOR_TYPE, &GUID_MEDIATYPE_VIDEO)
+                .ok()?;
+            out_type
+                .SetGUID(&MF_MT_SUBTYPE, &GUID_MEDIASUBTYPE_NV12)
+                .ok()?;
+            out_type
+                .SetUINT64(&MF_MT_FRAME_SIZE, (w as u64) << 32 | h as u64)
+                .ok()?;
             let buffer = MFCreateMediaBufferFromMediaType(&out_type, 0, len, 0).ok()?;
             let sample = MFCreateSample().ok()?;
             sample.AddBuffer(&buffer).ok()?;
@@ -198,7 +197,6 @@ impl HwDecoder {
                 std::slice::from_raw_parts(data, current as usize).to_vec()
             };
             let _ = buffer.Unlock();
-            let _ = bytes;
 
             let y_len = w * h;
             if picture.len() < y_len {
@@ -251,23 +249,26 @@ unsafe fn enumerate_hardware_activates(out: &mut Vec<IMFActivate>) -> Option<()>
     let mut raw: *mut Option<IMFActivate> = std::ptr::null_mut();
     let mut count: u32 = 0;
     let category = GUID::from_u128(0x88d96a05_f192_4c38_9bec_f14289b14f8u128);
-    let hr = windows::Win32::Media::MediaFoundation::MFTEnumEx(
-        category,
-        MFT_ENUM_FLAG_HARDWARE,
-        None,
-        None,
-        &mut raw,
-        &mut count,
-    );
+    let hr = unsafe {
+        windows::Win32::Media::MediaFoundation::MFTEnumEx(
+            category,
+            MFT_ENUM_FLAG_HARDWARE,
+            None,
+            None,
+            &mut raw,
+            &mut count,
+        )
+    };
     if hr.is_err() || raw.is_null() {
         return None;
     }
     for i in 0..count as usize {
-        if let Some(a) = (*raw.add(i)).clone() {
+        let item = unsafe { (*raw.add(i)).clone() };
+        if let Some(a) = item {
             out.push(a);
         }
     }
-    CoTaskMemFree(Some(raw as *const _));
+    unsafe { CoTaskMemFree(Some(raw as *const _)) };
     Some(())
 }
 
