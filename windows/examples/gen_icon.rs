@@ -6,6 +6,13 @@
 use anyhow::Context as _;
 use image::{Rgba, RgbaImage};
 
+/// The build script exports `RTSSHooksCompatibility` from every binary in this
+/// package (RTSS reads it to decide whether to hook the process). The example
+/// doesn't link the app's code, so it carries its own zero: not hooked.
+#[unsafe(no_mangle)]
+pub static RTSSHooksCompatibility: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(0);
+
 /// The sizes the .ico carries, the set upstream ships: each rendered straight from the
 /// vector at its own size (rendering once big and shrinking makes thin lines ragged).
 const SIZES: [u32; 6] = [256, 128, 64, 48, 32, 16];

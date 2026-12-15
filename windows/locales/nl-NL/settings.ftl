@@ -571,10 +571,6 @@ settings-download = Downloaden
 settings-check-now = Nu controleren
 settings-another-copy = Andere installatie
 settings-another-copy-desc = FasTUBE is ook geïnstalleerd via { $kind }. Verwijderopdracht: { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = het .deb-pakket
-settings-another-copy-arch = het Arch-pakket
-settings-another-copy-rpm = het .rpm-pakket
 settings-whats-new = Nieuw in deze versie
 settings-whats-new-in = Nieuw in { $version }
 

@@ -51,7 +51,7 @@ pub static ALL: &[Variant] = &[
     variant!("fluent", || "Fluent"),
 ];
 
-/// Where the website serves the icons' badges (`site/badge`).
+/// Where the icons' badges live on the site (`assets/badge` here, `/badge` there).
 const BADGE_BASE: &str = "https://pixelash6.github.io/FasTUBE/badge/";
 
 pub fn get(id: &str) -> &'static Variant {

@@ -568,10 +568,6 @@ settings-download = İndir
 settings-check-now = Şimdi kontrol et
 settings-another-copy = Başka bir kopya
 settings-another-copy-desc = FasTUBE ayrıca { $kind }'den yüklenir. Bu kopyayı kaldırmak için { $cmd } komutunu çalıştırın
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = .deb paketi
-settings-another-copy-arch = Arch paketi
-settings-another-copy-rpm = .rpm paketi
 settings-whats-new = Yenilikler
 settings-whats-new-in = { $version }'deki yenilikler
 

@@ -602,10 +602,6 @@ settings-download = تنزيل
 settings-check-now = التحقق الآن
 settings-another-copy = نسخة أخرى
 settings-another-copy-desc = تطبيق FasTUBE مثبّت أيضًا من { $kind }. لإزالة تلك النسخة، شغّل { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = حزمة .deb
-settings-another-copy-arch = حزمة Arch
-settings-another-copy-rpm = حزمة .rpm
 settings-whats-new = ما الجديد
 settings-whats-new-in = ما الجديد في { $version }
 

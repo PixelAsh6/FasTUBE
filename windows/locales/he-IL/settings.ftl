@@ -599,10 +599,6 @@ settings-download = הורדה
 settings-check-now = בדיקה עכשיו
 settings-another-copy = עותק נוסף
 settings-another-copy-desc = FasTUBE מותקן גם מ{ $kind }. כדי להסיר את העותק הזה, יש להריץ { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = ה-.deb
-settings-another-copy-arch = חבילת Arch
-settings-another-copy-rpm = ה-.rpm
 settings-whats-new = מה חדש
 settings-whats-new-in = מה חדש ב-{ $version }
 

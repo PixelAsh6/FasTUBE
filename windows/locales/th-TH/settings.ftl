@@ -568,10 +568,6 @@ settings-download = ดาวน์โหลด
 settings-check-now = ตรวจสอบเลย
 settings-another-copy = อีกฉบับหนึ่ง
 settings-another-copy-desc = FasTUBE ได้รับการติดตั้งจาก { $kind } ด้วย หากต้องการลบสำเนานั้น ให้รัน { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = แพ็กเกจ .deb
-settings-another-copy-arch = แพ็กเกจ Arch
-settings-another-copy-rpm = แพ็กเกจ .rpm
 settings-whats-new = มีอะไรใหม่
 settings-whats-new-in = มีอะไรใหม่ใน { $version }
 

@@ -571,10 +571,6 @@ settings-download = Télécharger
 settings-check-now = Vérifier maintenant
 settings-another-copy = Autre installation
 settings-another-copy-desc = FasTUBE est aussi installé depuis { $kind }. Commande de désinstallation : { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = le paquet .deb
-settings-another-copy-arch = le paquet Arch
-settings-another-copy-rpm = le paquet .rpm
 settings-whats-new = Nouveautés
 settings-whats-new-in = Nouveautés de { $version }
 

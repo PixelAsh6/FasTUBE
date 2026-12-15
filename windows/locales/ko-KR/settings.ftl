@@ -568,10 +568,6 @@ settings-download = 다운로드
 settings-check-now = 지금 확인하세요
 settings-another-copy = 또 다른 사본
 settings-another-copy-desc = FasTUBE는 { $kind }에서도 설치됩니다. 해당 복사본을 제거하려면 { $cmd }를 실행하세요.
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = .deb 패키지
-settings-another-copy-arch = Arch 패키지
-settings-another-copy-rpm = .rpm 패키지
 settings-whats-new = 새로운 소식
 settings-whats-new-in = { $version }의 새로운 기능
 

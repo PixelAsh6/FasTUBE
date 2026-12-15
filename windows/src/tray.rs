@@ -503,7 +503,7 @@ mod tests {
         );
         // Cut between characters, never inside one (an emoji is two UTF-16 ones).
         let emoji = tooltip(Some(&"😀".repeat(100)));
-        assert_eq!(emoji, format!("FasTUBE\n{}…", "😀".repeat(58)));
+        assert_eq!(emoji, format!("FasTUBE\n{}…", "😀".repeat(59)));
         assert!(emoji.encode_utf16().count() <= 127);
     }
 

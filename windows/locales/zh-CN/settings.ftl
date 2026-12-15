@@ -568,10 +568,6 @@ settings-download = 下载
 settings-check-now = 立即检查
 settings-another-copy = 另一份
 settings-another-copy-desc = FasTUBE 也是从 { $kind } 安装的。要删除该副本，请运行 { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = .deb 包
-settings-another-copy-arch = Arch 包
-settings-another-copy-rpm = .rpm 包
 settings-whats-new = 最新消息
 settings-whats-new-in = { $version } 的新功能
 

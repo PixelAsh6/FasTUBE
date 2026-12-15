@@ -767,7 +767,7 @@ mod tests {
         for v in crate::appicon::ALL {
             let url = v.badge_url();
             assert!(
-                std::path::Path::new(&format!("site/badge/{}.png", v.id)).exists(),
+                std::path::Path::new(&format!("assets/badge/{}.png", v.id)).exists(),
                 "{url}"
             );
             assert_eq!(
@@ -882,7 +882,7 @@ mod tests {
             },
             &prefs,
         );
-        assert_eq!(c.buttons, vec![("Listen together", link.to_owned())]);
+        assert_eq!(c.buttons, vec![("Group Control", link.to_owned())]);
     }
 
     #[test]

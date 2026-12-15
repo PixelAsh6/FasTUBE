@@ -568,10 +568,6 @@ settings-download = Tải xuống
 settings-check-now = Kiểm tra ngay
 settings-another-copy = Một bản khác
 settings-another-copy-desc = FasTUBE cũng được cài đặt từ { $kind }. Để xóa bản sao đó, hãy chạy { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = gói .deb
-settings-another-copy-arch = gói Arch
-settings-another-copy-rpm = gói .rpm
 settings-whats-new = Có gì mới
 settings-whats-new-in = { $version } có gì mới
 

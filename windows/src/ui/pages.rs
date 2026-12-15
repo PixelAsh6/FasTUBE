@@ -6633,6 +6633,7 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
     let state = app.updater.as_ref().map(|u| u.state());
     let installed = super::updatable();
     let (mut check, mut restart) = (false, false);
+    let mut channel: Option<bool> = None;
     settings_section(ui, tr!("settings-updates"), None, None, |ui| {
         use crate::update::State;
         let status = if !installed {
@@ -6691,6 +6692,38 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
         divider(ui);
         // Stable only: the fork publishes its own releases, and there is no nightly
         // channel to pick.
+        setting_row(
+            ui,
+            tr!("settings-update-channel"),
+            Some(tr!("extra-channel-release-desc")),
+            |ui| {
+                ui.add_enabled_ui(installed, |ui| {
+                    let btn = dropdown_button(
+                        ui,
+                        if app.update_nightly {
+                            tr!("settings-nightly")
+                        } else {
+                            tr!("settings-stable")
+                        },
+                        140.0,
+                        tr!("settings-update-channel"),
+                    );
+                    widgets::menu_popup(&btn).show(|ui| {
+                        widgets::menu_body(ui, 140.0);
+                        for (label, nightly) in [
+                            (tr!("settings-stable"), false),
+                            (tr!("settings-nightly"), true),
+                        ] {
+                            if option_row(ui, label, nightly == app.update_nightly).clicked() {
+                                channel = Some(nightly);
+                                ui.close();
+                            }
+                        }
+                    });
+                });
+            },
+        );
+        divider(ui);
         setting_row(ui, tr!("settings-status"), Some(&status), |ui| {
             if !installed {
                 return;
@@ -6788,6 +6821,9 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
             ui.add_space(12.0);
         }
     });
+    if let Some(nightly) = channel {
+        app.set_update_nightly(nightly);
+    }
     if check && let Some(u) = &app.updater {
         u.check();
     }

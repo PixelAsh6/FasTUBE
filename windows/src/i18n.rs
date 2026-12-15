@@ -310,12 +310,16 @@ mod tests {
                     walk(&p, out);
                 } else if p.extension().is_some_and(|x| x == "rs") && !p.ends_with("i18n.rs") {
                     let src = std::fs::read_to_string(&p).unwrap();
-                    for (i, _) in src.match_indices("tr!(\"") {
+                    for (i, _) in src.match_indices("tr!(") {
                         // Not include_str!( and the like.
                         if src[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
                             continue;
                         }
-                        let rest = &src[i + 5..];
+                        // rustfmt may put the message id on its own line.
+                        let rest = src[i + 4..].trim_start();
+                        let Some(rest) = rest.strip_prefix('"') else {
+                            continue;
+                        };
                         let id = &rest[..rest.find('"').unwrap()];
                         out.push((id.to_owned(), p.display().to_string()));
                     }

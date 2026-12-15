@@ -96,6 +96,3 @@ ui-oldest-first = Oldest first
 ui-recent = Recent
 
 ui-preview-album-cover = Preview album cover
-
-ui-close-lyrics = Close lyrics
-

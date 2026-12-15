@@ -546,7 +546,7 @@ fn is_nightly(version: &str) -> bool {
 impl Updater {
     /// Upstream switches channels with this; the fork is stable-only, so it
     /// accepts the call and does nothing.
-    pub fn set_nightly(&mut self, _on: bool) {}
+    pub fn set_nightly(&self, _on: bool) {}
 
     /// The nightly flag is part of upstream's signature; the fork updates from
     /// its own stable releases only, so it is accepted and ignored.

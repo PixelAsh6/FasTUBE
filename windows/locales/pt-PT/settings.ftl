@@ -571,10 +571,6 @@ settings-download = Transferir
 settings-check-now = Verificar agora
 settings-another-copy = Outra cópia
 settings-another-copy-desc = O FasTUBE também está instalado de { $kind }. Para remover essa cópia, execute { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = o .deb
-settings-another-copy-arch = o pacote do Arch
-settings-another-copy-rpm = o .rpm
 settings-whats-new = Novidades
 settings-whats-new-in = Novidades em { $version }
 

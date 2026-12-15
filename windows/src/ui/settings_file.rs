@@ -525,7 +525,9 @@ mod tests {
             include_str!("mini.rs"),
             include_str!("lyric_prefs.rs"),
         ]
-        .concat();
+        .concat()
+        // rustfmt may put a save call's arguments on their own lines.
+        .replace(|c: char| c.is_whitespace(), "");
         for k in KEYS {
             assert!(
                 sources.contains(&format!("\"{k}\"")),
@@ -550,9 +552,9 @@ mod tests {
             .filter(|k| !NUMBERS.contains(k) && !TEXT.contains(k) && !special.contains(k))
         {
             let flag = [
-                format!("\"{k}\", b("),
-                format!("\"{k}\", if self."),
-                format!("(\"{k}\", self."),
+                format!("\"{k}\",b("),
+                format!("\"{k}\",ifself."),
+                format!("(\"{k}\",self."),
             ];
             assert!(
                 flag.iter().any(|f| sources.contains(f.as_str())),

@@ -269,8 +269,6 @@ pub enum Action {
     /// A pasted link: a song plays (with true, it goes to the queue's end), the rest opens.
     OpenLink(Link, bool),
     PlayNext(Track),
-    /// The picked rows, played next in their order.
-    PlayNextMany(Vec<Track>),
     Enqueue(Track),
     Radio(Track),
     /// An album's, playlist's or artist's own mix: its first song, then the mix.
@@ -1070,7 +1068,7 @@ pub struct App {
     /// Romanization/translation for one source's lines: (video ID, source key, language, extras).
     lyrics_extras: Option<(String, String, String, crate::translate::Extras)>,
     /// The extras last asked for, so each is requested once.
-    extras_asked: Option<(String, String, String, Vec<String>)>,
+    extras_asked: Option<(String, String, String)>,
     show_roman: bool,
     show_trans: bool,
     /// Lines move on quickly, the extension's way, whatever the theme's timing.

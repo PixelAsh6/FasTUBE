@@ -568,10 +568,6 @@ settings-download = 下載
 settings-check-now = 立即檢查
 settings-another-copy = 另一份
 settings-another-copy-desc = FasTUBE 還從 { $kind } 裝了一份。要刪那份請跑 { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = .deb 那份
-settings-another-copy-arch = Arch 套件那份
-settings-another-copy-rpm = .rpm 那份
 settings-whats-new = 新功能
 settings-whats-new-in = { $version } 的新功能
 

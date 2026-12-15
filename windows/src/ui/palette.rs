@@ -790,12 +790,14 @@ mod tests {
             include_str!("transfer.rs"),
         ]
         .concat()
-        .replace("crate::", "");
+        .replace("crate::", "")
+        // rustfmt may put a call's arguments on their own lines.
+        .replace(|c: char| c.is_whitespace(), "");
         // A section's title, written out or by its message's id.
         let titled = |name: &str| {
-            code.contains(&format!("(ui, \"{name}\""))
-                || code.match_indices("(ui, tr!(\"").any(|(i, _)| {
-                    let rest = &code[i + 10..];
+            code.contains(&format!("(ui,\"{name}\""))
+                || code.match_indices("(ui,tr!(\"").any(|(i, _)| {
+                    let rest = &code[i + 9..];
                     let id = &rest[..rest.find('"').unwrap_or(0)];
                     crate::i18n::text(Box::leak(id.to_owned().into_boxed_str())) == name
                 })

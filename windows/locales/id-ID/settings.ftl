@@ -568,10 +568,6 @@ settings-download = Unduh
 settings-check-now = Periksa sekarang
 settings-another-copy = Salinan lain
 settings-another-copy-desc = FasTUBE juga terpasang melalui { $kind }. Untuk menghapus salinan tersebut, jalankan { $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = paket .deb
-settings-another-copy-arch = paket Arch
-settings-another-copy-rpm = paket .rpm
 settings-whats-new = Yang baru
 settings-whats-new-in = Yang baru di { $version }
 

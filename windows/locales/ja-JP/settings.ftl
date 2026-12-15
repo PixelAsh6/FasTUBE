@@ -570,10 +570,6 @@ settings-download = ダウンロード
 settings-check-now = 今すぐ確認
 settings-another-copy = 別のインストール
 settings-another-copy-desc = FasTUBE は { $kind } からもインストールされています。削除コマンド：{ $cmd }
-# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
-settings-another-copy-deb = .deb パッケージ
-settings-another-copy-arch = Arch パッケージ
-settings-another-copy-rpm = .rpm パッケージ
 settings-whats-new = 新機能
 settings-whats-new-in = { $version } の新機能
 

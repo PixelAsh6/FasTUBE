@@ -667,7 +667,7 @@ mod tests {
         for xdg in [None, Some("".into()), Some("run".into())] {
             assert_eq!(
                 runtime_dir(xdg, tmp, 1000),
-                std::path::Path::new("/tmp/ytm-rs-1000")
+                std::path::Path::new("/tmp/fastube-1000")
             );
         }
     }
