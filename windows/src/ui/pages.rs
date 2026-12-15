@@ -4246,6 +4246,37 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
                 }
             }
         }
+        // The name the group sees: the account's until it's overridden here.
+        divider(ui);
+        ui.add_space(12.0);
+        setting_row(
+            ui,
+            tr!("settings-jam-name"),
+            Some(tr!("settings-jam-name-hint")),
+            |ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(200.0, 36.0), Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, theme::corner(10.0), theme::glass(0.08));
+                let inner = rect.shrink2(vec2(12.0, 4.0));
+                ui.put(
+                    inner,
+                    egui::TextEdit::singleline(&mut app.jam.name)
+                        .hint_text(
+                            RichText::new(
+                                app.account_name
+                                    .clone()
+                                    .unwrap_or_else(|| tr!("jam-guest").to_owned()),
+                            )
+                            .color(theme::text_faint()),
+                        )
+                        .font(theme::regular(14.0))
+                        .char_limit(32)
+                        .frame(egui::Frame::NONE)
+                        .align(egui::Align2::LEFT_CENTER)
+                        .desired_width(inner.width()),
+                );
+            },
+        );
     });
     if busy && !filtering() {
         ui.add_space(6.0);
@@ -4263,6 +4294,64 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
         app.settle_now();
         app.backend.request(crate::backend::Req::Logout);
     }
+    // The user's own Cloudflare relay: Group Control and device control ride it.
+    settings_relay(app, ui);
+}
+
+/// Settings › Account › the Cloudflare relay: the user's own server for group
+/// listening and device control, deployed from inside the app. Unset shows the
+/// Set up pill; the setup itself expands this same card; set shows the address with
+/// Redeploy and Remove (Remove deletes the worker through the same token card).
+fn settings_relay(app: &mut App, ui: &mut Ui) {
+    settings_section(
+        ui,
+        tr!("relay-title"),
+        None,
+        Some(tr!("relay-desc")),
+        |ui| {
+            if app.relay_setup.is_some() {
+                // The expanded card, passed out first: it edits the app's relay fields.
+                let mut setup = app.relay_setup.take().unwrap();
+                super::relay_setup::card(app, &mut setup, ui);
+                // Live collapses the card: the row above shows the address from here on.
+                if !matches!(setup.step, super::relay_setup::Step::Done) {
+                    app.relay_setup = Some(setup);
+                }
+            } else {
+                match app.relay_url.clone() {
+                    Some(url) => setting_row(ui, tr!("relay-row-set"), Some(url.as_str()), |ui| {
+                        if pill(ui, tr!("relay-edit"), Some(icon::SETTINGS), false).clicked() {
+                            app.relay_setup = Some(Default::default());
+                        }
+                        ui.add_space(10.0);
+                        if pill(ui, tr!("relay-remove"), Some(icon::TRASH_2), false).clicked() {
+                            // The account it lives in known: the token card deletes the
+                            // worker for real. A relay deployed before the app stored
+                            // its account detaches here alone.
+                            if let Some(account) = app.relay_account.clone() {
+                                app.relay_setup =
+                                    Some(super::relay_setup::Setup::open(true, Some(account)));
+                            } else {
+                                app.relay_url = None;
+                                crate::jam::set_relay(None);
+                                app.toast(crate::tr!("relay-removed"));
+                            }
+                        }
+                    }),
+                    None => setting_row(
+                        ui,
+                        tr!("relay-row-none"),
+                        Some(tr!("relay-row-none-desc")),
+                        |ui| {
+                            if pill(ui, tr!("relay-setup"), Some(icon::UPLOAD), true).clicked() {
+                                app.relay_setup = Some(Default::default());
+                            }
+                        },
+                    ),
+                }
+            }
+        },
+    );
 }
 
 fn channel_picker(app: &mut App, ui: &mut Ui) {
@@ -6421,6 +6510,12 @@ fn settings_app_icon(app: &mut App, ui: &mut Ui) {
 fn settings_connections(app: &mut App, ui: &mut Ui) {
     let mut remote_enabled = app.remote_enabled;
     settings_section(ui, tr!("settings-connections"), None, None, |ui| {
+        setting_row(ui, tr!("transfer-title"), Some(tr!("settings-transfer-desc")), |ui| {
+            if pill(ui, tr!("settings-open-transfer"), Some(icon::UPLOAD), true).clicked() {
+                app.go(Page::Transfer);
+            }
+        });
+        divider(ui);
         setting_row(
             ui,
             tr!("settings-stream-deck"),
@@ -6532,7 +6627,7 @@ fn settings_connections(app: &mut App, ui: &mut Ui) {
 fn settings_updates(app: &mut App, ui: &mut Ui) {
     let state = app.updater.as_ref().map(|u| u.state());
     let installed = super::updatable();
-    let (mut check, mut restart, mut channel) = (false, false, None);
+    let (mut check, mut restart) = (false, false);
     settings_section(ui, tr!("settings-updates"), None, None, |ui| {
         use crate::update::State;
         let status = if !installed {
@@ -6589,37 +6684,8 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
             },
         );
         divider(ui);
-        // A Flatpak gets whichever version Flatpak gives it: there's no channel to pick.
-        if !crate::update::flatpak() {
-            let desc = tr!("extra-channel-release-desc");
-            setting_row(ui, tr!("settings-update-channel"), Some(desc), |ui| {
-                ui.add_enabled_ui(installed, |ui| {
-                    let btn = dropdown_button(
-                        ui,
-                        if app.update_nightly {
-                            tr!("settings-nightly")
-                        } else {
-                            tr!("settings-stable")
-                        },
-                        140.0,
-                        tr!("settings-update-channel"),
-                    );
-                    widgets::menu_popup(&btn).show(|ui| {
-                        widgets::menu_body(ui, 140.0);
-                        for (label, nightly) in [
-                            (tr!("settings-stable"), false),
-                            (tr!("settings-nightly"), true),
-                        ] {
-                            if option_row(ui, label, nightly == app.update_nightly).clicked() {
-                                channel = Some(nightly);
-                                ui.close();
-                            }
-                        }
-                    });
-                });
-            });
-            divider(ui);
-        }
+        // Stable only: the fork publishes its own releases, and there is no nightly
+        // channel to pick.
         setting_row(ui, tr!("settings-status"), Some(&status), |ui| {
             if !installed {
                 return;
@@ -6717,9 +6783,6 @@ fn settings_updates(app: &mut App, ui: &mut Ui) {
             ui.add_space(12.0);
         }
     });
-    if let Some(nightly) = channel {
-        app.set_update_nightly(nightly);
-    }
     if check && let Some(u) = &app.updater {
         u.check();
     }
@@ -6840,7 +6903,7 @@ fn settings_about(app: &mut App, ui: &mut Ui) {
         let (mut copy, mut on_pill) = (false, false);
         let row = setting_row_response(
             ui,
-            &format!("ytm-rs {version}"),
+            &format!("FasTUBE {version}"),
             Some(tr!("settings-about-tagline")),
             210.0,
             |ui| {
@@ -6876,6 +6939,9 @@ fn settings_about(app: &mut App, ui: &mut Ui) {
             ui.ctx().copy_text(version);
             app.toast(tr!("settings-version-copied"));
         }
+        divider(ui);
+        // The fork's base, credited where it belongs.
+        setting_row(ui, "ytm-rs", Some(tr!("settings-about-ytm-rs")), |_| {});
         divider(ui);
         setting_row(
             ui,
@@ -6927,7 +6993,7 @@ fn settings_sign_off(app: &mut App, ui: &mut Ui) {
     ui.painter().text(
         pos2(rect.center().x, rect.top() + 58.0),
         Align2::CENTER_CENTER,
-        "ytm-rs",
+        "FasTUBE",
         theme::bold(17.0),
         theme::text(),
     );
