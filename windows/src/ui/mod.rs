@@ -1781,6 +1781,10 @@ impl App {
             fs_page: None,
             fs_queue: true,
             qr_screen: false,
+            lyrics_open: get("lyrics_open").is_some_and(|v| v == "1")
+                && !get("queue_open").is_some_and(|v| v == "1"),
+            queue_anchor: None,
+            queue_sel: Default::default(),
             search_history: get("search_history")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
