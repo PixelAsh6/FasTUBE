@@ -2804,15 +2804,8 @@ const SEEK_LIP: f32 = 6.0;
 
 pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     let full = ui.max_rect();
-    // A click on the bar's empty space opens Now playing, or closes it, as on the website.
-    // Registered first, so everything on the bar keeps its own clicks.
-    if ui
-        .interact(full, ui.scope_id().with("bar-np"), Sense::click())
-        .clicked()
-    {
-        app.actions.push(Action::OpenNowPlaying(!app.np_open));
-    }
-    // A finger swiping up the bar opens it too, and down closes it.
+    // The bar's empty space does nothing: its widgets own every click.
+    // A finger swiping up the bar opens Now playing, and down closes it.
     super::bar_swipe::swipe(app, ui.ctx(), full, "bar", None);
     // A floating bar is rounded: keep the progress line clear of its corners.
     let look = app.look();
@@ -3393,8 +3386,11 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             let (tight, _, _, free) = transport_at(fold);
             (tight, free)
         };
-        let compact_vol = free < 140.0 + time_w || chrome.volume_on_hover || chrome.hide_volume;
-        (tight, compact_vol, free)
+        // The slider never folds into the icon: it shrinks with the room first. Only a
+        // theme that hides the volume (or wants it on hover) takes the popup path.
+        let room_vol = (free - time_w - 118.0).clamp(44.0, 90.0);
+        let compact_vol = free < 44.0 + time_w || chrome.volume_on_hover || chrome.hide_volume;
+        (tight, compact_vol, free, room_vol)
     };
     let fold = if song_middle {
         // As few folded as leave the volume's icon its room right of the song.
@@ -3406,17 +3402,18 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     };
     // The album only takes room that's free: never the volume slider's or the time's.
     let room_at = |song_end: f32| {
-        let (tight, compact_vol, free) = fits(song_end, fold);
+        let (tight, compact_vol, free, room_vol) = fits(song_end, fold);
         (
             tight,
             compact_vol,
-            free >= if compact_vol { 36.0 } else { 140.0 } + time_w,
+            free >= if compact_vol { 36.0 } else { 118.0 } + time_w,
+            room_vol,
         )
     };
     let album_fits = room_at(place(album_text, fold).3) == room_at(place(plain_text, fold).3);
     let (art_x, song_x, middle_room, song_end) =
         place(if album_fits { album_text } else { plain_text }, fold);
-    let (tight, compact_vol, time_fits) = room_at(song_end);
+    let (tight, compact_vol, time_fits, room_vol) = room_at(song_end);
     let half = transport_half(tight, fold, spread);
     let mid = transport_at(fold).2;
     let show_time =
@@ -4195,7 +4192,7 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
             ui,
             kind.map_or(icon::MONITOR_SPEAKER, crate::destination::Kind::icon),
             &name,
-            lit,
+            lit || app.jam.active(),
         );
         let opened = out.clicked();
         let popup = widgets::menu_popup(&out)
@@ -4214,8 +4211,22 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
     let vi = if compact_vol {
         Rect::from_center_size(pos2(rx - 16.0, cy), Vec2::splat(32.0))
     } else {
-        let slider = Rect::from_min_size(pos2(rx - 96.0, cy - 10.0), vec2(90.0, 20.0));
+        // The slider and its percent always show; short of room the slider shrinks
+        // to a stub first, then only the percent stays beside the icon (wheel steps
+        // the volume).
+        let slider = Rect::from_min_size(
+            pos2(rx - 90.0 - 34.0 + (90.0 - room_vol), cy - 10.0),
+            vec2(room_vol, 20.0),
+        );
         volume_slider(app, ui, slider, "vol");
+        let pct = format!("{}%", (vol * 100.0).round());
+        ui.painter().text(
+            pos2(slider.right() + 8.0, cy),
+            Align2::LEFT_CENTER,
+            pct,
+            theme::semibold(12.0),
+            theme::text_dim(),
+        );
         Rect::from_center_size(pos2(slider.left() - 18.0, cy), Vec2::splat(32.0))
     };
     let vglyph = if vol == 0.0 {

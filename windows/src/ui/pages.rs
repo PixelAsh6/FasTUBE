@@ -7586,6 +7586,10 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                     );
                 }
             });
+            // Group Control, right under the places to play: the room and its people
+            // live in this menu too.
+            widgets::menu_divider(ui);
+            super::jam::popup_section(app, ui, width);
         });
     if let Some((to, name)) = pick {
         app.audio
