@@ -1844,6 +1844,46 @@ mod tests {
         assert_eq!(safe_name(" . ", 100), "");
     }
 
+    fn scratch(name: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("fastube-downloads-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_old_install_keeps_its_folder_and_a_fresh_one_gets_fastube() {
+        // On Windows the two names are one folder (case-insensitive), so the rename
+        // needs no migration there; this pick matters on case-sensitive systems.
+        let dir = scratch("keep");
+        let (old, new) = (dir.join("fastube-old"), dir.join("FasTube-new"));
+        std::fs::create_dir_all(&old).unwrap();
+        // The old default is there and the new one isn't: it wins, and the save writes
+        // it back as the picked folder, so it sticks.
+        assert_eq!(pick_start_folder("", new.clone(), Some(old.clone())), old);
+        // A fresh install has neither folder: the new default.
+        let fresh = scratch("fresh");
+        assert_eq!(
+            pick_start_folder(
+                "",
+                fresh.join("FasTube-new"),
+                Some(fresh.join("fastube-old"))
+            ),
+            fresh.join("FasTube-new")
+        );
+        // Both there (a folder was made by hand): the new default.
+        std::fs::create_dir_all(&new).unwrap();
+        assert_eq!(pick_start_folder("", new.clone(), Some(old.clone())), new);
+        // A saved choice always wins.
+        assert_eq!(
+            pick_start_folder("D:\\music", new, Some(old)),
+            PathBuf::from("D:\\music")
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(fresh).unwrap();
+    }
+
     #[test]
     fn albums_are_named_with_their_artist() {
         let by = |artist: &str| Track {

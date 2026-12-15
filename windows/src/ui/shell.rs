@@ -813,7 +813,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
         let logo = app.look().app.top_bar.clone();
         let text_r = if logo.logo_text.is_empty() {
             ui.label(
-                egui::RichText::new("Music")
+                egui::RichText::new("FasTUBE")
                     .font(theme::bold(22.0))
                     .color(theme::text()),
             )
