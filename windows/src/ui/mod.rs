@@ -123,21 +123,16 @@ pub enum LibTab {
 }
 
 impl LibTab {
-    pub(super) const ALL: [Self; 8] = [
-        Self::Playlists,
-        Self::Saved,
-        Self::Albums,
-        Self::Artists,
-        Self::Podcasts,
-        Self::History,
-        Self::Uploads,
-        Self::Downloads,
+    pub(super) const ALL: [Self; 9] = [
+        Self::Playlists, Self::Saved, Self::Songs, Self::Albums, Self::Artists,
+        Self::Podcasts, Self::History, Self::Uploads, Self::Downloads,
     ];
 
     pub(super) fn label(self) -> &'static str {
         match self {
             Self::Playlists => crate::tr!("nav-playlists"),
             Self::Saved => crate::tr!("nav-songs"),
+            Self::Songs => crate::tr!("nav-liked-songs"),
             Self::Albums => crate::tr!("nav-albums"),
             Self::Artists => crate::tr!("nav-artists"),
             Self::Podcasts => crate::tr!("nav-podcasts"),
@@ -3458,10 +3453,6 @@ impl eframe::App for App {
         storage.set_string(
             "shuffle_memory",
             serde_json::to_string(&self.shuffle_memory).unwrap_or_default(),
-        );
-        storage.set_string(
-            "queue_history",
-            serde_json::to_string(&self.queue.history).unwrap_or_default(),
         );
         storage.set_string(
             "search_history",

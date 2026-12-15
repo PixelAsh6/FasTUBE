@@ -545,7 +545,13 @@ fn is_nightly(version: &str) -> bool {
 }
 
 impl Updater {
-    pub fn new(data_dir: &Path, wake: impl Fn() + Send + Sync + 'static) -> Self {
+    /// Upstream switches channels with this; the fork is stable-only, so it
+    /// accepts the call and does nothing.
+    pub fn set_nightly(&mut self, _on: bool) {}
+
+    /// The nightly flag is part of upstream's signature; the fork updates from
+    /// its own stable releases only, so it is accepted and ignored.
+    pub fn new(data_dir: &Path, _nightly: bool, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let dir = data_dir.join("updates");
         // What the last install's helper left behind.
         #[cfg(windows)]

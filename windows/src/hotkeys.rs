@@ -162,7 +162,7 @@ impl Bindings {
         let Ok(text) = fs::read_to_string(&path) else {
             return Self::default();
         };
-        let mut me: Self = serde_json::from_str(&text).unwrap_or_else(|e| {
+        let me: Self = serde_json::from_str(&text).unwrap_or_else(|e| {
             log::warn!("ignoring unreadable {}: {e}", path.display());
             Self::default()
         });

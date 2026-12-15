@@ -149,6 +149,10 @@ pub struct AudioStatus {
     sampled_at: AtomicU64,
     pub duration_ms: AtomicU64,
     pub playing: AtomicBool,
+    /// The room plays silently here: the song still runs (so the position and the
+    /// stream stay in time), but the output gain is zero. Group Control's guests
+    /// follow this way when the host turned their music off.
+    pub silent: AtomicBool,
     /// Generation the UI most recently asked for; the engine ignores older decoders.
     pub wanted_gen: AtomicU64,
     /// Generation of the gapless next track currently staged by the UI (0 = none).
@@ -922,6 +926,15 @@ impl AudioHandle {
         self.send(AudioCmd::Volume(v));
     }
 
+    /// The room plays silently here (a guest the host muted): the gain goes to
+    /// zero while the song keeps running, so following stays exact.
+    pub fn set_silent(&self, on: bool) {
+        if self.status.silent.swap(on, Ordering::Relaxed) != on {
+            let v = f32::from_bits(self.status.volume.load(Ordering::Relaxed));
+            self.send(AudioCmd::Volume(v));
+        }
+    }
+
     /// Takes effect at once, gliding there. `no_clip` turns everything down by the
     /// curve's highest boost, leaving room for it in loud songs.
     pub fn set_eq(&self, on: bool, gains: &eq::Gains, no_clip: bool) {
@@ -1292,6 +1305,9 @@ fn bar_gain(status: &AudioStatus, output: &Output, v: f32) -> f32 {
 /// so on a linear slider nearly all the change is in its bottom few pixels; the cubic
 /// curve (PulseAudio's) spreads it out: half way is -18 dB.
 fn slider_gain(status: &AudioStatus, v: f32) -> f32 {
+    if status.silent.load(Ordering::Relaxed) {
+        return 0.0;
+    }
     if status.log_volume.load(Ordering::Relaxed) {
         v.powi(3)
     } else {

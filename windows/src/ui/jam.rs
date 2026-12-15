@@ -484,7 +484,7 @@ fn host_tick(app: &App) -> (std::ops::Range<usize>, Tick, u64) {
     )
 }
 
-fn host_state(app: &App, rows: &[Entry], index: usize, tick: &Tick) -> RoomState {
+fn host_state(rows: &[Entry], index: usize, tick: &Tick, audio: bool) -> RoomState {
     let queue = rows.iter().map(|e| e.track.clone()).collect();
     let by = rows
         .iter()
@@ -508,7 +508,7 @@ fn host_state(app: &App, rows: &[Entry], index: usize, tick: &Tick) -> RoomState
         vid: tick.vid.clone(),
         pos: tick.pos,
         playing: tick.playing,
-        audio: app.jam.audio,
+        audio,
     }
 }
 
@@ -521,10 +521,10 @@ fn host_send(app: &mut App) {
     let state = (sig != app.jam.sent_sig).then(|| {
         let index = app.queue.index.unwrap_or(0) - range.start;
         host_state(
-            app,
             app.queue.entries.get(range).unwrap_or_default(),
             index,
             &tick,
+            app.jam.audio,
         )
     });
     let s = &mut app.jam;
@@ -893,8 +893,8 @@ fn apply_state(app: &mut App, state: RoomState, at: Instant) {
         pos: state.pos,
         playing: state.playing,
     };
-    app.jam.by = state.by;
-    app.jam.owner = state.owner;
+    app.jam.by = state.by.clone();
+    app.jam.owner = state.owner.clone();
     // The host's choice: the guests play the song too, or only follow it in silence.
     app.jam.audio = state.audio;
     app.audio.set_silent(!state.audio);
@@ -1896,7 +1896,7 @@ mod order_tests {
             pos: 0,
             playing: true,
         };
-        let state = host_state(&entries, 0, &tick);
+        let state = host_state(&entries, 0, &tick, true);
         assert_eq!(state.queue, vec![song; 3]);
         let wire = serde_json::to_vec(&state).unwrap();
         let queue = room_entries(serde_json::from_slice(&wire).unwrap());
