@@ -23,8 +23,8 @@ Nearly everything colored takes the accent; backgrounds tint toward it.
 
 - `accent_gradient`: the accent, darkened, as a slow gradient
 - `solid`: one `#rrggbb` under a `scrim` when the art wants attention
-- art modes: blurred and moving with the album cover, the visualizer
-  behind the player bar, video stills on sung lines
+- art modes: blurred and moving with the album cover, the now playing
+  visualizer, video stills on sung lines
 
 ## Chrome
 
