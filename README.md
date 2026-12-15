@@ -29,25 +29,18 @@ is that project shaped onto Windows and our own design; see
 **Listening**
 
 - Home, search, explore, library, playlists - the whole YouTube Music surface
-- A queue with three sections (Now playing / In queue / Next up), drag to
-  reorder within and across sections, batch select, history mode
+- One queue with drag to reorder, batch select, and song info on any row
 - Downloads with lyrics, sleep timer, SponsorBlock skip, autoplay radio
 - Ten-band equalizer, crossfeed, balance, playback speed and tempo with pitch
-  keep, normalization, crossfade and a Smart fade that muffles out and opens up
-- Four transition styles (Normal, Gapless, Crossfade, Smart fade) with a
-  keep-playing swap: the next song is ready before this one ends
-- A thumbs-down on the player bar: dislike a song, and the room moves on
+  keep, normalization, and crossfade settings
 
 **Lyrics and looks**
 
-- Karaoke-style synced lyrics, romanization and translation with a skip list
-  for languages you already speak - the list takes effect on the song you're
-  on, not just the next one
+- Karaoke-style synced lyrics, romanization and translation
 - Thirty themes, from Apple Music to YouTube TV; custom accent and colors;
   light and dark; animated covers and backgrounds
 - Fullscreen now playing built for the big screen, with the queue beside the
   lyrics
-- A visualizer behind the player bar, drawn in the theme's own colours
 
 **Together**
 
@@ -56,6 +49,8 @@ is that project shaped onto Windows and our own design; see
   own** Cloudflare account from inside the app
 - The host decides what the guests may do: add songs, control the playback,
   and whether the guests hear the music or follow it silently
+- Guests can play the room on another device of theirs (play here), and the
+  host can hand the room over from the phone
 - Spotify playlist transfer, Last.fm and ListenBrainz scrobbling, Discord rich
   presence
 
@@ -63,9 +58,10 @@ is that project shaped onto Windows and our own design; see
 
 - One copy of the app, whatever launches it: a link or a second start hands
   over to the copy already running
-- System-wide shortcuts (Shift+arrows by default), with a switch to hand the
-  keys back to other apps
-- Pin two output devices and jump between them from anywhere
+- System-wide shortcuts (Shift+Up pauses, Shift+Left/Right change track), with
+  a switch to hand the keys back to other apps
+- A volume slider that always shows on the player bar, shrinking as the
+  window narrows
 - Tray, mini player, media keys, 20 languages, auto-updates, portable mode
 
 ## Installation
@@ -92,7 +88,7 @@ access token in the `YTM_GITHUB_TOKEN` environment variable lifts it.
 | Download songs | The Download button on any playlist or album |
 | Scrobble | Settings > Services > Last.fm / ListenBrainz |
 | Change the theme | Settings > Appearance; or import one as JSON |
-| Sound shaping | Settings > Playback: EQ, crossfeed, tempo, transition style |
+| Sound shaping | Settings > Playback: EQ, crossfeed, tempo, crossfade |
 | Shortcuts | Settings > Keyboard shortcuts; the system-wide ones have an off switch |
 
 ## Building from source
