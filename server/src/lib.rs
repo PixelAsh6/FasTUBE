@@ -53,6 +53,12 @@ struct Meta {
     seq: u32,
     #[serde(default)]
     empty_since: Option<f64>,
+    /// The host's current output device, for the phone's "PC:G435" row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    host_output: Option<String>,
+    /// What the host could switch to.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    host_dests: Vec<String>,
 }
 
 /// Per-socket data, kept in the socket attachment so it survives hibernation.
@@ -162,6 +168,7 @@ impl DurableObject for Room {
         send(&ws, &json!({
             "t": "welcome", "you": me.id, "host": meta.host, "control": meta.control, "queue": !meta.no_queue,
             "members": list, "now": now as u64,
+            "output": meta.host_output, "dests": meta.host_dests,
             "state": stored(storage.get("state").await?),
             "tick": match tick {
                 Some(t) => Some(t),
@@ -209,7 +216,7 @@ impl DurableObject for Room {
         let storage = self.state.storage();
         let Some(mut meta) = storage.get::<Meta>("meta").await? else { return Ok(()) };
         let is_host = meta.host == me.id;
-        if matches!(t.as_str(), "state" | "tick" | "control" | "end" | "vol") && !is_host {
+        if matches!(t.as_str(), "state" | "tick" | "control" | "end" | "vol" | "host") && !is_host {
             return error(&ws, "denied", "only the host can do that");
         }
 
@@ -285,12 +292,35 @@ impl DurableObject for Room {
                 let list = member_list(&self.members(None));
                 self.broadcast(&json!({ "t": "members", "host": meta.host, "members": list }), None);
             }
+            "host" => {
+                // The host's output device and what it could switch to, for the
+                // phone's devices sheet.
+                let output = m.get("output").and_then(Value::as_str).map(|s| s.chars().take(48).collect::<String>());
+                let dests: Vec<String> = m
+                    .get("dests")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(|s| s.chars().take(48).collect::<String>())
+                            .take(24)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                meta.host_output = output;
+                meta.host_dests = dests;
+                storage.put("meta", &meta).await?;
+                self.broadcast(
+                    &json!({ "t": "hostinfo", "output": meta.host_output, "dests": meta.host_dests }),
+                    None,
+                );
+            }
             "req" => {
                 let mut cmd = m.remove("cmd").unwrap_or(Value::Null);
                 let Some(kind) = valid_cmd(&mut cmd) else {
                     return error(&ws, "bad", "malformed req");
                 };
-                let gated = matches!(kind, "toggle" | "skip" | "prev" | "seek" | "jump" | "vol");
+                let gated = matches!(kind, "toggle" | "skip" | "prev" | "seek" | "jump" | "vol" | "out");
                 if gated && !meta.control && !is_host {
                     return error(&ws, "denied", "Only the host can control playback");
                 }
@@ -506,6 +536,7 @@ fn valid_cmd(cmd: &mut Value) -> Option<&str> {
         "add" | "next" => cmd.get_mut("track").is_some_and(clean_track),
         "seek" => is_num(cmd.get("pos")),
         "vol" => is_num(cmd.get("v")),
+        "out" => cmd.get("name").is_some_and(Value::is_string),
         "jump" => is_num(cmd.get("index")),
         "toggle" | "skip" | "prev" => true,
         _ => false,

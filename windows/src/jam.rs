@@ -197,6 +197,10 @@ pub enum Cmd {
     Vol {
         v: f32,
     },
+    /// Switch the host's output device (a remote picking "PC:Speakers").
+    Out {
+        name: String,
+    },
 }
 
 impl Cmd {
@@ -227,6 +231,11 @@ pub enum Event {
     },
     /// The host's volume moved; everyone follows.
     Volume(f32),
+    /// The host's output device and what it could switch to.
+    HostInfo {
+        output: Option<String>,
+        dests: Vec<String>,
+    },
     /// The host's state; `Instant` is when (locally) playback was at `state.pos`.
     State(RoomState, Instant),
     Tick(Tick, Instant),
@@ -343,6 +352,15 @@ impl Jam {
         self.send(serde_json::json!({ "t": "control", "on": on, "queue": queue }));
     }
 
+    /// Host: what this device plays through now, and what it could switch to.
+    pub fn announce_host(&self, output: Option<&str>, dests: &[String]) {
+        self.send(serde_json::json!({
+            "t": "host",
+            "output": output,
+            "dests": dests,
+        }));
+    }
+
     pub fn request(&self, cmd: Cmd) {
         self.send(serde_json::json!({ "t": "req", "cmd": cmd }));
     }
@@ -406,6 +424,13 @@ enum In {
         msg: Option<String>,
     },
     Ended,
+    #[serde(rename = "hostinfo")]
+    HostInfo {
+        #[serde(default)]
+        output: Option<String>,
+        #[serde(default)]
+        dests: Vec<String>,
+    },
 }
 
 impl In {
@@ -413,6 +438,7 @@ impl In {
     /// fails, since a queue missing a song would no longer match its index.
     fn checked(self) -> Option<Self> {
         Some(match self {
+            In::HostInfo { output, dests } => In::HostInfo { output, dests },
             In::Welcome {
                 you,
                 host,
@@ -737,6 +763,7 @@ impl Conn {
                             }
                         }
                         In::Members { host, members } => self.emit(Event::Members { host, members }),
+                        In::HostInfo { output, dests } => self.emit(Event::HostInfo { output, dests }),
                         In::Control { on, queue } => self.emit(Event::Control { on, queue }),
                         In::Volume { v } => self.emit(Event::Volume(v as f32)),
                         In::State(s) => {

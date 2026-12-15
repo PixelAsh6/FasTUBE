@@ -91,6 +91,10 @@ pub struct Session {
     vol_sent: Option<(f32, Instant)>,
     /// Steps of the YTM_JAM_SCRIPT dev hook already run.
     script_done: usize,
+    /// What the host plays through now, and what it could switch to; ours when
+    /// we're the host (then also announced to the room).
+    pub host_output: Option<String>,
+    pub host_dests: Vec<String>,
 }
 
 impl Session {
@@ -409,6 +413,10 @@ fn on_event(app: &mut App, e: Event) {
             s.control = on;
             s.queue = queue;
         }
+        Event::HostInfo { output, dests } => {
+            s.host_output = output;
+            s.host_dests = dests;
+        }
         Event::State(state, at) => {
             if s.is_host() {
                 return;
@@ -513,6 +521,7 @@ fn host_state(rows: &[Entry], index: usize, tick: &Tick, audio: bool) -> RoomSta
 }
 
 fn host_send(app: &mut App) {
+    announce_output(app);
     let (range, tick, sig) = host_tick(app);
     let now = Instant::now();
     if app.jam.conn.is_none() {
@@ -655,6 +664,65 @@ fn host_request(app: &mut App, from: String, name: String, cmd: Cmd) {
                 app.queue.drop_explicit();
                 app.play_current();
             }
+        }
+        Cmd::Out { name } => switch_output(app, &name),
+    }
+}
+
+/// The host tells the room what it plays through now ("PC:G435") and what
+/// it could switch to, whenever that changes.
+fn announce_output(app: &mut App) {
+    if !app.jam.is_host() {
+        return;
+    }
+    let mut current = app.destination_name.trim().to_owned();
+    if current.is_empty() {
+        current = "Speakers".to_owned();
+    }
+    let mut dests: Vec<String> = crate::audio::output_devices(match &app.destination {
+        crate::destination::Destination::Local(id) => id.as_deref(),
+        _ => None,
+    })
+    .into_iter()
+    .map(|d| d.name)
+    .collect();
+    dests.extend(crate::destination::receivers().into_iter().map(|r| r.name));
+    dests.dedup();
+    if app.jam.host_output.as_deref() == Some(current.as_str()) && app.jam.host_dests == dests {
+        return;
+    }
+    app.jam.host_output = Some(current.clone());
+    app.jam.host_dests = dests.clone();
+    if let Some(conn) = &app.jam.conn {
+        conn.announce_host(Some(&current), &dests);
+    }
+}
+
+/// Apply a guest's `out` request: find the device by name among the sound
+/// cards, then the network speakers, and move the PC's playback there.
+fn switch_output(app: &mut App, name: &str) {
+    use crate::destination::Destination;
+    for d in crate::audio::output_devices(match &app.destination {
+        Destination::Local(id) => id.as_deref(),
+        _ => None,
+    }) {
+        if d.name == name {
+            let to = Destination::Local(Some(d.id.clone()));
+            app.audio
+                .send(crate::audio::AudioCmd::SetDestination(to.clone()));
+            app.destination = to;
+            app.destination_name = name.to_owned();
+            return;
+        }
+    }
+    for r in crate::destination::receivers() {
+        if r.name == name {
+            let to = Destination::speaker(&r);
+            app.audio
+                .send(crate::audio::AudioCmd::SetDestination(to.clone()));
+            app.destination = to;
+            app.destination_name = name.to_owned();
+            return;
         }
     }
 }
