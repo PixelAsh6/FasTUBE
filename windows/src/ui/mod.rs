@@ -787,8 +787,6 @@ pub struct App {
     /// does a long one pick up where it was left.
     picked: bool,
     queue: Queue,
-    /// The shuffle each playlist was last played with: playing it keeps that choice.
-    shuffle_memory: std::collections::HashMap<String, bool>,
     generation: u64,
     /// Monotonic counter for assigning play and staged-gapless generation numbers without collisions.
     gen_counter: u64,
@@ -869,13 +867,8 @@ pub struct App {
     destination: crate::destination::Destination,
     destination_name: String,
     output_devices: Vec<crate::audio::OutputDevice>,
-    /// The two devices Shift+Down jumps between (Settings › Playback pins them).
-    pinned_a: Option<(String, String)>,
-    pinned_b: Option<(String, String)>,
     /// The queue rows picked for a batch action (Ctrl/Shift+click), ascending.
     queue_sel: std::collections::BTreeSet<usize>,
-    /// The drawer showing its history instead of the queue (the header swaps them).
-    queue_history_mode: bool,
     /// The row a Shift+click extends the pick from.
     queue_anchor: Option<usize>,
     /// What this device's search box remembers (at most 20), most recent first.
@@ -1228,13 +1221,6 @@ fn parse_gains(s: &str) -> Option<crate::audio::eq::Gains> {
             .clamp(-crate::audio::eq::MAX_DB, crate::audio::eq::MAX_DB);
     }
     parts.next().is_none().then_some(out)
-}
-
-/// A pinned device from its saved keys: the id and its name together, and an
-/// empty id = nothing pinned.
-fn pinned(id: Option<String>, name: Option<String>) -> Option<(String, String)> {
-    let id = id.filter(|i| !i.is_empty())?;
-    Some((id, name.unwrap_or_default()))
 }
 
 impl App {
@@ -1770,9 +1756,6 @@ impl App {
             jam_add: get("jam_add").is_none_or(|v| v == "1"),
             jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
             jam_control: get("jam_control").is_some_and(|v| v == "1"),
-            pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
-            pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
-            queue_history_mode: false,
             relay_account: get("relay_account").filter(|v| !v.is_empty()),
             relay_setup: None,
             relay_url: get("relay_url").filter(|v| !v.is_empty()),
@@ -1786,9 +1769,6 @@ impl App {
             queue_anchor: None,
             queue_sel: Default::default(),
             search_history: get("search_history")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
-            shuffle_memory: get("shuffle_memory")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
         };
@@ -3467,10 +3447,6 @@ impl eframe::App for App {
             Repeat::One => "one",
         };
         storage.set_string("repeat", repeat.into());
-        storage.set_string(
-            "shuffle_memory",
-            serde_json::to_string(&self.shuffle_memory).unwrap_or_default(),
-        );
         storage.set_string(
             "search_history",
             serde_json::to_string(&self.search_history).unwrap_or_default(),
