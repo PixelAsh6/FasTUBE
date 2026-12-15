@@ -848,6 +848,8 @@ impl AudioHandle {
     }
 
     /// The app's own volume, to save: not a speaker's, while one's is on the slider.
+    // Read by the volume tests only; the save path reads the status directly.
+    #[allow(dead_code)]
     pub fn own_volume(&self) -> f32 {
         self.status.kept().unwrap_or_else(|| self.volume())
     }

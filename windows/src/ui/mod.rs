@@ -865,10 +865,6 @@ pub struct App {
     destination: crate::destination::Destination,
     destination_name: String,
     output_devices: Vec<crate::audio::OutputDevice>,
-    /// The queue rows picked for a batch action (Ctrl/Shift+click), ascending.
-    queue_sel: std::collections::BTreeSet<usize>,
-    /// The row a Shift+click extends the pick from.
-    queue_anchor: Option<usize>,
     /// What this device's search box remembers (at most 20), most recent first.
     search_history: Vec<String>,
     /// The host's room toggles as last left: a new room opens the way they like it.
@@ -981,12 +977,6 @@ pub struct App {
     reverb_room: crate::audio::reverb::RoomSize,
     /// The next song starts because this one is ending: crossfade into it.
     handoff: bool,
-    /// A queue row was just picked (or a history row jumped): the drawer goes back
-    /// to the top, where Now playing is. Not for songs that change on their own.
-    queue_jump_scroll: bool,
-    /// The popup of a suggestions row's right-click menu, while it's open: the
-    /// dropdown stays up for it, though the search box no longer has the focus.
-    suggest_menu: Option<egui::Id>,
     /// The sleep timer, when it's set (not saved).
     sleep: Option<Sleep>,
     /// SponsorBlock segments for a video, and when one was last skipped.
@@ -1024,11 +1014,6 @@ pub struct App {
     np_tab: NpTab,
     related: related::State,
     queue_open: bool,
-    /// The side lyrics panel in the main window (the bar's lyrics button, L). It and
-    /// the queue drawer take turns: the one the app was left with comes back with it.
-    lyrics_open: bool,
-    /// Up next beside the fullscreen lyrics (Q puts it away).
-    fs_queue: bool,
     /// The jam invite's QR filling the window (click the QR in the devices menu).
     qr_screen: bool,
     /// The relay the app deployed on the user's Cloudflare account, if any.
@@ -1037,13 +1022,6 @@ pub struct App {
     relay_account: Option<String>,
     /// The relay setup screen, while it's open.
     relay_setup: Option<relay_setup::Setup>,
-    /// The page the app was on before full screen; leaving full screen returns to it.
-    fs_page: Option<Page>,
-    /// Albums' release years, picked up as album pages come in, for the fullscreen
-    /// song facts.
-    album_years: HashMap<String, String>,
-    /// Albums a year was asked for on, this run.
-    album_year_asked: HashSet<String>,
     /// The side Up next's width, as its left edge was last dragged to.
     queue_w: f32,
     /// Where the queue floats over the page in a narrow window, as last drawn.
@@ -1749,23 +1727,13 @@ impl App {
             smoke: None,
             zoom: 1.0,
             home_mood: false,
-            album_year_asked: HashSet::new(),
-            album_years: HashMap::new(),
             jam_add: get("jam_add").is_none_or(|v| v == "1"),
             jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
             jam_control: get("jam_control").is_some_and(|v| v == "1"),
             relay_account: get("relay_account").filter(|v| !v.is_empty()),
             relay_setup: None,
             relay_url: get("relay_url").filter(|v| !v.is_empty()),
-            suggest_menu: None,
-            queue_jump_scroll: false,
-            fs_page: None,
-            fs_queue: true,
             qr_screen: false,
-            lyrics_open: get("lyrics_open").is_some_and(|v| v == "1")
-                && !get("queue_open").is_some_and(|v| v == "1"),
-            queue_anchor: None,
-            queue_sel: Default::default(),
             search_history: get("search_history")
                 .and_then(|j| serde_json::from_str(&j).ok())
                 .unwrap_or_default(),
