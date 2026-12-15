@@ -165,9 +165,9 @@ impl Media {
 
     fn attach(&self) -> Option<MediaControls> {
         let config = PlatformConfig {
-            display_name: "YT Music",
-            dbus_name: "ytm_rs",
-            desktop_entry: Some("ytm-rs"),
+            display_name: "FasTUBE",
+            dbus_name: "fastube",
+            desktop_entry: Some("fastube"),
             hwnd: self.hwnd,
         };
         let mut controls = MediaControls::new(config)

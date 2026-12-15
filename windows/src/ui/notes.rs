@@ -437,7 +437,7 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
                     });
                     ui.add_space(8.0);
                     ui.label(
-                        egui::RichText::new(format!("ytm-rs {}", d.version))
+                        egui::RichText::new(format!("FasTUBE {}", d.version))
                             .font(theme::bold(26.0))
                             .color(theme::text()),
                     );

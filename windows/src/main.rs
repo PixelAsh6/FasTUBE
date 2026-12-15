@@ -538,7 +538,7 @@ fn log_file_path() -> Option<std::path::PathBuf> {
     if cfg!(debug_assertions) {
         return None;
     }
-    Some(data_dir().join("ytm-rs.log"))
+    Some(data_dir().join("fastube.log"))
 }
 
 #[cfg(windows)]
@@ -576,8 +576,8 @@ fn init_logging() {
         // The last run's log too: reopening the app after a problem would otherwise wipe it.
         if std::env::var_os("YTM_LOG").is_none_or(|v| v.is_empty()) {
             let _ = std::fs::rename(
-                data_dir().join("ytm-rs.log"),
-                data_dir().join("ytm-rs.prev.log"),
+                data_dir().join("fastube.log"),
+                data_dir().join("fastube.prev.log"),
             );
         }
         if let Ok(file) = std::fs::File::create(&path) {
@@ -822,8 +822,8 @@ mod tests {
             "OpenGL 2.0 required"
         );
         let with_log =
-            startup_error_description("OpenGL 2.0 required", Some(Path::new("/tmp/ytm-rs.log")));
+            startup_error_description("OpenGL 2.0 required", Some(Path::new("/tmp/fastube.log")));
         assert!(with_log.contains("OpenGL 2.0 required"));
-        assert!(with_log.contains("/tmp/ytm-rs.log"));
+        assert!(with_log.contains("/tmp/fastube.log"));
     }
 }

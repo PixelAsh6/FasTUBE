@@ -1284,7 +1284,7 @@ pub fn sidebar(app: &mut App, ui: &mut Ui) {
                 ui.painter().text(
                     pos2(rect.left() + 46.0, rect.top() + 35.0),
                     Align2::LEFT_CENTER,
-                    format!("ytm-rs {v}"),
+                    format!("FasTUBE {v}"),
                     theme::regular(12.0),
                     theme::with_alpha(theme::text(), 0.75 * a),
                 );

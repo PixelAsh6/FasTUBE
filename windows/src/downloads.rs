@@ -118,16 +118,38 @@ static STATE: LazyLock<RwLock<State>> = LazyLock::new(|| {
     })
 });
 
-/// Music\ytm-rs.
-pub fn default_folder() -> PathBuf {
-    let base = directories::UserDirs::new()
+/// Where music lives on this machine (the user's Music folder, else the home one).
+fn audio_base() -> PathBuf {
+    directories::UserDirs::new()
         .and_then(|u| {
             u.audio_dir()
                 .map(Path::to_path_buf)
                 .or_else(|| Some(u.home_dir().join("Music")))
         })
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("ytm-rs")
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// Music\FasTube: where downloads go unless the listener picked a folder of their own.
+pub fn default_folder() -> PathBuf {
+    audio_base().join("FasTube")
+}
+
+/// The folder the default used to be (`Music\fastube`): an install from before the
+/// rename that never picked a folder of its own keeps it, so its files stay put.
+pub fn legacy_default_folder() -> PathBuf {
+    audio_base().join("fastube")
+}
+
+/// Which folder a start uses: the saved one; else the old default while it's there and
+/// the new one isn't (its files are already in it); else the new one.
+fn pick_start_folder(saved: &str, default: PathBuf, legacy: Option<PathBuf>) -> PathBuf {
+    if !saved.is_empty() {
+        return PathBuf::from(saved);
+    }
+    match legacy {
+        Some(l) if l.is_dir() && !default.is_dir() => l,
+        _ => default,
+    }
 }
 
 /// What a downloaded file's lyrics tag holds.
@@ -210,11 +232,7 @@ pub fn init(
     st.index = index;
     st.relink();
     st.file = file;
-    st.folder = if folder.is_empty() {
-        default_folder()
-    } else {
-        PathBuf::from(folder)
-    };
+    st.folder = pick_start_folder(folder, default_folder(), Some(legacy_default_folder()));
     st.per_list = per_list;
     st.file_lyrics = file_lyrics;
     (st.format, st.opus_only) = (format, opus_only);

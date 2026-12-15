@@ -177,7 +177,7 @@ fn runtime_dir(
 ) -> std::path::PathBuf {
     match xdg.map(std::path::PathBuf::from) {
         Some(dir) if dir.has_root() => dir,
-        _ => tmp.join(format!("ytm-rs-{uid}")),
+        _ => tmp.join(format!("fastube-{uid}")),
     }
 }
 
@@ -242,7 +242,7 @@ mod unix {
 
     /// The socket and its lock file in `dir`.
     pub(super) fn paths(dir: &Path) -> (PathBuf, PathBuf) {
-        let name = format!("ytm-rs-jam{}", super::profile_suffix());
+        let name = format!("fastube-jam{}", super::profile_suffix());
         (
             dir.join(format!("{name}.sock")),
             dir.join(format!("{name}.lock")),
@@ -557,7 +557,7 @@ mod win {
             }
             .ok()
         };
-        set("", "", "URL:ytm-rs Protocol")?;
+        set("", "", "URL:fastube Protocol")?;
         set("", "URL Protocol", "")?;
         set("DefaultIcon", "", &format!("\"{exe}\",0"))?;
         set(r"shell\open\command", "", &format!("\"{exe}\" \"%1\""))
@@ -758,7 +758,7 @@ mod tests {
                 &HSTRING::from(key.as_str()),
             );
         }
-        assert_eq!(results.0, "URL:ytm-rs Protocol");
+        assert_eq!(results.0, "URL:fastube Protocol");
         assert_eq!(results.1, "");
         assert_eq!(results.2, r#""C:\x\ytm-rs.exe",0"#);
         assert_eq!(results.3, r#""C:\x\ytm-rs.exe" "%1""#);
