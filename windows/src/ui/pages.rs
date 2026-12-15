@@ -6510,11 +6510,16 @@ fn settings_app_icon(app: &mut App, ui: &mut Ui) {
 fn settings_connections(app: &mut App, ui: &mut Ui) {
     let mut remote_enabled = app.remote_enabled;
     settings_section(ui, tr!("settings-connections"), None, None, |ui| {
-        setting_row(ui, tr!("transfer-title"), Some(tr!("settings-transfer-desc")), |ui| {
-            if pill(ui, tr!("settings-open-transfer"), Some(icon::UPLOAD), true).clicked() {
-                app.go(Page::Transfer);
-            }
-        });
+        setting_row(
+            ui,
+            tr!("transfer-title"),
+            Some(tr!("settings-transfer-desc")),
+            |ui| {
+                if pill(ui, tr!("settings-open-transfer"), Some(icon::UPLOAD), true).clicked() {
+                    app.go(Page::Transfer);
+                }
+            },
+        );
         divider(ui);
         setting_row(
             ui,

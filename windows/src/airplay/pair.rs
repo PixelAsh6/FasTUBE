@@ -9,8 +9,8 @@
 
 use std::collections::HashMap;
 
-use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::ChaCha20Poly1305;
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use num_bigint::BigUint;
 use sha2::{Digest, Sha512};
 
@@ -75,7 +75,12 @@ const N_3072: &str = concat!(
 );
 
 fn group() -> &'static (BigUint, BigUint) {
-    static GROUP: std::sync::LazyLock<(BigUint, BigUint)> = std::sync::LazyLock::new(|| (BigUint::parse_bytes(N_3072.as_bytes(), 16).expect("a valid prime"), BigUint::from(5u32)));
+    static GROUP: std::sync::LazyLock<(BigUint, BigUint)> = std::sync::LazyLock::new(|| {
+        (
+            BigUint::parse_bytes(N_3072.as_bytes(), 16).expect("a valid prime"),
+            BigUint::from(5u32),
+        )
+    });
     &GROUP
 }
 
@@ -127,9 +132,21 @@ pub fn srp_client(salt: &[u8], b_pub: &[u8], secret: &[u8]) -> Option<Proofs> {
     let hg = h(&[&g.to_bytes_be()]);
     let hn_xor_hg: Vec<u8> = hn.iter().zip(&hg).map(|(a, b)| a ^ b).collect();
     let a_bytes = a_pub.to_bytes_be();
-    let m1 = h(&[&hn_xor_hg, &h(&[USER]), salt, &a_bytes, &b.to_bytes_be(), &key]);
+    let m1 = h(&[
+        &hn_xor_hg,
+        &h(&[USER]),
+        salt,
+        &a_bytes,
+        &b.to_bytes_be(),
+        &key,
+    ]);
     let m2 = h(&[&a_bytes, &m1, &key]);
-    Some(Proofs { a_pub: a_bytes, m1, m2, key })
+    Some(Proofs {
+        a_pub: a_bytes,
+        m1,
+        m2,
+        key,
+    })
 }
 
 /// The RTSP connection's encryption once paired: each way in blocks of up to 1024 bytes,
@@ -152,7 +169,9 @@ fn nonce(n: u64) -> [u8; 12] {
 
 fn derive(key: &[u8], salt: &[u8], info: &[u8]) -> [u8; 32] {
     let mut out = [0u8; 32];
-    hkdf::Hkdf::<Sha512>::new(Some(salt), key).expand(info, &mut out).expect("32 bytes is a valid length");
+    hkdf::Hkdf::<Sha512>::new(Some(salt), key)
+        .expand(info, &mut out)
+        .expect("32 bytes is a valid length");
     out
 }
 
@@ -173,14 +192,28 @@ impl Cipher {
     }
 
     fn with(write: [u8; 32], read: [u8; 32]) -> Self {
-        Self { write: ChaCha20Poly1305::new(&write.into()), read: ChaCha20Poly1305::new(&read.into()), written: 0, read_count: 0 }
+        Self {
+            write: ChaCha20Poly1305::new(&write.into()),
+            read: ChaCha20Poly1305::new(&read.into()),
+            written: 0,
+            read_count: 0,
+        }
     }
 
     pub fn seal(&mut self, plain: &[u8]) -> Vec<u8> {
         let mut out = Vec::with_capacity(plain.len() + plain.len().div_ceil(BLOCK) * (2 + TAG));
         for chunk in plain.chunks(BLOCK) {
             let aad = (chunk.len() as u16).to_le_bytes();
-            let sealed = self.write.encrypt(&nonce(self.written).into(), Payload { msg: chunk, aad: &aad }).expect("encrypting can't fail");
+            let sealed = self
+                .write
+                .encrypt(
+                    &nonce(self.written).into(),
+                    Payload {
+                        msg: chunk,
+                        aad: &aad,
+                    },
+                )
+                .expect("encrypting can't fail");
             self.written += 1;
             out.extend_from_slice(&aad);
             out.extend_from_slice(&sealed);
@@ -195,7 +228,16 @@ impl Cipher {
             if raw.len() < 2 + len + TAG {
                 break;
             }
-            let opened = self.read.decrypt(&nonce(self.read_count).into(), Payload { msg: &raw[2..2 + len + TAG], aad: &raw[..2] }).map_err(|_| ())?;
+            let opened = self
+                .read
+                .decrypt(
+                    &nonce(self.read_count).into(),
+                    Payload {
+                        msg: &raw[2..2 + len + TAG],
+                        aad: &raw[..2],
+                    },
+                )
+                .map_err(|_| ())?;
             self.read_count += 1;
             plain.extend_from_slice(&opened);
             raw.drain(..2 + len + TAG);

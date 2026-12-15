@@ -25,7 +25,9 @@ use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use crossbeam_channel::Receiver;
 use plist::{Dictionary, Value};
 
-use super::{Ctl, FRAMES, Failure, LATENCY, MAX_MESSAGE, RATE, Rtsp, Speaker, TIMEOUT, Worker, pair, random};
+use super::{
+    Ctl, FRAMES, Failure, LATENCY, MAX_MESSAGE, RATE, Rtsp, Speaker, TIMEOUT, Worker, pair, random,
+};
 
 /// How soon after an anchor its first frame plays: the rest of `LATENCY` is sent at once,
 /// so starting, seeking or playing again is heard in this long rather than in `LATENCY`.
@@ -63,17 +65,24 @@ impl Buffered {
         let local = rtsp.tcp.local_addr()?.ip();
         let remote = speaker.addr.ip();
         rtsp.pair()?;
-        let shared = rtsp.shared.clone().ok_or_else(|| anyhow!("pairing gave no key"))?;
+        let shared = rtsp
+            .shared
+            .clone()
+            .ok_or_else(|| anyhow!("pairing gave no key"))?;
         // Not derived: the pairing secret's first 32 bytes, which is what an Apple TV uses
         // whatever it's told, so the one choice that suits both kinds of speaker.
-        let key: [u8; 32] = shared.get(..32).and_then(|k| k.try_into().ok()).ok_or_else(|| anyhow!("pairing key too short"))?;
+        let key: [u8; 32] = shared
+            .get(..32)
+            .and_then(|k| k.try_into().ok())
+            .ok_or_else(|| anyhow!("pairing key too short"))?;
 
         // Asked before the session SETUP, which is refused without it.
         rtsp.request("GET", Some("/info"), &[], None)?;
         let session = Value::Dictionary(session_setup(local, &uuid(), random() as i64 & i64::MAX));
         let res = rtsp.request("SETUP", None, &[], Some((PLIST, &binary(&session)?)))?;
         let answer = parse(&res.body)?;
-        let event_port = port(&answer, "eventPort").ok_or_else(|| anyhow!("SETUP gave no event port"))?;
+        let event_port =
+            port(&answer, "eventPort").ok_or_else(|| anyhow!("SETUP gave no event port"))?;
 
         // Before RECORD, or RECORD gets 500 and the speaker never plays.
         let events = Events::open(SocketAddr::new(remote, event_port), &shared)?;
@@ -82,7 +91,12 @@ impl Buffered {
             log::debug!("airplay: RECORD: {e:#}");
         }
 
-        let res = rtsp.request("SETUP", None, &[], Some((PLIST, &binary(&stream_setup(&key, sid))?)))?;
+        let res = rtsp.request(
+            "SETUP",
+            None,
+            &[],
+            Some((PLIST, &binary(&stream_setup(&key, sid))?)),
+        )?;
         let answer = parse(&res.body)?;
         let stream = answer
             .get("streams")
@@ -90,24 +104,46 @@ impl Buffered {
             .and_then(|s| s.first())
             .and_then(Value::as_dictionary)
             .ok_or_else(|| anyhow!("the stream SETUP gave no stream"))?;
-        let data_port = port(stream, "dataPort").ok_or_else(|| anyhow!("the stream SETUP gave no data port"))?;
+        let data_port = port(stream, "dataPort")
+            .ok_or_else(|| anyhow!("the stream SETUP gave no data port"))?;
         let stream_id = stream.get("streamID").and_then(Value::as_signed_integer);
-        log::debug!("airplay: data port {data_port}, buffer {:?}", stream.get("audioBufferSize").and_then(Value::as_signed_integer));
+        log::debug!(
+            "airplay: data port {data_port}, buffer {:?}",
+            stream
+                .get("audioBufferSize")
+                .and_then(Value::as_signed_integer)
+        );
 
         // Listening before SETPEERS: the speaker starts on its clock the moment it hears
         // where to send it.
         let clock = Clock::listen(remote, ports)?;
         let peers = Value::Array(vec![Value::String(local.to_string())]);
-        rtsp.request("SETPEERS", None, &[], Some(("/peer-list-changed", &binary(&peers)?)))?;
+        rtsp.request(
+            "SETPEERS",
+            None,
+            &[],
+            Some(("/peer-list-changed", &binary(&peers)?)),
+        )?;
         let identity = clock.wait(CLOCK_WAIT)?;
         log::debug!("airplay: the speaker's clock is {identity:016x}");
 
-        let data = TcpStream::connect_timeout(&SocketAddr::new(remote, data_port), TIMEOUT).context("couldn't reach its data port")?;
+        let data = TcpStream::connect_timeout(&SocketAddr::new(remote, data_port), TIMEOUT)
+            .context("couldn't reach its data port")?;
         let _ = data.set_nodelay(true);
         data.set_write_timeout(Some(Duration::from_secs(5)))?;
 
         let volume = rtsp.volume();
-        let mut session = Self { rtsp, events, clock, data, key, stream_id, anchor: (0, 0.0), identity, volume };
+        let mut session = Self {
+            rtsp,
+            events,
+            clock,
+            data,
+            key,
+            stream_id,
+            anchor: (0, 0.0),
+            identity,
+            volume,
+        };
         session.set_anchor(0)?;
         Ok(session)
     }
@@ -121,7 +157,10 @@ impl Buffered {
 
     /// Ties RTP time `rtp` to `LEAD` from now on the speaker's clock, playing.
     fn set_anchor(&mut self, rtp: u32) -> anyhow::Result<()> {
-        let (identity, now) = self.clock.now().ok_or_else(|| anyhow!("lost the speaker's clock"))?;
+        let (identity, now) = self
+            .clock
+            .now()
+            .ok_or_else(|| anyhow!("lost the speaker's clock"))?;
         if identity != self.identity {
             bail!("the speaker's clock changed");
         }
@@ -138,12 +177,23 @@ impl Buffered {
             ("rate", Value::from(1i64)),
             ("rtpTime", Value::from(i64::from(rtp))),
         ]);
-        self.rtsp.request("SETRATEANCHORTIME", None, &[], Some((PLIST, &binary(&Value::Dictionary(body))?)))?;
+        self.rtsp.request(
+            "SETRATEANCHORTIME",
+            None,
+            &[],
+            Some((PLIST, &binary(&Value::Dictionary(body))?)),
+        )?;
         self.anchor = (rtp, at);
         Ok(())
     }
 
-    pub(super) fn run(mut self, mut frames: impl Iterator<Item = Vec<u8>>, stop: &AtomicBool, ctl: &Receiver<Ctl>, lost: impl Fn()) {
+    pub(super) fn run(
+        mut self,
+        mut frames: impl Iterator<Item = Vec<u8>>,
+        stop: &AtomicBool,
+        ctl: &Receiver<Ctl>,
+        lost: impl Fn(),
+    ) {
         let cipher = ChaCha20Poly1305::new(&self.key.into());
         let mut seq: u32 = 0;
         let mut rtp: u32 = 0;
@@ -166,8 +216,14 @@ impl Buffered {
                     // where it had got to, playing nothing, whatever it's sent), so the next
                     // block gets a fresh anchor; paused, when it plays again.
                     Ctl::Flush => {
-                        let body = Dictionary::from_iter([("flushUntilSeq", i64::from(seq)), ("flushUntilTS", i64::from(rtp))]);
-                        let flushed = binary(&Value::Dictionary(body)).and_then(|b| self.rtsp.request("FLUSHBUFFERED", None, &[], Some((PLIST, &b))));
+                        let body = Dictionary::from_iter([
+                            ("flushUntilSeq", i64::from(seq)),
+                            ("flushUntilTS", i64::from(rtp)),
+                        ]);
+                        let flushed = binary(&Value::Dictionary(body)).and_then(|b| {
+                            self.rtsp
+                                .request("FLUSHBUFFERED", None, &[], Some((PLIST, &b)))
+                        });
                         match paused {
                             Some(_) => {
                                 paused = Some(rtp);
@@ -180,7 +236,12 @@ impl Buffered {
                     Ctl::Pause if paused.is_none() => {
                         paused = self.playing();
                         let body = Dictionary::from_iter([("rate", 0i64)]);
-                        binary(&Value::Dictionary(body)).and_then(|b| self.rtsp.request("SETRATEANCHORTIME", None, &[], Some((PLIST, &b)))).map(drop)
+                        binary(&Value::Dictionary(body))
+                            .and_then(|b| {
+                                self.rtsp
+                                    .request("SETRATEANCHORTIME", None, &[], Some((PLIST, &b)))
+                            })
+                            .map(drop)
                     }
                     Ctl::Resume => match paused.take() {
                         Some(at) => self.set_anchor(at),
@@ -219,7 +280,8 @@ impl Buffered {
                 log::warn!("airplay: lost the speaker's clock");
                 break true;
             };
-            let plays = self.anchor.1 + f64::from(rtp.wrapping_sub(self.anchor.0)) / f64::from(RATE);
+            let plays =
+                self.anchor.1 + f64::from(rtp.wrapping_sub(self.anchor.0)) / f64::from(RATE);
             let wait = plays - LATENCY.as_secs_f64() - now;
             if wait > 0.0 {
                 std::thread::sleep(Duration::from_secs_f64(wait.min(0.02)));
@@ -252,7 +314,8 @@ impl Buffered {
             let _ = self.rtsp.tcp.set_read_timeout(Some(Duration::from_secs(1)));
             if let Some(id) = self.stream_id {
                 let stream = Dictionary::from_iter([("streamID", id), ("type", BUFFERED)]);
-                let streams = Dictionary::from_iter([("streams", Value::Array(vec![stream.into()]))]);
+                let streams =
+                    Dictionary::from_iter([("streams", Value::Array(vec![stream.into()]))]);
                 if let Ok(b) = binary(&Value::Dictionary(streams)) {
                     let _ = self.rtsp.request("TEARDOWN", None, &[], Some((PLIST, &b)));
                 }
@@ -274,7 +337,15 @@ fn block(cipher: &ChaCha20Poly1305, seq: u32, rtp: u32, nonce: u64, frame: &[u8]
     header[8..].copy_from_slice(&ALAC.to_be_bytes());
     let mut n = [0u8; 12];
     n[4..].copy_from_slice(&nonce.to_le_bytes());
-    let sealed = cipher.encrypt(&n.into(), Payload { msg: frame, aad: &header[4..] }).expect("encrypting can't fail");
+    let sealed = cipher
+        .encrypt(
+            &n.into(),
+            Payload {
+                msg: frame,
+                aad: &header[4..],
+            },
+        )
+        .expect("encrypting can't fail");
     let len = 2 + header.len() + sealed.len() + 8;
     let mut out = Vec::with_capacity(len);
     out.extend_from_slice(&(len as u16).to_be_bytes());
@@ -288,7 +359,10 @@ fn block(cipher: &ChaCha20Poly1305, seq: u32, rtp: u32, nonce: u64, frame: &[u8]
 fn session_setup(local: IpAddr, uuid: &str, clock_id: i64) -> Dictionary {
     let peer = || {
         Value::Dictionary(Dictionary::from_iter([
-            ("Addresses", Value::Array(vec![Value::String(local.to_string())])),
+            (
+                "Addresses",
+                Value::Array(vec![Value::String(local.to_string())]),
+            ),
             ("ID", Value::String(uuid.to_owned())),
             ("ClockID", Value::from(clock_id)),
             ("DeviceType", Value::from(0i64)),
@@ -296,7 +370,13 @@ fn session_setup(local: IpAddr, uuid: &str, clock_id: i64) -> Dictionary {
         ]))
     };
     // A made-up, locally administered address: nothing checks it.
-    let mac = format!("02:00:{:02X}:{:02X}:{:02X}:{:02X}", clock_id >> 24 & 0xff, clock_id >> 16 & 0xff, clock_id >> 8 & 0xff, clock_id & 0xff);
+    let mac = format!(
+        "02:00:{:02X}:{:02X}:{:02X}:{:02X}",
+        clock_id >> 24 & 0xff,
+        clock_id >> 16 & 0xff,
+        clock_id >> 8 & 0xff,
+        clock_id & 0xff
+    );
     Dictionary::from_iter([
         ("deviceID", Value::String(mac.clone())),
         ("macAddress", Value::String(mac)),
@@ -336,7 +416,10 @@ fn stream_setup(key: &[u8; 32], sid: u32) -> Value {
         ("supportsDynamicStreamID", Value::Boolean(false)),
         ("streamConnectionID", Value::from(i64::from(sid))),
     ]);
-    Value::Dictionary(Dictionary::from_iter([("streams", Value::Array(vec![stream.into()]))]))
+    Value::Dictionary(Dictionary::from_iter([(
+        "streams",
+        Value::Array(vec![stream.into()]),
+    )]))
 }
 
 fn binary(value: &Value) -> anyhow::Result<Vec<u8>> {
@@ -353,7 +436,10 @@ fn parse(body: &[u8]) -> anyhow::Result<Dictionary> {
 }
 
 fn port(d: &Dictionary, key: &str) -> Option<u16> {
-    d.get(key).and_then(Value::as_signed_integer).and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0)
+    d.get(key)
+        .and_then(Value::as_signed_integer)
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p != 0)
 }
 
 fn uuid() -> String {
@@ -361,7 +447,10 @@ fn uuid() -> String {
     let mut b = [0u8; 16];
     b[..8].copy_from_slice(&random().to_le_bytes());
     b[8..].copy_from_slice(&random().to_le_bytes());
-    uuid::Builder::from_random_bytes(b).into_uuid().to_string().to_uppercase()
+    uuid::Builder::from_random_bytes(b)
+        .into_uuid()
+        .to_string()
+        .to_uppercase()
 }
 
 /// The connection the speaker sends us requests on, answered as briefly as can be: more
@@ -373,7 +462,8 @@ struct Events {
 
 impl Events {
     fn open(addr: SocketAddr, shared: &[u8]) -> anyhow::Result<Self> {
-        let mut tcp = TcpStream::connect_timeout(&addr, TIMEOUT).context("couldn't reach its event port")?;
+        let mut tcp =
+            TcpStream::connect_timeout(&addr, TIMEOUT).context("couldn't reach its event port")?;
         tcp.set_read_timeout(Some(Duration::from_millis(250)))?;
         tcp.set_write_timeout(Some(TIMEOUT))?;
         let mut cipher = pair::Cipher::events(shared);
@@ -387,7 +477,14 @@ impl Events {
                     match tcp.read(&mut chunk) {
                         Ok(0) => break,
                         Ok(n) => raw.extend_from_slice(&chunk[..n]),
-                        Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+                        Err(e)
+                            if matches!(
+                                e.kind(),
+                                std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                            ) =>
+                        {
+                            continue;
+                        }
                         Err(_) => break,
                     }
                     if cipher.open(&mut raw, &mut plain).is_err() {
@@ -397,7 +494,11 @@ impl Events {
                     let mut failed = false;
                     while let Some((head, len)) = request(&plain) {
                         log::debug!("airplay: event {:?}", head.lines().next().unwrap_or(""));
-                        let cseq = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("cseq")).map(|(_, v)| v.trim().to_owned()));
+                        let cseq = head.lines().find_map(|l| {
+                            l.split_once(':')
+                                .filter(|(k, _)| k.eq_ignore_ascii_case("cseq"))
+                                .map(|(_, v)| v.trim().to_owned())
+                        });
                         plain.drain(..len);
                         let mut reply = "RTSP/1.0 200 OK\r\nServer: AirTunes/550.10\r\n".to_owned();
                         if let Some(c) = cseq {
@@ -423,7 +524,10 @@ impl Events {
                 }
             }
         })?;
-        Ok(Self { lost, _worker: worker })
+        Ok(Self {
+            lost,
+            _worker: worker,
+        })
     }
 }
 
@@ -431,7 +535,14 @@ impl Events {
 fn request(plain: &[u8]) -> Option<(String, usize)> {
     let end = plain.windows(4).position(|w| w == b"\r\n\r\n")? + 4;
     let head = String::from_utf8_lossy(&plain[..end]).into_owned();
-    let body: usize = head.lines().find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.trim().parse().ok())).unwrap_or(0);
+    let body: usize = head
+        .lines()
+        .find_map(|l| {
+            l.split_once(':')
+                .filter(|(k, _)| k.eq_ignore_ascii_case("content-length"))
+                .and_then(|(_, v)| v.trim().parse().ok())
+        })
+        .unwrap_or(0);
     let len = end.checked_add(body)?;
     (plain.len() >= len).then_some((head, len))
 }
@@ -459,9 +570,12 @@ const PORTS_WAIT: Duration = Duration::from_secs(20);
 impl Ports {
     fn take() -> anyhow::Result<Self> {
         let (held, freed) = &PORTS;
-        let (mut held, _) = freed.wait_timeout_while(held.lock().unwrap(), PORTS_WAIT, |h| *h).unwrap();
+        let (mut held, _) = freed
+            .wait_timeout_while(held.lock().unwrap(), PORTS_WAIT, |h| *h)
+            .unwrap();
         if *held {
-            return Err(anyhow!("another connection to a speaker still has them").context(Failure::ClockPorts));
+            return Err(anyhow!("another connection to a speaker still has them")
+                .context(Failure::ClockPorts));
         }
         *held = true;
         Ok(Self)
@@ -486,7 +600,11 @@ struct ClockState {
 impl Clock {
     fn listen(from: IpAddr, ports: Ports) -> anyhow::Result<Self> {
         let bind = |port| {
-            let s = UdpSocket::bind(("0.0.0.0", port)).map_err(|e| anyhow::Error::new(e).context(format!("port {port}")).context(Failure::ClockPorts))?;
+            let s = UdpSocket::bind(("0.0.0.0", port)).map_err(|e| {
+                anyhow::Error::new(e)
+                    .context(format!("port {port}"))
+                    .context(Failure::ClockPorts)
+            })?;
             s.set_read_timeout(Some(Duration::from_millis(20)))?;
             anyhow::Ok(s)
         };
@@ -507,7 +625,11 @@ impl Clock {
                 }
             }
         })?;
-        Ok(Self { state, _worker: worker, _ports: ports })
+        Ok(Self {
+            state,
+            _worker: worker,
+            _ports: ports,
+        })
     }
 
     /// Waits for the speaker to say who its clock is and what it reads.
@@ -537,7 +659,11 @@ fn heard(state: &mut ClockState, msg: &[u8], at: Instant) {
     if msg.len() < 34 {
         return;
     }
-    let u64_at = |o: usize| msg[o..o + 8].iter().fold(0u64, |v, b| v << 8 | u64::from(*b));
+    let u64_at = |o: usize| {
+        msg[o..o + 8]
+            .iter()
+            .fold(0u64, |v, b| v << 8 | u64::from(*b))
+    };
     match msg[0] & 0x0f {
         0x0b if msg.len() >= 64 => {
             let identity = u64_at(53);
@@ -547,12 +673,11 @@ fn heard(state: &mut ClockState, msg: &[u8], at: Instant) {
                 state.reading = None;
             }
         }
-        0x08 if msg.len() >= 44
-            && state.identity == Some(u64_at(20)) => {
-                let secs = msg[34..40].iter().fold(0u64, |v, b| v << 8 | u64::from(*b));
-                let nanos = u32::from_be_bytes([msg[40], msg[41], msg[42], msg[43]]);
-                state.reading = Some((secs as f64 + f64::from(nanos) / 1e9, at));
-            }
+        0x08 if msg.len() >= 44 && state.identity == Some(u64_at(20)) => {
+            let secs = msg[34..40].iter().fold(0u64, |v, b| v << 8 | u64::from(*b));
+            let nanos = u32::from_be_bytes([msg[40], msg[41], msg[42], msg[43]]);
+            state.reading = Some((secs as f64 + f64::from(nanos) / 1e9, at));
+        }
         _ => {}
     }
 }
@@ -582,7 +707,10 @@ mod tests {
         assert_eq!(request(event).map(|(_, len)| len), Some(event.len()));
         // A length past anything that could come is never whole (and the reader's cap
         // lets it go), rather than overflowing.
-        let huge = format!("POST /command RTSP/1.0\r\nContent-Length: {}\r\n\r\n", usize::MAX);
+        let huge = format!(
+            "POST /command RTSP/1.0\r\nContent-Length: {}\r\n\r\n",
+            usize::MAX
+        );
         assert_eq!(request(huge.as_bytes()), None);
     }
 
@@ -602,7 +730,15 @@ mod tests {
         assert_eq!(nonce, 9);
         let mut n = [0u8; 12];
         n[4..].copy_from_slice(&nonce.to_le_bytes());
-        let opened = cipher.decrypt(&n.into(), Payload { msg: &b[14..b.len() - 8], aad: &b[6..14] }).unwrap();
+        let opened = cipher
+            .decrypt(
+                &n.into(),
+                Payload {
+                    msg: &b[14..b.len() - 8],
+                    aad: &b[6..14],
+                },
+            )
+            .unwrap();
         assert_eq!(opened, frame);
     }
 
@@ -644,7 +780,10 @@ mod tests {
     #[test]
     fn the_setups_carry_what_a_sonos_wont_do_without() {
         let s = stream_setup(&[1; 32], 77);
-        let stream = s.as_dictionary().unwrap()["streams"].as_array().unwrap()[0].as_dictionary().unwrap().clone();
+        let stream = s.as_dictionary().unwrap()["streams"].as_array().unwrap()[0]
+            .as_dictionary()
+            .unwrap()
+            .clone();
         assert_eq!(stream["type"].as_signed_integer(), Some(103));
         assert_eq!(stream["streamConnectionID"].as_signed_integer(), Some(77));
         assert_eq!(stream["shk"].as_data().map(<[u8]>::len), Some(32));

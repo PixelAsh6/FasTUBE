@@ -125,7 +125,6 @@ pub fn appimage() -> bool {
     false
 }
 
-
 /// The version this was built as.
 pub fn build_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()

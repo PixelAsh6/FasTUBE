@@ -124,8 +124,15 @@ pub enum LibTab {
 
 impl LibTab {
     pub(super) const ALL: [Self; 9] = [
-        Self::Playlists, Self::Saved, Self::Songs, Self::Albums, Self::Artists,
-        Self::Podcasts, Self::History, Self::Uploads, Self::Downloads,
+        Self::Playlists,
+        Self::Saved,
+        Self::Songs,
+        Self::Albums,
+        Self::Artists,
+        Self::Podcasts,
+        Self::History,
+        Self::Uploads,
+        Self::Downloads,
     ];
 
     pub(super) fn label(self) -> &'static str {

@@ -164,9 +164,13 @@ pub fn speakers() -> Vec<Speaker> {
 /// address, in lowercase hex, which Sonos (`RINCON_<MAC>`) and Chromecast give too. A name
 /// without one is its own id.
 pub fn device_id(fullname: &str) -> String {
-    let instance = fullname.strip_suffix(SERVICE).map_or(fullname, |i| i.trim_end_matches('.'));
+    let instance = fullname
+        .strip_suffix(SERVICE)
+        .map_or(fullname, |i| i.trim_end_matches('.'));
     match instance.split_once('@') {
-        Some((mac, _)) if mac.len() == 12 && mac.chars().all(|c| c.is_ascii_hexdigit()) => mac.to_ascii_lowercase(),
+        Some((mac, _)) if mac.len() == 12 && mac.chars().all(|c| c.is_ascii_hexdigit()) => {
+            mac.to_ascii_lowercase()
+        }
         // No commas: a group's members are saved with them in between.
         _ => instance.to_lowercase().replace(',', " "),
     }
@@ -182,9 +186,14 @@ fn speaker_name(instance: &str) -> &str {
 /// kind: its status flags (`sf`) don't ask for a PIN (bit 3) or a one-time pairing (bit 9),
 /// as an Apple TV that lets only its home's people AirPlay to it does.
 fn usable(et: Option<&str>, cn: Option<&str>, pw: Option<&str>, sf: Option<&str>) -> bool {
-    let has = |list: Option<&str>, want: &str| list.is_none_or(|l| l.split(',').any(|v| v.trim() == want));
+    let has = |list: Option<&str>, want: &str| {
+        list.is_none_or(|l| l.split(',').any(|v| v.trim() == want))
+    };
     let flags = sf.and_then(hex).unwrap_or(0);
-    has(et, "0") && has(cn, "1") && pw.is_none_or(|p| !p.eq_ignore_ascii_case("true")) && flags & (1 << 3 | 1 << 9) == 0
+    has(et, "0")
+        && has(cn, "1")
+        && pw.is_none_or(|p| !p.eq_ignore_ascii_case("true"))
+        && flags & (1 << 3 | 1 << 9) == 0
 }
 
 /// A speaker's feature bits, from "0xLOW,0xHIGH" (or one number).
@@ -199,7 +208,13 @@ fn features(ft: Option<&str>) -> u64 {
 /// A TXT record's hex number, "0x" or not.
 fn hex(s: &str) -> Option<u64> {
     let s = s.trim();
-    u64::from_str_radix(s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")).unwrap_or(s), 16).ok()
+    u64::from_str_radix(
+        s.strip_prefix("0x")
+            .or_else(|| s.strip_prefix("0X"))
+            .unwrap_or(s),
+        16,
+    )
+    .ok()
 }
 
 /// For ids and sequence numbers, nothing that has to be secret.
@@ -250,7 +265,8 @@ impl std::error::Error for Failure {}
 /// What to tell the listener about `e`, from the `Failure` in it if any.
 pub fn describe(e: &anyhow::Error) -> String {
     // Through `.context(Failure::…)` too, which `chain()` holds wrapped.
-    e.downcast_ref::<Failure>().map_or_else(|| tr!("airplay-failed").to_owned(), Failure::message)
+    e.downcast_ref::<Failure>()
+        .map_or_else(|| tr!("airplay-failed").to_owned(), Failure::message)
 }
 
 /// A thread with a stop flag, which dropping it raises and then waits for the thread.
@@ -266,7 +282,10 @@ impl Worker {
             let stop = stop.clone();
             move || f(&stop)
         })?;
-        Ok(Self { stop, thread: Some(thread) })
+        Ok(Self {
+            stop,
+            thread: Some(thread),
+        })
     }
 }
 
@@ -281,7 +300,9 @@ impl Drop for Worker {
 
 /// Seconds since 1900, as a 32.32 fixed-point number.
 fn ntp_now() -> u64 {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     let secs = now.as_secs() + 2_208_988_800;
     let frac = (u64::from(now.subsec_nanos()) << 32) / 1_000_000_000;
     (secs << 32) | frac
@@ -295,7 +316,10 @@ struct Response {
 
 impl Response {
     fn header(&self, name: &str) -> Option<&str> {
-        self.headers.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.as_str())
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
     }
 }
 
@@ -321,7 +345,8 @@ struct Rtsp {
 impl Rtsp {
     /// Connects to the speaker; requests go to `rtsp://<us>/<sid>`.
     fn open(speaker: &Speaker, sid: u32) -> anyhow::Result<Self> {
-        let tcp = TcpStream::connect_timeout(&speaker.addr, TIMEOUT).map_err(|e| anyhow::Error::new(e).context(Failure::Unreachable))?;
+        let tcp = TcpStream::connect_timeout(&speaker.addr, TIMEOUT)
+            .map_err(|e| anyhow::Error::new(e).context(Failure::Unreachable))?;
         tcp.set_read_timeout(Some(TIMEOUT))?;
         tcp.set_write_timeout(Some(TIMEOUT))?;
         let _ = tcp.set_nodelay(true);
@@ -357,7 +382,12 @@ impl Rtsp {
         match &mut self.cipher {
             Some(c) => {
                 self.raw.extend_from_slice(&chunk[..n]);
-                c.open(&mut self.raw, &mut self.buf).map_err(|()| std::io::Error::new(std::io::ErrorKind::InvalidData, "a block from the speaker didn't decrypt"))?;
+                c.open(&mut self.raw, &mut self.buf).map_err(|()| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::InvalidData,
+                        "a block from the speaker didn't decrypt",
+                    )
+                })?;
             }
             None => self.buf.extend_from_slice(&chunk[..n]),
         }
@@ -371,7 +401,12 @@ impl Rtsp {
         // real PIN; and a speaker paired that way doesn't encrypt with these keys.)
         let hkp = [("X-Apple-HKP", "4".to_owned())];
         let m1 = tlv_encode(&[(METHOD, &[0]), (STATE, &[1]), (FLAGS, &[TRANSIENT])]);
-        let res = self.request("POST", Some("/pair-setup"), &hkp, Some(("application/octet-stream", &m1)))?;
+        let res = self.request(
+            "POST",
+            Some("/pair-setup"),
+            &hkp,
+            Some(("application/octet-stream", &m1)),
+        )?;
         let items = tlv_decode(&res.body);
         if let Some(e) = items.get(&ERROR) {
             return Err(anyhow!("pairing error {e:?}").context(Failure::PairingRefused));
@@ -381,11 +416,25 @@ impl Rtsp {
         };
         let mut secret = [0u8; 32];
         getrandom::fill(&mut secret).map_err(|e| anyhow!("no randomness: {e}"))?;
-        let proofs = srp_client(salt, b_pub, &secret).ok_or_else(|| anyhow!("its pairing key was no good"))?;
-        let m3 = tlv_encode(&[(STATE, &[3]), (PUBLIC_KEY, &proofs.a_pub), (PROOF, &proofs.m1)]);
-        let res = self.request("POST", Some("/pair-setup"), &hkp, Some(("application/octet-stream", &m3)))?;
+        let proofs = srp_client(salt, b_pub, &secret)
+            .ok_or_else(|| anyhow!("its pairing key was no good"))?;
+        let m3 = tlv_encode(&[
+            (STATE, &[3]),
+            (PUBLIC_KEY, &proofs.a_pub),
+            (PROOF, &proofs.m1),
+        ]);
+        let res = self.request(
+            "POST",
+            Some("/pair-setup"),
+            &hkp,
+            Some(("application/octet-stream", &m3)),
+        )?;
         let items = tlv_decode(&res.body);
-        log::debug!("airplay: pairing M4: error {:?}, proof matches {}", items.get(&ERROR), items.get(&PROOF) == Some(&proofs.m2));
+        log::debug!(
+            "airplay: pairing M4: error {:?}, proof matches {}",
+            items.get(&ERROR),
+            items.get(&PROOF) == Some(&proofs.m2)
+        );
         if items.contains_key(&ERROR) || items.get(&PROOF) != Some(&proofs.m2) {
             bail!(Failure::PairingRefused);
         }
@@ -397,20 +446,43 @@ impl Rtsp {
 
     /// The speaker's own volume, 0 to 1 (its -30 to 0 dB), if it says.
     fn volume(&mut self) -> Option<f32> {
-        let res = self.request("GET_PARAMETER", None, &[], Some(("text/parameters", b"volume\r\n"))).ok()?;
-        let db: f32 = String::from_utf8_lossy(&res.body).trim().strip_prefix("volume:")?.trim().parse().ok()?;
+        let res = self
+            .request(
+                "GET_PARAMETER",
+                None,
+                &[],
+                Some(("text/parameters", b"volume\r\n")),
+            )
+            .ok()?;
+        let db: f32 = String::from_utf8_lossy(&res.body)
+            .trim()
+            .strip_prefix("volume:")?
+            .trim()
+            .parse()
+            .ok()?;
         Some(level(db))
     }
 
     /// Sets the speaker's own volume, 0 to 1.
     fn set_volume(&mut self, v: f32) -> anyhow::Result<()> {
         let body = format!("volume: {:.6}\r\n", decibels(v));
-        self.request("SET_PARAMETER", None, &[], Some(("text/parameters", body.as_bytes())))?;
+        self.request(
+            "SET_PARAMETER",
+            None,
+            &[],
+            Some(("text/parameters", body.as_bytes())),
+        )?;
         Ok(())
     }
 
     /// Sends a request and waits for the answer, which has to be 200 OK.
-    fn request(&mut self, method: &str, uri: Option<&str>, headers: &[(&str, String)], body: Option<(&str, &[u8])>) -> anyhow::Result<Response> {
+    fn request(
+        &mut self,
+        method: &str,
+        uri: Option<&str>,
+        headers: &[(&str, String)],
+        body: Option<(&str, &[u8])>,
+    ) -> anyhow::Result<Response> {
         self.cseq += 1;
         // Apple TVs answer a sender that doesn't call itself "AirPlay/…" (or "iTunes/…") with 403.
         let mut req = format!(
@@ -438,10 +510,17 @@ impl Rtsp {
         }
         self.send(&out).with_context(|| method.to_owned())?;
         let res = self.response().with_context(|| method.to_owned())?;
-        log::debug!("airplay: {method} {} → {} {:?}", uri.unwrap_or(""), res.status, res.headers);
+        log::debug!(
+            "airplay: {method} {} → {} {:?}",
+            uri.unwrap_or(""),
+            res.status,
+            res.headers
+        );
         match res.status {
             200 => Ok(res),
-            401 | 403 | 470 if self.cipher.is_some() || method == "POST" => bail!(Failure::PairingRefused),
+            401 | 403 | 470 if self.cipher.is_some() || method == "POST" => {
+                bail!(Failure::PairingRefused)
+            }
             401 | 403 | 470 => bail!(Failure::NeedsPairing),
             453 => bail!(Failure::Busy),
             s => bail!("{method} failed ({s})"),
@@ -467,9 +546,19 @@ impl Rtsp {
             .and_then(|l| l.split_whitespace().nth(1))
             .and_then(|s| s.parse().ok())
             .ok_or_else(|| anyhow!("not an RTSP answer"))?;
-        let headers: Vec<(String, String)> = lines.filter_map(|l| l.split_once(':')).map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned())).collect();
-        let mut res = Response { status, headers, body: Vec::new() };
-        let len: usize = res.header("Content-Length").and_then(|l| l.parse().ok()).unwrap_or(0);
+        let headers: Vec<(String, String)> = lines
+            .filter_map(|l| l.split_once(':'))
+            .map(|(k, v)| (k.trim().to_owned(), v.trim().to_owned()))
+            .collect();
+        let mut res = Response {
+            status,
+            headers,
+            body: Vec::new(),
+        };
+        let len: usize = res
+            .header("Content-Length")
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(0);
         if head_end.saturating_add(len) > MAX_MESSAGE {
             bail!("the speaker's answer is too long");
         }
@@ -516,18 +605,38 @@ impl Classic {
         // MFi-SAP (`et` 4), as PipeWire does it: a fixed Curve25519 key, its answer unused.
         if speaker.auth_setup && rtsp.cipher.is_none() {
             const AUTH_SETUP: [u8; 33] = [
-                0x01, 0x59, 0x02, 0xed, 0xe9, 0x0d, 0x4e, 0xf2, 0xbd, 0x4c, 0xb6, 0x8a, 0x63, 0x30, 0x03, 0x82, 0x07, 0xa9, 0x4d, 0xbd, 0x50, 0xd8, 0xaa,
-                0x46, 0x5b, 0x5d, 0x8c, 0x01, 0x2a, 0x0c, 0x7e, 0x1d, 0x4e,
+                0x01, 0x59, 0x02, 0xed, 0xe9, 0x0d, 0x4e, 0xf2, 0xbd, 0x4c, 0xb6, 0x8a, 0x63, 0x30,
+                0x03, 0x82, 0x07, 0xa9, 0x4d, 0xbd, 0x50, 0xd8, 0xaa, 0x46, 0x5b, 0x5d, 0x8c, 0x01,
+                0x2a, 0x0c, 0x7e, 0x1d, 0x4e,
             ];
-            rtsp.request("POST", Some("/auth-setup"), &[], Some(("application/octet-stream", &AUTH_SETUP)))?;
+            rtsp.request(
+                "POST",
+                Some("/auth-setup"),
+                &[],
+                Some(("application/octet-stream", &AUTH_SETUP)),
+            )?;
         }
 
         let sdp = format!(
             "v=0\r\no=iTunes {sid} 0 IN IP4 {local}\r\ns=iTunes\r\nc=IN IP4 {remote}\r\nt=0 0\r\nm=audio 0 RTP/AVP 96\r\na=rtpmap:96 AppleLossless\r\na=fmtp:96 {FRAMES} 0 16 40 10 14 2 255 0 0 {RATE}\r\n"
         );
-        rtsp.request("ANNOUNCE", None, &[], Some(("application/sdp", sdp.as_bytes())))?;
+        rtsp.request(
+            "ANNOUNCE",
+            None,
+            &[],
+            Some(("application/sdp", sdp.as_bytes())),
+        )?;
 
-        let bind = || UdpSocket::bind(SocketAddr::new(if local.is_ipv4() { IpAddr::from([0, 0, 0, 0]) } else { IpAddr::from([0u16; 8]) }, 0));
+        let bind = || {
+            UdpSocket::bind(SocketAddr::new(
+                if local.is_ipv4() {
+                    IpAddr::from([0, 0, 0, 0])
+                } else {
+                    IpAddr::from([0u16; 8])
+                },
+                0,
+            ))
+        };
         let (data, control, timing) = (bind()?, bind()?, bind()?);
         let transport = format!(
             "RTP/AVP/UDP;unicast;interleaved=0-1;mode=record;control_port={};timing_port={}",
@@ -538,21 +647,54 @@ impl Classic {
         // they answer SETUP.
         let timing = Worker::spawn("airplay-timing", move |stop| answer_timing(timing, stop))?;
         let res = rtsp.request("SETUP", None, &[("Transport", transport)], None)?;
-        let theirs = res.header("Transport").ok_or_else(|| anyhow!("SETUP gave no transport"))?;
+        let theirs = res
+            .header("Transport")
+            .ok_or_else(|| anyhow!("SETUP gave no transport"))?;
         let port = |key: &str| transport_port(theirs, key);
-        let data_to = SocketAddr::new(remote, port("server_port").ok_or_else(|| anyhow!("SETUP gave no server port"))?);
-        let control_to = SocketAddr::new(remote, port("control_port").unwrap_or(data_to.port() + 1));
-        rtsp.session = res.header("Session").map(|s| s.split(';').next().unwrap_or(s).trim().to_owned());
+        let data_to = SocketAddr::new(
+            remote,
+            port("server_port").ok_or_else(|| anyhow!("SETUP gave no server port"))?,
+        );
+        let control_to =
+            SocketAddr::new(remote, port("control_port").unwrap_or(data_to.port() + 1));
+        rtsp.session = res
+            .header("Session")
+            .map(|s| s.split(';').next().unwrap_or(s).trim().to_owned());
 
         let seq = random() as u16;
         let rtptime = random() as u32;
-        let mut session = Self { rtsp, data, control, data_to, control_to, seq, rtptime, ssrc: random() as u32, volume: None, _timing: timing };
-        session.rtsp.request("RECORD", None, &[("Range", "npt=0-".into()), ("RTP-Info", format!("seq={seq};rtptime={rtptime}"))], None)?;
+        let mut session = Self {
+            rtsp,
+            data,
+            control,
+            data_to,
+            control_to,
+            seq,
+            rtptime,
+            ssrc: random() as u32,
+            volume: None,
+            _timing: timing,
+        };
+        session.rtsp.request(
+            "RECORD",
+            None,
+            &[
+                ("Range", "npt=0-".into()),
+                ("RTP-Info", format!("seq={seq};rtptime={rtptime}")),
+            ],
+            None,
+        )?;
         session.volume = session.rtsp.volume();
         Ok(session)
     }
 
-    fn run(mut self, mut frames: impl Iterator<Item = Vec<u8>>, stop: &AtomicBool, ctl: &Receiver<Ctl>, lost: impl Fn()) {
+    fn run(
+        mut self,
+        mut frames: impl Iterator<Item = Vec<u8>>,
+        stop: &AtomicBool,
+        ctl: &Receiver<Ctl>,
+        lost: impl Fn(),
+    ) {
         let _ = self.control.set_nonblocking(true);
         let _ = self.rtsp.tcp.set_nonblocking(true);
         let mut history: Vec<(u16, Vec<u8>)> = vec![(0, Vec::new()); HISTORY];
@@ -576,7 +718,9 @@ impl Classic {
                         first = true;
                         since_sync = u32::MAX;
                         let _ = self.rtsp.tcp.set_nonblocking(false);
-                        let flushed = self.rtsp.request("FLUSH", None, &[("RTP-Info", info)], None);
+                        let flushed = self
+                            .rtsp
+                            .request("FLUSH", None, &[("RTP-Info", info)], None);
                         let _ = self.rtsp.tcp.set_nonblocking(true);
                         if let Err(e) = flushed {
                             log::warn!("airplay: {e:#}");
@@ -620,10 +764,19 @@ impl Classic {
                 }
             }
             if since_sync >= RATE {
-                let _ = self.control.send_to(&sync_packet(first, self.rtptime, ntp_now()), self.control_to);
+                let _ = self.control.send_to(
+                    &sync_packet(first, self.rtptime, ntp_now()),
+                    self.control_to,
+                );
                 since_sync = 0;
             }
-            let packet = rtp_packet(first, self.seq, self.rtptime, self.ssrc, &frames.next().unwrap_or_default());
+            let packet = rtp_packet(
+                first,
+                self.seq,
+                self.rtptime,
+                self.ssrc,
+                &frames.next().unwrap_or_default(),
+            );
             if let Err(e) = self.data.send_to(&packet, self.data_to) {
                 log::warn!("airplay: sending failed: {e}");
                 break true;
@@ -717,13 +870,21 @@ impl Session {
                 Self::Buffered(b) => b.run(frames, stop, &ctls, lost),
             }
         })?;
-        Ok(Stream { ctl, pauses, worker })
+        Ok(Stream {
+            ctl,
+            pauses,
+            worker,
+        })
     }
 }
 
 /// `source` made 44.1 kHz stereo, a packet's worth of ALAC at a time.
 fn frames<S: rodio::Source>(source: S) -> impl Iterator<Item = Vec<u8>> {
-    let mut source = rodio::source::UniformSourceIterator::new(source, std::num::NonZero::new(2).unwrap(), std::num::NonZero::new(RATE).unwrap());
+    let mut source = rodio::source::UniformSourceIterator::new(
+        source,
+        std::num::NonZero::new(2).unwrap(),
+        std::num::NonZero::new(RATE).unwrap(),
+    );
     let mut pcm = vec![0i16; FRAMES * 2];
     std::iter::repeat_with(move || {
         for s in pcm.iter_mut() {
@@ -747,7 +908,11 @@ fn level(db: f32) -> f32 {
 }
 
 fn decibels(v: f32) -> f32 {
-    if v <= 0.0 { -144.0 } else { v.min(1.0) * 30.0 - 30.0 }
+    if v <= 0.0 {
+        -144.0
+    } else {
+        v.min(1.0) * 30.0 - 30.0
+    }
 }
 
 /// A speaker playing. Dropping it stops the music there and lets the speaker go.
@@ -812,7 +977,11 @@ fn answer_timing(socket: UdpSocket, stop: &AtomicBool) {
 
 /// The value of `key=` in a Transport header.
 fn transport_port(transport: &str, key: &str) -> Option<u16> {
-    transport.split(';').filter_map(|p| p.trim().split_once('=')).find(|(k, _)| *k == key).and_then(|(_, v)| v.parse().ok())
+    transport
+        .split(';')
+        .filter_map(|p| p.trim().split_once('='))
+        .find(|(k, _)| *k == key)
+        .and_then(|(_, v)| v.parse().ok())
 }
 
 fn rtp_packet(first: bool, seq: u16, rtptime: u32, ssrc: u32, payload: &[u8]) -> Vec<u8> {
@@ -849,7 +1018,10 @@ fn timing_reply(request: &[u8], ntp: u64) -> [u8; 32] {
 /// One packet's interleaved 16-bit stereo as an Apple Lossless frame stored uncompressed:
 /// a channel pair element marked "escaped", the samples as they are, and an end tag.
 fn alac_frame(pcm: &[i16]) -> Vec<u8> {
-    let mut w = Bits { bytes: Vec::with_capacity(pcm.len() * 2 + 4), ..Bits::default() };
+    let mut w = Bits {
+        bytes: Vec::with_capacity(pcm.len() * 2 + 4),
+        ..Bits::default()
+    };
     w.put(1, 3); // a channel pair
     w.put(0, 4); // element instance
     w.put(0, 12); // unused
@@ -874,7 +1046,11 @@ struct Bits {
 
 impl Bits {
     fn put(&mut self, value: u32, count: u8) {
-        let mask = if count == 32 { u32::MAX } else { (1u32 << count) - 1 };
+        let mask = if count == 32 {
+            u32::MAX
+        } else {
+            (1u32 << count) - 1
+        };
         self.acc = self.acc << count | u64::from(value & mask);
         self.held += count;
         while self.held >= 8 {
@@ -906,7 +1082,12 @@ mod tests {
 
     #[test]
     fn speakers_that_want_encryption_or_a_password_are_left_out() {
-        assert!(usable(Some("0,3,5"), Some("0,1,2,3"), Some("false"), Some("0x4")));
+        assert!(usable(
+            Some("0,3,5"),
+            Some("0,1,2,3"),
+            Some("false"),
+            Some("0x4")
+        ));
         assert!(usable(None, None, None, None));
         assert!(!usable(Some("1"), Some("1"), None, None));
         assert!(!usable(Some("0"), Some("0,2"), None, None));
@@ -934,7 +1115,8 @@ mod tests {
 
     #[test]
     fn the_transport_answer_gives_the_ports() {
-        let t = "RTP/AVP/UDP;unicast;mode=record;server_port=6000;control_port=6001;timing_port=6002";
+        let t =
+            "RTP/AVP/UDP;unicast;mode=record;server_port=6000;control_port=6001;timing_port=6002";
         assert_eq!(transport_port(t, "server_port"), Some(6000));
         assert_eq!(transport_port(t, "control_port"), Some(6001));
         assert_eq!(transport_port(t, "nope"), None);
@@ -963,7 +1145,10 @@ mod tests {
     #[test]
     fn a_full_packet_is_the_size_receivers_expect() {
         // 23 + 352 × 2 × 16 + 3 bits.
-        assert_eq!(alac_frame(&[0; FRAMES * 2]).len(), (23 + FRAMES * 32 + 3).div_ceil(8));
+        assert_eq!(
+            alac_frame(&[0; FRAMES * 2]).len(),
+            (23 + FRAMES * 32 + 3).div_ceil(8)
+        );
     }
 
     #[test]
@@ -973,7 +1158,10 @@ mod tests {
         assert_eq!(rtp_packet(false, 0, 0, 0, &[])[1], 0x60);
         let s = sync_packet(true, 100_000, 0x1122_3344_5566_7788);
         assert_eq!(&s[..4], &[0x90, 0xd4, 0, 7]);
-        assert_eq!(u32::from_be_bytes(s[4..8].try_into().unwrap()), 100_000 - LATENCY_FRAMES);
+        assert_eq!(
+            u32::from_be_bytes(s[4..8].try_into().unwrap()),
+            100_000 - LATENCY_FRAMES
+        );
         assert_eq!(u32::from_be_bytes(s[16..20].try_into().unwrap()), 100_000);
         assert_eq!(sync_packet(false, 0, 0)[0], 0x80);
     }
@@ -1010,27 +1198,53 @@ mod tests {
                     continue;
                 };
                 let head = String::from_utf8_lossy(&buf[..end]).into_owned();
-                let len: usize = head.lines().find_map(|l| l.strip_prefix("Content-Length: ")).map_or(0, |v| v.parse().unwrap());
+                let len: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("Content-Length: "))
+                    .map_or(0, |v| v.parse().unwrap());
                 while buf.len() < end + 4 + len {
                     let n = tcp.read(&mut chunk).unwrap();
                     buf.extend_from_slice(&chunk[..n]);
                 }
                 buf.drain(..end + 4 + len);
                 let method = head.split_whitespace().next().unwrap().to_owned();
-                let cseq = head.lines().find_map(|l| l.strip_prefix("CSeq: ")).unwrap().to_owned();
+                let cseq = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("CSeq: "))
+                    .unwrap()
+                    .to_owned();
                 let extra = match method.as_str() {
-                    "SETUP" => format!("Session: 1;timeout=60\r\nTransport: RTP/AVP/UDP;unicast;mode=record;server_port={audio_port};control_port={audio_port};timing_port=0\r\n"),
+                    "SETUP" => format!(
+                        "Session: 1;timeout=60\r\nTransport: RTP/AVP/UDP;unicast;mode=record;server_port={audio_port};control_port={audio_port};timing_port=0\r\n"
+                    ),
                     _ => String::new(),
                 };
                 // Noted before answering, so the sender never sees an answer before it's noted.
                 let _ = tx.send(method.clone());
-                tcp.write_all(format!("RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\nServer: AirTunes/366.0\r\n{extra}\r\n").as_bytes()).unwrap();
+                tcp.write_all(
+                    format!(
+                        "RTSP/1.0 200 OK\r\nCSeq: {cseq}\r\nServer: AirTunes/366.0\r\n{extra}\r\n"
+                    )
+                    .as_bytes(),
+                )
+                .unwrap();
                 if method == "TEARDOWN" {
                     return;
                 }
             }
         });
-        (Speaker { id: "test".into(), name: "Test".into(), addr, pair: false, buffered: false, auth_setup: false }, rx, audio)
+        (
+            Speaker {
+                id: "test".into(),
+                name: "Test".into(),
+                addr,
+                pair: false,
+                buffered: false,
+                auth_setup: false,
+            },
+            rx,
+            audio,
+        )
     }
 
     #[test]
@@ -1038,12 +1252,21 @@ mod tests {
         let (speaker, methods, audio) = fake_speaker();
         let session = Session::connect(&speaker).unwrap();
         let said: Vec<String> = methods.try_iter().collect();
-        assert_eq!(said, ["OPTIONS", "ANNOUNCE", "SETUP", "RECORD", "GET_PARAMETER"]);
+        assert_eq!(
+            said,
+            ["OPTIONS", "ANNOUNCE", "SETUP", "RECORD", "GET_PARAMETER"]
+        );
 
         // A 48 kHz mono source, made 44.1 kHz stereo on the way.
-        let source = rodio::buffer::SamplesBuffer::new(std::num::NonZero::new(1).unwrap(), std::num::NonZero::new(48_000).unwrap(), vec![0.5; 48_000]);
+        let source = rodio::buffer::SamplesBuffer::new(
+            std::num::NonZero::new(1).unwrap(),
+            std::num::NonZero::new(48_000).unwrap(),
+            vec![0.5; 48_000],
+        );
         let stream = session.play(source, || panic!("lost")).unwrap();
-        audio.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        audio
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         let mut buf = [0u8; 4096];
         let mut packets = Vec::new();
         while packets.len() < 4 {
@@ -1058,12 +1281,16 @@ mod tests {
         let seq = |p: &[u8]| u16::from_be_bytes([p[2], p[3]]);
         let time = |p: &[u8]| u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
         assert_eq!(seq(&packets[1]), seq(&packets[0]).wrapping_add(1));
-        assert_eq!(time(&packets[1]), time(&packets[0]).wrapping_add(FRAMES as u32));
+        assert_eq!(
+            time(&packets[1]),
+            time(&packets[0]).wrapping_add(FRAMES as u32)
+        );
         assert_eq!(packets[1].len(), 12 + (23 + FRAMES * 32 + 3).div_ceil(8));
         // Past the resampler's start, both channels at half scale: the sample after the
         // header is 23 bits in.
         let p = &packets[3][12..];
-        let sample = ((u32::from(p[2]) & 1) << 15 | u32::from(p[3]) << 7 | u32::from(p[4]) >> 1) as u16 as i16;
+        let sample = ((u32::from(p[2]) & 1) << 15 | u32::from(p[3]) << 7 | u32::from(p[4]) >> 1)
+            as u16 as i16;
         assert!((sample - i16::MAX / 2).abs() < 64, "{sample}");
 
         stream.flush();
@@ -1073,7 +1300,10 @@ mod tests {
             std::thread::sleep(Duration::from_millis(10));
         }
         drop(stream);
-        assert_eq!(methods.recv_timeout(Duration::from_secs(2)).unwrap(), "TEARDOWN");
+        assert_eq!(
+            methods.recv_timeout(Duration::from_secs(2)).unwrap(),
+            "TEARDOWN"
+        );
     }
 
     #[test]
@@ -1084,10 +1314,23 @@ mod tests {
             let (mut tcp, _) = listener.accept().unwrap();
             let mut buf = [0u8; 4096];
             let _ = tcp.read(&mut buf);
-            tcp.write_all(b"RTSP/1.0 403 Forbidden\r\nCSeq: 1\r\n\r\n").unwrap();
+            tcp.write_all(b"RTSP/1.0 403 Forbidden\r\nCSeq: 1\r\n\r\n")
+                .unwrap();
         });
-        let e = Session::connect(&Speaker { id: String::new(), name: "HomePod".into(), addr, pair: false, buffered: false, auth_setup: false }).err().unwrap();
-        assert!(matches!(e.downcast_ref::<Failure>(), Some(Failure::NeedsPairing)), "{e:#}");
+        let e = Session::connect(&Speaker {
+            id: String::new(),
+            name: "HomePod".into(),
+            addr,
+            pair: false,
+            buffered: false,
+            auth_setup: false,
+        })
+        .err()
+        .unwrap();
+        assert!(
+            matches!(e.downcast_ref::<Failure>(), Some(Failure::NeedsPairing)),
+            "{e:#}"
+        );
         assert_eq!(describe(&e), Failure::NeedsPairing.message());
     }
 
@@ -1099,28 +1342,65 @@ mod tests {
             let (mut tcp, _) = listener.accept().unwrap();
             let mut buf = [0u8; 4096];
             let _ = tcp.read(&mut buf);
-            let _ = tcp.write_all(format!("RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: {}\r\n\r\n", usize::MAX).as_bytes());
+            let _ = tcp.write_all(
+                format!(
+                    "RTSP/1.0 200 OK\r\nCSeq: 1\r\nContent-Length: {}\r\n\r\n",
+                    usize::MAX
+                )
+                .as_bytes(),
+            );
         });
-        let e = Session::connect(&Speaker { id: String::new(), name: "Odd".into(), addr, pair: false, buffered: false, auth_setup: false }).err().unwrap();
+        let e = Session::connect(&Speaker {
+            id: String::new(),
+            name: "Odd".into(),
+            addr,
+            pair: false,
+            buffered: false,
+            auth_setup: false,
+        })
+        .err()
+        .unwrap();
         assert!(format!("{e:#}").contains("too long"), "{e:#}");
     }
 
     #[test]
     fn a_speakers_id_is_its_mac_address() {
         assert_eq!(device_id("5C:AA@x"), "5c:aa@x");
-        assert_eq!(device_id("5CAAFD0A1B2C@Living Room._raop._tcp.local."), "5caafd0a1b2c");
-        assert_eq!(device_id("5CAAFD0A1B2C@Living\\032Room._raop._tcp.local."), "5caafd0a1b2c");
+        assert_eq!(
+            device_id("5CAAFD0A1B2C@Living Room._raop._tcp.local."),
+            "5caafd0a1b2c"
+        );
+        assert_eq!(
+            device_id("5CAAFD0A1B2C@Living\\032Room._raop._tcp.local."),
+            "5caafd0a1b2c"
+        );
         assert_eq!(device_id("Kitchen._raop._tcp.local."), "kitchen");
-        assert_eq!(device_id("Kitchen, Dining._raop._tcp.local."), "kitchen  dining");
+        assert_eq!(
+            device_id("Kitchen, Dining._raop._tcp.local."),
+            "kitchen  dining"
+        );
     }
 
     #[test]
     fn a_speaker_nobody_listens_on_is_unreachable() {
         // Attached as context (to the connection's error), unlike a bail!: found all the same.
-        let addr = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
-        let gone = Speaker { id: String::new(), name: "Gone".into(), addr, pair: false, buffered: false, auth_setup: false };
+        let addr = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let gone = Speaker {
+            id: String::new(),
+            name: "Gone".into(),
+            addr,
+            pair: false,
+            buffered: false,
+            auth_setup: false,
+        };
         let e = Session::connect(&gone).err().unwrap();
-        assert!(matches!(e.downcast_ref::<Failure>(), Some(Failure::Unreachable)), "{e:#}");
+        assert!(
+            matches!(e.downcast_ref::<Failure>(), Some(Failure::Unreachable)),
+            "{e:#}"
+        );
         assert_eq!(describe(&e), Failure::Unreachable.message());
     }
 
@@ -1129,21 +1409,33 @@ mod tests {
     #[test]
     #[ignore]
     fn airplay_tone() {
-        let _ = env_logger::builder().is_test(true).filter_module("ytm_rs::airplay", log::LevelFilter::Trace).try_init();
+        let _ = env_logger::builder()
+            .is_test(true)
+            .filter_module("ytm_rs::airplay", log::LevelFilter::Trace)
+            .try_init();
         let want = std::env::var("YTM_AIRPLAY").expect("YTM_AIRPLAY=<speaker name>");
         set_allowed(true);
         discover();
         let deadline = Instant::now() + Duration::from_secs(10);
         let speaker = loop {
-            if let Some(s) = speakers().into_iter().find(|s| s.name.eq_ignore_ascii_case(&want)) {
+            if let Some(s) = speakers()
+                .into_iter()
+                .find(|s| s.name.eq_ignore_ascii_case(&want))
+            {
                 break s;
             }
-            assert!(Instant::now() < deadline, "no speaker named {want:?}; found {:?}", speakers());
+            assert!(
+                Instant::now() < deadline,
+                "no speaker named {want:?}; found {:?}",
+                speakers()
+            );
             std::thread::sleep(Duration::from_millis(200));
         };
         let session = Session::connect(&speaker).unwrap_or_else(|e| panic!("{e:#}"));
         let tone = rodio::source::SineWave::new(440.0);
-        let stream = session.play(rodio::Source::amplify(tone, 0.3), || panic!("speaker lost")).unwrap();
+        let stream = session
+            .play(rodio::Source::amplify(tone, 0.3), || panic!("speaker lost"))
+            .unwrap();
         std::thread::sleep(Duration::from_secs(3));
         // An AirPlay 2 speaker pauses itself: a gap of 1.5 s, heard at once.
         stream.pause();
