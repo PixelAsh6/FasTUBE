@@ -211,7 +211,7 @@ fn diagnostic(line: &str) -> Option<String> {
         "WebKitWebProcess",
         "WebKitNetworkProcess",
         "WebKitGPUProcess",
-        "ytm-rs",
+        "fastube",
     ];
     const DOMAINS: &[&str] = &[
         "GLib",

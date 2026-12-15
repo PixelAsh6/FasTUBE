@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use super::App;
 
 /// What a settings file says it is.
-const APP: &str = "ytm-rs settings";
+const APP: &str = "fastube settings";
 const VERSION: u32 = 1;
 /// No file of preferences comes close; a bigger one isn't read.
 pub const MAX_BYTES: u64 = 1 << 20;
@@ -275,7 +275,7 @@ impl App {
         std::thread::spawn(move || {
             let dialog = rfd::FileDialog::new()
                 .set_title(crate::tr!("settings-export-settings-title"))
-                .set_file_name("ytm-rs settings.json")
+                .set_file_name("fastube settings.json")
                 .add_filter("JSON", &["json"]);
             if let Some(path) = super::picking(|| dialog.save_file()) {
                 *slot.lock().unwrap() = Some(Picked::Export(path));
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn no_key_outside_the_preferences_is_ever_imported() {
-        let text = r#"{"app":"ytm-rs settings","version":1,"settings":{"theme":"midnight","account_cache":"x","session":"y","volume":"1.0","lastfm_session":"z"}}"#;
+        let text = r#"{"app":"fastube settings","version":1,"settings":{"theme":"midnight","account_cache":"x","session":"y","volume":"1.0","lastfm_session":"z"}}"#;
         assert_eq!(
             parse(text).unwrap(),
             BTreeMap::from([("theme".to_owned(), "midnight".to_owned())])
@@ -456,19 +456,19 @@ mod tests {
             Err(Bad::NotSettings)
         );
         assert_eq!(
-            parse(r#"{"app":"ytm-rs settings","version":1,"settings":{"theme":1}}"#),
+            parse(r#"{"app":"fastube settings","version":1,"settings":{"theme":1}}"#),
             Err(Bad::NotSettings)
         );
         assert_eq!(
-            parse(r#"{"app":"ytm-rs settings","version":1,"settings":[]}"#),
+            parse(r#"{"app":"fastube settings","version":1,"settings":[]}"#),
             Err(Bad::NotSettings)
         );
         assert_eq!(
-            parse(r#"{"app":"ytm-rs settings","version":2,"settings":{"theme":"x"}}"#),
+            parse(r#"{"app":"fastube settings","version":2,"settings":{"theme":"x"}}"#),
             Err(Bad::Newer)
         );
         assert_eq!(
-            parse(r#"{"app":"ytm-rs settings","version":1,"settings":{"session":"x"}}"#),
+            parse(r#"{"app":"fastube settings","version":1,"settings":{"session":"x"}}"#),
             Err(Bad::Empty)
         );
         // A value the app wouldn't have saved fails the file, and names the setting.
@@ -511,7 +511,7 @@ mod tests {
         // Saved by an editor with a byte-order mark, it still reads.
         assert!(
             parse(
-                "\u{feff}{\"app\":\"ytm-rs settings\",\"version\":1,\"settings\":{\"theme\":\"x\"}}"
+                "\u{feff}{\"app\":\"fastube settings\",\"version\":1,\"settings\":{\"theme\":\"x\"}}"
             )
             .is_ok()
         );

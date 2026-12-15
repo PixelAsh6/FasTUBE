@@ -417,7 +417,7 @@ pub fn webm_to_ogg(webm: &[u8]) -> anyhow::Result<Vec<u8>> {
     const SERIAL: u32 = 0x7974_6d72;
     let mut w = PacketWriter::new(Vec::with_capacity(webm.len()));
     w.write_packet(head.into_vec(), SERIAL, PacketWriteEndInfo::EndPage, 0)?;
-    let vendor = b"ytm-rs";
+    let vendor = b"fastube";
     let tags = [
         &b"OpusTags"[..],
         &(vendor.len() as u32).to_le_bytes(),

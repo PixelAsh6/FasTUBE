@@ -301,7 +301,7 @@ impl Channel {
         self.send(
             to,
             NS_CONNECTION,
-            &json!({ "type": "CONNECT", "origin": {}, "userAgent": "ytm-rs" }),
+            &json!({ "type": "CONNECT", "origin": {}, "userAgent": "fastube" }),
         )
     }
 
@@ -556,7 +556,7 @@ impl Session {
                 "contentId": url,
                 "contentType": "audio/wav",
                 "streamType": "LIVE",
-                "metadata": { "metadataType": 0, "title": "ytm-rs" },
+                "metadata": { "metadataType": 0, "title": "fastube" },
             },
         });
         let transport = self.transport.clone();
