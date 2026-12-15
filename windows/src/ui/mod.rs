@@ -1339,17 +1339,11 @@ impl App {
             audio,
             ch,
             media,
-            // Scanning the local network for speakers is opt in.
-            local_network: get("local_network").is_some_and(|v| v == "1"),
             awake: crate::awake::Awake::spawn(),
-            discord: discord_enabled
-                .then(crate::discord::Discord::spawn)
-                .flatten(),
+            discord: discord_enabled.then(crate::discord::Discord::spawn).flatten(),
             discord_enabled,
             discord_sent: None,
-            discord_prefs: get("discord")
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or_default(),
+            discord_prefs: get("discord").and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default(),
             artist_pics: HashMap::new(),
             remote: crate::remote::Remote::new(),
             remote_enabled,
@@ -1441,9 +1435,7 @@ impl App {
             imported: None,
             liked: HashSet::new(),
             download_liked: get("download_liked").is_some_and(|v| v == "1"),
-            kept_downloaded: get("kept_downloaded")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
+            kept_downloaded: get("kept_downloaded").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             kept_pending: HashMap::new(),
             kept_followup: HashMap::new(),
             kept_asking: HashSet::new(),
@@ -1457,18 +1449,10 @@ impl App {
             channels_asked: None,
             switching_to: None,
             sidebar_cache: None,
-            pinned: get("pinned_playlists")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
-            hidden: get("hidden_playlists")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
-            resume: get("resume_points")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
-            left_lists: get("playlist_left_at")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
+            pinned: get("pinned_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+            hidden: get("hidden_playlists").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+            resume: get("resume_points").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
+            left_lists: get("playlist_left_at").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             left_from: None,
             picked: false,
             queue: Queue::new(match get("repeat").as_deref() {
@@ -1483,28 +1467,21 @@ impl App {
             skip_streak: 0,
             recoveries: 0,
             autoplay: get("autoplay").is_none_or(|v| v == "1"),
-            normalize: get("normalize")
-                .map_or_else(Default::default, |v| crate::audio::Normalize::from_key(&v)),
+            normalize: get("normalize").map_or_else(Default::default, |v| crate::audio::Normalize::from_key(&v)),
             log_volume: get("log_volume").is_none_or(|v| v == "1"),
-            volume_step: get("volume_step")
-                .and_then(|v| v.parse().ok())
-                .filter(|s| volume_wheel::STEPS.contains(s))
-                .unwrap_or(volume_wheel::DEFAULT_STEP),
+            volume_step: get("volume_step").and_then(|v| v.parse().ok()).filter(|s| volume_wheel::STEPS.contains(s)).unwrap_or(volume_wheel::DEFAULT_STEP),
             pause_fade: get("pause_fade").is_none_or(|v| v == "1"),
             skip_silence: get("skip_silence").is_some_and(|v| v == "1"),
             keep_screen_on: get("keep_screen_on").is_some_and(|v| v == "1"),
             high_quality: get("high_quality").is_none_or(|v| v == "1"),
             backup_stream,
+            local_network: get("local_network").is_some_and(|v| v == "1"),
             backup_prompt: BackupPrompt::default(),
             reveal_backup_setting: false,
             backup_setting_highlight_until: 0.0,
             play_songs: get("play_songs").is_none_or(|v| v == "1"),
-            show_video: dev_var("YTM_VIDEO").is_some()
-                || get("show_video").is_some_and(|v| v == "1"),
-            video_quality: get("video_quality")
-                .and_then(|v| v.parse().ok())
-                .filter(|h| VIDEO_QUALITIES.contains(h))
-                .unwrap_or(720),
+            show_video: dev_var("YTM_VIDEO").is_some() || get("show_video").is_some_and(|v| v == "1"),
+            video_quality: get("video_quality").and_then(|v| v.parse().ok()).filter(|h| VIDEO_QUALITIES.contains(h)).unwrap_or(720),
             video: None,
             video_frame: None,
             video_fill: get("video_fill").is_some_and(|v| v == "1"),
@@ -1512,8 +1489,7 @@ impl App {
             video_content_at: 0.0,
             ambient_light: get("ambient_light").is_none_or(|v| v == "1"),
             glow: None,
-            animated_covers: std::env::var_os("YTM_CANVAS").is_some()
-                || get("animated_covers").is_some_and(|v| v == "1"),
+            animated_covers: std::env::var_os("YTM_CANVAS").is_some() || get("animated_covers").is_some_and(|v| v == "1"),
             cover_clip: None,
             clip_art: None,
             hide_search_videos: get("hide_search_videos").is_some_and(|v| v == "1"),
@@ -1525,22 +1501,9 @@ impl App {
             playing_as: None,
             video_choice: None,
             music_videos: Default::default(),
-            destination: crate::destination::Destination::parse(
-                &get("output_device").unwrap_or_default(),
-            ),
+            destination: crate::destination::Destination::parse(&get("output_device").unwrap_or_default()),
             destination_name: get("output_device_name").unwrap_or_default(),
             output_devices: Vec::new(),
-            pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
-            pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
-            queue_sel: Default::default(),
-            queue_history_mode: false,
-            queue_anchor: None,
-            search_history: get("search_history")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
-            jam_add: get("jam_add").is_none_or(|v| v == "1"),
-            jam_control: get("jam_control").is_some_and(|v| v == "1"),
-            jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
             language,
             updater: None,
             storage: Default::default(),
@@ -1554,16 +1517,8 @@ impl App {
             close_to_tray: get("close_to_tray").is_some_and(|v| v == "1"),
             autostart: crate::autostart::Start::from_key(&get("autostart").unwrap_or_default()),
             autostart_error: None,
-            start_hidden: Some(crate::autostart::Start::from_key(
-                &get("autostart").unwrap_or_default(),
-            ))
-            .filter(|s| {
-                crate::autostart::launched()
-                    && matches!(
-                        s,
-                        crate::autostart::Start::Minimized | crate::autostart::Start::Tray
-                    )
-            }),
+            start_hidden: Some(crate::autostart::Start::from_key(&get("autostart").unwrap_or_default()))
+                .filter(|s| crate::autostart::launched() && matches!(s, crate::autostart::Start::Minimized | crate::autostart::Start::Tray)),
             tray_click_plays: get("tray_click_plays").is_some_and(|v| v == "1"),
             tray_click: None,
             mini_x11: get("mini_x11").is_some_and(|v| v == "1"),
@@ -1595,9 +1550,7 @@ impl App {
             whats_new: {
                 let current = crate::update::current_version();
                 let last = get("last_version");
-                (std::env::var_os("YTM_WHATS_NEW").is_some()
-                    || last.is_some_and(|v| crate::update::newer(&current, &v)))
-                .then_some(current)
+                (std::env::var_os("YTM_WHATS_NEW").is_some() || last.is_some_and(|v| crate::update::newer(&current, &v))).then_some(current)
             },
             restart_for_update: false,
             proxy_saved: crate::proxy::active().clone(),
@@ -1627,23 +1580,10 @@ impl App {
             accent: theme::RED,
             // Dev hook: YTM_THEME=<preset id> tries a theme without saving it.
             // The old "Classic theme" switch is the Classic theme now.
-            theme_id: std::env::var("YTM_THEME")
-                .ok()
-                .or_else(|| {
-                    get("default_theme")
-                        .filter(|v| v == "1")
-                        .map(|_| "classic".to_owned())
-                })
-                .or_else(|| get("theme"))
-                .unwrap_or_else(|| crate::preset::DEFAULT_ID.to_owned()),
+            theme_id: std::env::var("YTM_THEME").ok().or_else(|| get("default_theme").filter(|v| v == "1").map(|_| "classic".to_owned())).or_else(|| get("theme")).unwrap_or_else(|| crate::preset::DEFAULT_ID.to_owned()),
             chrome_applied: None,
             // Dev hook: YTM_APPEARANCE=light|dark|system tries a mode without saving it.
-            appearance: theme::Appearance::from_key(
-                &dev_var("YTM_APPEARANCE")
-                    .map(str::to_owned)
-                    .or_else(|| get("appearance"))
-                    .unwrap_or_default(),
-            ),
+            appearance: theme::Appearance::from_key(&dev_var("YTM_APPEARANCE").map(str::to_owned).or_else(|| get("appearance")).unwrap_or_default()),
             accent_source: AccentSource::from_key(&get("custom_accent").unwrap_or_default()),
             accent_controls: get("accent_controls").is_some_and(|v| v == "1"),
             anim_bg: get("anim_bg").is_none_or(|v| v == "1"),
@@ -1665,42 +1605,27 @@ impl App {
             centered_search_bar: get("centered_search_bar").is_some_and(|v| v == "1"),
             time_left: get("time_left").is_some_and(|v| v == "1"),
             sponsorblock: get("sponsorblock").is_some_and(|v| v == "1"),
+            gapless: get("gapless").is_none_or(|v| v == "1"),
+            crossfade: get("crossfade").is_some_and(|v| v == "1"),
             handoff: false,
-            queue_jump_scroll: false,
-            suggest_menu: None,
             sleep: None,
             crossfade_skips: get("crossfade_skips").is_some_and(|v| v == "1"),
-            crossfade_secs: get("crossfade_secs")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(5)
-                .clamp(1, CROSSFADE_MAX),
-            crossfade_style: get("crossfade_style")
-                .as_deref()
-                .map(crate::audio::CrossfadeStyle::from_key)
-                .unwrap_or_default(),
+            crossfade_secs: get("crossfade_secs").and_then(|v| v.parse().ok()).unwrap_or(5).clamp(1, CROSSFADE_MAX),
+            crossfade_style: get("crossfade_style").as_deref().map(crate::audio::CrossfadeStyle::from_key).unwrap_or_default(),
             eq_on: get("eq").is_some_and(|v| v == "1"),
-            eq_gains: get("eq_gains")
-                .and_then(|v| parse_gains(&v))
-                .unwrap_or_default(),
+            eq_gains: get("eq_gains").and_then(|v| parse_gains(&v)).unwrap_or_default(),
             eq_no_clip: get("eq_no_clip").is_none_or(|v| v == "1"),
             stereo: crate::audio::stereo::Settings {
-                crossfeed: get("crossfeed")
-                    .map(|v| crate::audio::stereo::Crossfeed::from_key(&v))
-                    .unwrap_or_default(),
+                crossfeed: get("crossfeed").map(|v| crate::audio::stereo::Crossfeed::from_key(&v)).unwrap_or_default(),
                 mono: get("mono").is_some_and(|v| v == "1"),
-                balance: get("balance")
-                    .and_then(|v| v.parse::<i8>().ok())
-                    .unwrap_or(0)
-                    .clamp(-100, 100),
+                balance: get("balance").and_then(|v| v.parse::<i8>().ok()).unwrap_or(0).clamp(-100, 100),
             },
             tempo_on: get("tempo").is_some_and(|v| v == "1"),
             speed: 1.0,
             keep_pitch: get("keep_pitch").is_none_or(|v| v == "1"),
             transpose: 0,
             reverb: 0,
-            reverb_room: get("reverb_room")
-                .map(|v| crate::audio::reverb::RoomSize::from_key(&v))
-                .unwrap_or_default(),
+            reverb_room: get("reverb_room").map(|v| crate::audio::reverb::RoomSize::from_key(&v)).unwrap_or_default(),
             segments: None,
             segment_skipped: f64::NEG_INFINITY,
             ab_loop: None,
@@ -1718,11 +1643,7 @@ impl App {
             wheel: wheel::Glide::default(),
             autoscroll: autoscroll::Autoscroll::default(),
             np_open: false,
-            np_tab: if get("np_art").is_some_and(|v| v == "1") {
-                NpTab::Art
-            } else {
-                NpTab::Lyrics
-            },
+            np_tab: if get("np_art").is_some_and(|v| v == "1") { NpTab::Art } else { NpTab::Lyrics },
             related: Default::default(),
             queue_open: false,
             queue_w: shell::load_queue_w(get("queue_width")),
@@ -1770,13 +1691,37 @@ impl App {
             dialog: None,
             download_confirmations: Default::default(),
             youtube_links: get("youtube_links").is_some_and(|v| v == "1"),
-            hidden_home: get("hidden_home_sections")
-                .and_then(|j| serde_json::from_str(&j).ok())
-                .unwrap_or_default(),
+            hidden_home: get("hidden_home_sections").and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default(),
             share_pending: None,
             smoke: None,
             zoom: 1.0,
             home_mood: false,
+            album_year_asked: HashSet::new(),
+            album_years: HashMap::new(),
+            jam_add: get("jam_add").is_none_or(|v| v == "1"),
+            jam_audio: get("jam_audio").is_some_and(|v| v == "1"),
+            jam_control: get("jam_control").is_some_and(|v| v == "1"),
+            pinned_a: pinned(get("pinned_a"), get("pinned_a_name")),
+            pinned_b: pinned(get("pinned_b"), get("pinned_b_name")),
+            queue_history_mode: false,
+            relay_account: get("relay_account").filter(|v| !v.is_empty()),
+            relay_setup: None,
+            relay_url: get("relay_url").filter(|v| !v.is_empty()),
+            search_history: get("search_history")
+            shuffle_memory: get("shuffle_memory")
+            suggest_menu: None,
+            queue_jump_scroll: false,
+            fs_page: None,
+            fs_queue: true,
+            qr_screen: false,
+            search_history: get("search_history")
+                .and_then(|j| serde_json::from_str(&j).ok())
+                .unwrap_or_default(),
+            jam_add: get("jam_add").is_none_or(|v| v == "1"),
+            shuffle_memory: get("shuffle_memory")
+                .and_then(|j| serde_json::from_str(&j).ok())
+                .unwrap_or_default(),
+            generation: 0,
         };
         app.queue.hide_explicit = hide_explicit;
         app.find.hide_explicit = hide_explicit;
