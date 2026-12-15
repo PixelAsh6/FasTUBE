@@ -15,14 +15,29 @@ settings-account = บัญชี
 settings-general = ทั่วไป
 settings-keyboard-shortcuts = แป้นพิมพ์ลัด
 settings-about = เกี่ยวกับ
+settings-content-and-ratings = เนื้อหาและการจัดอันดับ
+settings-advanced = ขั้นสูง
+# The headings the categories are grouped under, down the side.
+settings-group-listening = การฟัง
+settings-group-look = รูปลักษณ์
+settings-group-accounts = บัญชี
+settings-group-app = แอป
+# Above the settings a search finds, where a category's name goes otherwise.
+settings-search-results = ผลการค้นหา
+# Sections: what's shown (Content & ratings), and light or dark and the accent (Themes).
+settings-content = เนื้อหา
+settings-colours = สี
 settings-no-match = ไม่มีการตั้งค่าที่ตรงกับ "{ $query }"
 settings-title = การตั้งค่า
 settings-search-box = ค้นหาการตั้งค่า
 settings-clear = ล้าง
+# A button above the settings, there while one changed here waits for the next start.
+settings-restart-to-apply = เปิดแอปใหม่เพื่อใช้การตั้งค่า
 
 ## Account
 
 settings-signed-in-desc = ลงชื่อเข้าใช้ด้วย Google ฟีดหลัก ห้องสมุด และการถูกใจของคุณมาจากบัญชีนี้ บันทึกที่เข้ารหัสใน Windows Credential Manager
+settings-signed-in-desc-system = ลงชื่อเข้าใช้ด้วย Google ฟีดหลัก ห้องสมุด และการถูกใจของคุณมาจากบัญชีนี้ บันทึกในพวงกุญแจของระบบ หรือถ้าใช้ไม่ได้ ก็ในไฟล์ที่มีแต่คุณที่อ่านได้
 settings-sign-out = ออกจากระบบ
 settings-channel = ช่อง
 settings-channel-desc = บัญชี Google ของคุณและแต่ละช่อง YouTube ที่จัดการจะมีไลบรารี การถูกใจ ประวัติ และคำแนะนำเป็นของตัวเอง
@@ -39,6 +54,23 @@ settings-switching = กำลังสลับ...
 
 settings-autoplay = เล่นอัตโนมัติ
 settings-autoplay-desc = เปิดเพลงที่คล้ายกันต่อไปเมื่อคิวสิ้นสุดลง
+settings-pick-up-queue = ดึงคิวจากอุปกรณ์อื่น
+settings-pick-up-queue-desc = เมื่อไม่มีอะไรกำลังเล่นที่นี่ ให้นำคิวที่คุณเล่นล่าสุดบนโทรศัพท์หรือที่อื่นมา อยู่ในสถานะหยุดชั่วคราว ต้องใช้ Premium
+settings-resume-on-open = เล่นต่อเมื่อเปิดแอป
+settings-resume-on-open-desc = เล่นเพลงล่าสุดต่อจากจุดที่คุณหยุดไว้ รวมถึงเมื่อแอปเริ่มทำงานในถาดระบบตอนลงชื่อเข้าใช้
+settings-smart-shuffle = สุ่มอัจฉริยะ
+settings-smart-shuffle-desc = ขณะสุ่ม จะแทรกเพลงที่คล้ายเพลงที่กำลังเล่น หนึ่งเพลงทุกสามเพลง และจะหายไปเมื่อปิดการสุ่ม
+settings-gapless-playback = เล่นต่อเนื่องไม่มีช่องว่าง
+settings-gapless-playback-desc = เล่นเพลงต่อเนื่องโดยไม่มีช่วงหยุด สำหรับอัลบั้มและงานสดที่เพลงต่อกัน
+settings-crossfade-songs = เพลงครอสเฟด
+settings-crossfade-songs-desc = ผสมผสานตอนจบของแต่ละเพลงเข้ากับจุดเริ่มต้นของเพลงถัดไป
+settings-crossfade-length = ความยาวครอสเฟด
+settings-crossfade-when-skipping = ครอสเฟดเมื่อข้าม
+settings-crossfade-when-skipping-desc = และจางหายไปในเพลงถัดไปเมื่อคุณข้ามไปข้างหน้า การย้อนกลับหรือเลือกเพลงจะยังคงสลับไปทันที
+settings-skip-silence = ข้ามความเงียบท้ายเพลง
+settings-skip-silence-desc = ถ้าเพลงเงียบหลายวินาทีในช่วงครึ่งหลัง จะไปเพลงถัดไป ข้ามช่วงเงียบยาวท้ายเพลงและแทร็กที่ซ่อนอยู่หลังช่วงนั้น
+settings-keep-screen-on = เปิดหน้าจอค้างไว้ขณะเล่นเพลง
+settings-keep-screen-on-desc = ขณะเล่นเพลง แอปจะขอให้ระบบเปิดหน้าจอค้างไว้เช่นเดียวกับมิวสิกวิดีโอ ไม่ว่าจะเปิดหรือไม่ เพลงจะขอไม่ให้คอมพิวเตอร์เข้าสู่โหมดพักเครื่อง
 settings-hide-explicit-songs = ซ่อนเพลงที่ไม่เหมาะสม
 settings-hide-explicit-songs-desc = ปล่อยให้เพลงที่มีเครื่องหมาย E อยู่ในรายการ ค้นหา คิว และเล่นอัตโนมัติ พวกที่เล่นจบแล้ว
 settings-show-podcasts = แสดงพอดแคสต์
@@ -57,6 +89,8 @@ settings-ratings-list-icons = ไอคอนการให้คะแนน�
 settings-ratings-list-icons-desc = แสดงการให้คะแนนข้างระยะเวลา วางเมาส์เหนือเพลงที่ไม่มีการจัดอันดับเพื่อแสดงปุ่มถูกใจ
 settings-ratings-dim-disliked = เพลงที่ไม่ชอบติ่มซำ
 settings-ratings-dim-disliked-desc = แสดงเพลงที่ไม่ชอบด้วยสีที่ไม่ออกเสียงในรายการเพลง
+settings-ratings-skip-disliked = ไม่ชอบ ข้ามไปยังเพลงถัดไป
+settings-ratings-skip-disliked-desc = ก้าวหน้าหลังจาก YouTube Music ยืนยันการไม่ชอบ แขกรับเชิญใน Listen จะติดตามการเล่นของผู้จัดด้วยกัน
 settings-ratings-dislike-notices = ไม่ชอบการแจ้งเตือน
 settings-ratings-dislike-notices-desc = แสดงข้อความเมื่อมีการบันทึกหรือลบการไม่ชอบ
 settings-ratings-unlike-notices = ชอบการแจ้งเตือนการลบ
@@ -71,15 +105,31 @@ settings-sound = เสียง
 settings-volume-normalization = การปรับระดับเสียงให้เป็นมาตรฐาน
 settings-logarithmic-volume = ปริมาตรลอการิทึม
 settings-logarithmic-volume-desc = เว้นระยะห่างของแถบเลื่อนระดับเสียงออกไปจนหูได้ยินเสียงดัง ระดับความเงียบจึงไม่ถูกบีบลงในพิกเซลสองสามพิกเซลแรก
+settings-fade-when-pausing = ค่อย ๆ ลดเสียงเมื่อหยุดชั่วคราว
+settings-fade-when-pausing-desc = ค่อย ๆ ลดเสียงเมื่อหยุดชั่วคราว และเพิ่มกลับเมื่อเล่นต่อภายใน 0.2 วินาที เมื่อปิดตัวเลือกนี้ เพลงจะหยุดและเล่นต่อทันที
 settings-high-quality-audio = เสียงคุณภาพสูง
 settings-high-quality-audio-desc = 256 kbps แทนที่จะเป็น 128 kbps สำหรับบัญชีที่มี YouTube Premium ประยุกต์จากเพลงถัดไป
-settings-output-device = อุปกรณ์เอาท์พุต
-settings-output-device-desc = ที่ที่ดนตรีเล่น อุปกรณ์ที่เลือกซึ่งไม่ได้เชื่อมต่อจะปล่อยให้อุปกรณ์ดังกล่าวเป็นค่าเริ่มต้นของ Windows จนกว่าจะกลับมาอีกครั้ง
+settings-output-device = เล่นบน
+settings-output-device-desc = ที่ที่เพลงเล่น: ลำโพงหรือหูฟังของคอมพิวเตอร์นี้ หรือลำโพงในเครือข่าย (เมื่อเปิด ค้นหาลำโพงในเครือข่ายของคุณ) ที่เลือกไว้ถ้าไม่อยู่ จะใช้ค่าเริ่มต้นของ Windows จนกว่าจะกลับมา
+settings-output-device-desc-system = ที่ที่เพลงเล่น: ลำโพงหรือหูฟังของคอมพิวเตอร์นี้ หรือลำโพงในเครือข่าย (เมื่อเปิด ค้นหาลำโพงในเครือข่ายของคุณ) ที่เลือกไว้ถ้าไม่อยู่ จะใช้ค่าเริ่มต้นของระบบจนกว่าจะกลับมา
+settings-this-computer = คอมพิวเตอร์นี้
+settings-on-your-network = บนเครือข่ายของคุณ
+settings-playing-on = กำลังเล่นบน { $name }
+# The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
+settings-play-on-picked = เล่นบน: { $name }
+settings-connecting-to = กำลังเชื่อมต่อกับ { $name }…
+settings-couldnt-play-on = เล่นบน { $name } ไม่ได้: เล่นบนคอมพิวเตอร์นี้
 settings-windows-default = ค่าเริ่มต้นของ Windows
+settings-system-default = ค่าเริ่มต้นของระบบ
 settings-not-connected = { $name } (ไม่ได้เชื่อมต่อ)
 settings-normalization-off-desc = เพลงเล่นดังเท่าที่ทำ ปกติจะนำทั้งหมดมาสู่ระดับเดียวกัน และเงียบไปในระดับเดียวกันและต่ำกว่า
 settings-normalization-normal-desc = เพลงเล่นในระดับเดียวกัน: เพลงที่ดังลงดังเช่น YouTube Music และเพลงที่เบาขึ้นมากถึง 6 dB
 settings-normalization-quiet-desc = เพลงเล่นในระดับเดียวกัน ระดับที่ต่ำกว่า: เพลงที่ดังลดลงอีก เพลงที่เงียบจึงแทบไม่ต้องเปิดเพลง
+# After the level's description, while a song plays: what normalization does to it. { $db } is a number of decibels, such as 3.2.
+settings-normalization-song-no-figure = เพลงนี้: ไม่มีค่าความดังจาก YouTube จึงเล่นตามเดิม
+settings-normalization-song-level = เพลงนี้: อยู่ในระดับที่เหมาะสมแล้ว
+settings-normalization-song-up = เพลงนี้: เพิ่มขึ้น { $db } dB
+settings-normalization-song-down = เพลงนี้: ลดลง { $db } dB
 settings-headphone-crossfeed = ครอสฟีดของหูฟัง
 settings-headphone-crossfeed-desc = ให้หูแต่ละข้างได้ยินเสียงเบสของอีกฝ่ายเล็กน้อย เช่นเดียวกับจากลำโพงที่อยู่ข้างหน้าคุณ ดังนั้นเพลงที่แพนอย่างหนักไปด้านใดด้านหนึ่งจึงง่ายกว่าในการฟังผ่านหูฟัง
 settings-mono-audio = เสียงโมโน
@@ -95,17 +145,38 @@ settings-equalizer-desc = ปรับเสียงจากเสียงเ
 settings-preset = ตั้งค่าล่วงหน้า
 settings-custom = กำหนดเอง
 settings-equalizer-preset = อีควอไลเซอร์ที่ตั้งไว้ล่วงหน้า
+# The equalizer's presets.
+settings-eq-flat = ปกติ
+settings-eq-bass-boost = เพิ่มเบส
+settings-eq-treble-boost = เพิ่มเสียงแหลม
+settings-eq-vocal = เสียงร้อง
+settings-eq-rock = ร็อก
+settings-eq-pop = ป๊อป
+settings-eq-electronic = อิเล็กทรอนิกส์
+settings-eq-acoustic = อะคูสติก
+settings-eq-classical = คลาสสิก
+settings-eq-late-night = ดึก
 # Not shown: words a search in Settings finds the equalizer by.
 settings-equalizer-search-words = อีควอไลเซอร์วงดนตรีเสียงเบสกลางความถี่เสียงแหลม
 settings-prevent-clipping = ป้องกันการตัดภาพ
 settings-prevent-clipping-desc = ลดทุกอย่างลงให้มากที่สุดเท่าที่วงดนตรีจะดังขึ้น เพลงที่ดังจึงไม่น่าจะแตก
 settings-0-db = 0 เดซิเบล
 
-## Playback speed
+## Speed and effects
 
-settings-playback-speed = ความเร็วในการเล่น
-settings-playback-speed-desc = เล่นเพลงเร็วขึ้นหรือช้าลงจากปุ่มในแถบเครื่องเล่น เสียงเร็วขึ้นและช้าลงต่ำเหมือนแผ่นเสียง เนื้อเพลงคงอยู่ในกาลเวลา กลับไปที่ 1× แต่ละครั้งที่ FasTUBE เริ่มทำงาน
+settings-playback-speed = ความเร็วและเอฟเฟกต์
+settings-playback-speed-desc = เล่นเพลงให้เร็วขึ้นหรือช้าลง ในคีย์อื่น หรือพร้อมรีเวิร์บ รวมถึงจากปุ่มบนแถบเครื่องเล่น เนื้อเพลงยังคงตรงจังหวะ กลับเป็นปกติทุกครั้งที่เริ่ม FasTUBE
 settings-speed = ความเร็ว
+settings-keep-pitch = คงระดับเสียง
+settings-keep-pitch-desc = เร็วขึ้นหรือช้าลงโดยไม่สูงหรือต่ำลง เมื่อปิด ระดับเสียงจะเปลี่ยนตามความเร็ว เหมือนแผ่นเสียง
+settings-transpose = เปลี่ยนคีย์
+settings-transpose-desc = สูงขึ้นหรือต่ำลงเป็นครึ่งเสียงด้วยความเร็วเดิม 12 คือหนึ่งอ็อกเทฟ
+settings-reverb = รีเวิร์บ
+settings-reverb-desc = เพลงจะฟังเหมือนเล่นในห้องหรือหอประชุม มีเฉพาะคุณที่ได้ยิน: การดาวน์โหลดจะไม่รวมเอฟเฟกต์นี้
+settings-reverb-room-size = ขนาดห้อง
+settings-reverb-room = ห้อง
+settings-reverb-hall = หอประชุม
+settings-reverb-big-hall = หอประชุมใหญ่
 settings-playback-speed-jam-note = กลับมาเป็นปกติในขณะที่คุณติดขัด ทุกคนจึงได้ยินเพลงเดียวกัน
 
 ## Music videos
@@ -133,10 +204,23 @@ settings-romanization-desc = อักษรญี่ปุ่น เกาห�
 settings-translation = คำแปล
 settings-translation-desc = ใช้คำแปลที่มากับเนื้อเพลงเมื่อมี สำหรับเพลงอื่นจะใช้ Unison หรือ Google หาก Unison แปลไม่ได้
 settings-translate-into = ภาษาที่แปล
+settings-lyrics-look = รูปแบบเนื้อเพลง
+settings-lyrics-look-desc = เนื้อเพลงของธีมอื่น เช่นของ Spicy ส่วนที่เหลือของแอปยังเป็นของคุณ
 settings-text-size = ขนาดตัวอักษร
 settings-text-size-desc = ทำให้เนื้อเพลงใหญ่ขึ้นหรือเล็กลง ทำงานบนขนาดของธีมของตัวเอง
 settings-larger = ใหญ่ขึ้น
 settings-smaller = เล็กลง
+settings-line-weight = น้ำหนักตัวอักษร
+settings-line-weight-desc = เนื้อเพลงหนาแค่ไหน แทนค่าของธีม
+settings-theme-default = ตามธีม
+settings-weight-light = บาง
+settings-weight-regular = ปกติ
+settings-weight-medium = กลาง
+settings-weight-semibold = กึ่งหนา
+settings-weight-bold = หนา
+settings-weight-extra-bold = หนามาก
+settings-translation-size = ขนาดคำแปล
+settings-translation-size-desc = ทำให้บรรทัดคำแปลและตัวโรมันใหญ่หรือเล็กข้างเนื้อเพลง 100% คือค่าของธีม
 settings-quick-line-changes = เปลี่ยนบรรทัดเร็ว
 settings-quick-line-changes-desc = บรรทัดถัดไปเข้าที่อย่างรวดเร็ว วิธี Better Lyrics ปิด แต่ละธีมจะขยับบรรทัดตามจังหวะของตัวเอง
 settings-lyrics-full-frame-rate = เนื้อเพลงตามอัตรารีเฟรชของหน้าจอ
@@ -156,6 +240,7 @@ settings-earlier = ก่อนหน้านี้
 
 ## Lyrics sources
 
+settings-netease-source-desc = ค้นหาเพลงบน NetEase Cloud Music ตามชื่อ ศิลปิน และความยาว เด่นเรื่องเพลงจีน และมักมีคำแปลภาษาจีนกับคำอ่านอักษรโรมัน
 settings-lyrics-sources = แหล่งเนื้อเพลง
 settings-lyrics-sources-note = พยายามตามลำดับนี้ ปิดอันหนึ่งเพื่อข้ามไป แถบเครื่องมือใต้เนื้อเพลงจะเลือกอันอื่นสำหรับเพลงเดียว
 settings-lower = ต่ำลง
@@ -176,15 +261,33 @@ settings-accent-coloured-controls = ส่วนควบคุมแบบเ�
 settings-accent-coloured-controls-desc = ปุ่มเล่นและแถบเลื่อนระดับเสียงเป็นสีเฉพาะจุด เช่น เส้นแสดงความคืบหน้า
 settings-always-show-seek-knob = แสดงปุ่มค้นหาเสมอ
 settings-always-show-seek-knob-desc = ปุ่มบนเส้นความคืบหน้าจะยังคงอยู่ในธีมที่มีปุ่มนั้น ไม่ใช่แค่เมื่อคุณชี้ไปที่มันเท่านั้น
+settings-centered-search-bar = แถบค้นหาอยู่ตรงกลาง
+settings-centered-search-bar-desc = วางช่องค้นหาไว้ตรงกลางแถบด้านบน แทนที่จะอยู่ข้างปุ่มนำทาง
 settings-animated-background = พื้นหลังแบบเคลื่อนไหว
 settings-animated-background-desc = ปกอัลบั้มค่อย ๆ ลอยอยู่เบื้องหลังทุกสิ่ง ในธีมที่พื้นหลังเคลื่อนไหว
+settings-background-speed = ความเร็วพื้นหลัง
+settings-background-speed-desc = พื้นหลังเลื่อนเร็วแค่ไหน ในธีมที่พื้นหลังขยับ 100% คือค่าของธีม
+settings-faster = เร็วขึ้น
+settings-slower = ช้าลง
+settings-background-brightness = ความสว่างพื้นหลัง
+settings-background-brightness-desc = ทำให้ปกหลังกำลังเล่นและหน้าต่าง ๆ สว่างขึ้นหรือมืดลง 100% คือค่าของธีม
+settings-brighter = สว่างขึ้น
+settings-darker = มืดลง
+settings-animation-speed = ความเร็วแอนิเมชัน
+settings-animation-speed-desc = ความเร็วในการเคลื่อนไหวและปรากฏของหน้า เมนู และแผง เนื้อเพลงยังคงตรงจังหวะเพลง 100% คือค่าของธีม
+settings-smooth-scrolling = เลื่อนอย่างนุ่มนวล
+settings-smooth-scrolling-desc = ล้อเมาส์จะเลื่อนอย่างนุ่มนวล หากปิดไว้ แต่ละขั้นจะเลื่อนทันที ทัชแพดจะเลื่อนเหมือนกันทั้งสองแบบ
 settings-flat-background = พื้นหลังสีเรียบ
 settings-flat-background-desc = สีเดียวหลังหน้าและกำลังเล่น โดยไม่มีปกอัลบั้มและไม่มีไล่สี
 settings-flat-background-colour = สีพื้นหลัง
 settings-frosted-glass = กระจกฝ้า
 settings-frosted-glass-desc = เมนูและแถบลอยทำให้สิ่งที่อยู่ด้านหลังเบลอในธีมที่ใช้ ปิดแล้ว พวกมันแข็งแกร่งขึ้นอีกหน่อย
+settings-classic-title-bar = แถบชื่อแบบคลาสสิก
+settings-classic-title-bar-desc = ปุ่มหน้าต่างแบบก่อน 2.0.2: สี่เหลี่ยมมุมขวาบน แทนที่จะอยู่ในร่อง ปุ่มของกำลังเล่นอยู่และปุ่มบัญชีกลับไปอยู่ข้างกัน
 settings-pulse-with-the-music = ชีพจรไปกับเสียงเพลง
 settings-pulse-with-the-music-desc = พื้นหลังจะขยายตามจังหวะ ในธีมที่พื้นหลังมีการเคลื่อนไหว
+settings-visualizer = วิชวลไลเซอร์
+settings-visualizer-desc = แท่งด้านล่างของกำลังเล่นขยับตามเพลง ด้วยสีเน้น
 settings-dim-bright-covers = ปกสว่างสลัว
 settings-dim-bright-covers-desc = ทำให้พื้นหลังมืดลงเมื่อปกอัลบั้มมีความสว่าง ดังนั้นเนื้อเพลงและชื่อเรื่องจึงง่ายต่อการอ่าน ปกสีเข้มก็เหลืออยู่เหมือนเดิม
 settings-font = แบบอักษร
@@ -207,9 +310,20 @@ settings-pill-mini-player-desc = การทดลอง ยาเม็ดเ�
 settings-pill-mini-player-desc-needs-opengl = การทดลอง ยาเม็ดเล็กๆ ที่แสดงการควบคุมเมื่อคุณชี้ไปที่มัน ต้องการ OpenGL ไม่ใช่ Vulkan
 settings-mini-player = เครื่องเล่นขนาดเล็ก
 settings-pill-mini-player = เครื่องเล่นพิลมินิ
+settings-mini-autohide = ซ่อนตัวควบคุมอัตโนมัติ
+settings-mini-autohide-desc = ในโหมดเนื้อเพลง แถบบนและตัวควบคุมจะเลื่อนออก เหลือแต่เนื้อเพลง พวกมันกลับมาเมื่อคุณชี้ที่เครื่องเล่นขนาดเล็ก
+settings-mini-pill-extended = เปิดพิลค้างไว้ในโหมดเนื้อเพลง
+settings-mini-pill-extended-desc = เครื่องเล่นขนาดเล็กอยู่ที่ความกว้างตอนชี้ ขณะที่เนื้อเพลงแสดงอยู่ เพื่อให้บรรทัดมีที่มากขึ้น การชี้ยังแสดงตัวควบคุม
+settings-mini-cover-bg = พื้นหลังภาพปก
+settings-mini-cover-bg-desc = ภาพปกเพลงเต็มการ์ดเครื่องเล่นขนาดเล็ก จางอยู่หลังเนื้อเพลงและตัวควบคุม
+settings-mini-cover-blur = ดัชนีเบลอภาพปก
+settings-mini-cover-opacity = ความทึบของภาพปก
 settings-keep-on-top = อยู่ด้านบนต่อไป
 settings-keep-on-top-desc = เครื่องเล่นขนาดเล็กอยู่เหนือหน้าต่างอื่นๆ
 settings-pill-mini-player-restart-desc = มินิเพลเยอร์เปลี่ยนสไตล์ตั้งแต่เริ่มครั้งถัดไป
+settings-keep-on-top-wayland = อยู่ด้านบนต่อไปบน Wayland
+settings-keep-on-top-wayland-desc = Wayland ไม่ให้แอปค้างหน้าต่างไว้เหนือหน้าต่างอื่น ดังนั้นแอปจึงเปิดผ่าน XWayland การเลื่อนทัชแพดที่นั่นไม่ไหลต่อ และข้อความอาจดูนุ่มกว่าเมื่อใช้สเกลแบบเศษส่วน
+settings-keep-on-top-wayland-restart-desc = หน้าต่างจะเปลี่ยนตั้งแต่เริ่มครั้งถัดไป
 
 ## App icon
 
@@ -219,6 +333,15 @@ settings-app-icon = ไอคอนแอป
 settings-preview = ดูตัวอย่าง
 settings-preview-desc = ลักษณะที่ปรากฏบนทาสก์บาร์และในถาด
 settings-app-icon-named = ไอคอนแอป: { $name }
+# The app icons' names. "YT Music" and "Fluent" stay as they are.
+settings-app-icon-classic = คลาสสิก
+settings-app-icon-smile-ring = วงแหวนยิ้ม
+settings-app-icon-rust-gear = เฟือง Rust
+settings-app-icon-waveform = รูปคลื่นเสียง
+settings-app-icon-record = แผ่นเสียง
+settings-app-icon-lit-line = เส้นเรืองแสง
+settings-app-icon-duet = ดูเอต
+settings-app-icon-warp = วาร์ป
 
 ## Connections
 
@@ -226,14 +349,31 @@ settings-stream-deck = Stream Deck
 settings-stream-deck-desc = ให้ปลั๊กอิน Stream Deck บนคอมพิวเตอร์เครื่องนี้ควบคุมการเล่น
 settings-lastfm-connected = กำลังเล่นสิ่งที่คุณเล่นในโปรไฟล์ของ { $name }
 settings-lastfm-allow = อนุญาต FasTUBE บนเพจ Last.fm ที่เปิดในเบราว์เซอร์ของคุณ
+# After "Last.fm: ", when signing in wasn't allowed on that page in time.
+settings-lastfm-not-allowed = ไม่ได้รับอนุญาต Last.fm ภายในเวลาที่กำหนด
 settings-lastfm-desc = เลื่อนสิ่งที่คุณเล่นไปยังโปรไฟล์ Last.fm ของคุณ
+# When this copy of ytm-rs was built without a Last.fm API key, as builds from source are.
+settings-lastfm-unavailable = Last.fm ไม่พร้อมใช้งานในบิลด์นี้ของ FasTUBE
+# A notice when Last.fm no longer accepts the saved sign-in, for example after an update.
+settings-lastfm-signed-out = Last.fm ออกจากระบบของคุณแล้ว เชื่อมต่ออีกครั้งในการตั้งค่าเพื่อสครอบเบิลต่อ
 settings-disconnect = ตัดการเชื่อมต่อ
 settings-connect = เชื่อมต่อ
 settings-listenbrainz-connected = กำลังส่งสิ่งที่คุณเล่นไปที่โปรไฟล์ของ { $name }
+# When connected to a server other than listenbrainz.org. { $server } is its host name, such as "music.example.com".
+settings-listenbrainz-connected-server = กำลังส่งสิ่งที่คุณเล่นไปยังโปรไฟล์ของ { $name } บน { $server }
 settings-listenbrainz-desc = ส่งสิ่งที่คุณเล่นไปที่โปรไฟล์ ListenBrainz ของคุณ
 settings-user-token = โทเค็นผู้ใช้
 settings-listenbrainz-token-hint = วางโทเค็นผู้ใช้ ListenBrainz ของคุณ
 settings-listenbrainz-token-link = รับโทเค็นของคุณบน Listenbrainz.org
+# After "ListenBrainz: ", when Connect is pressed.
+settings-listenbrainz-token-missing = วางโทเค็นผู้ใช้ของคุณก่อน
+settings-listenbrainz-token-refused = ListenBrainz ไม่ยอมรับโทเค็นนั้น
+settings-listenbrainz-server = เซิร์ฟเวอร์
+settings-listenbrainz-server-hint = เว้นว่างสำหรับ ListenBrainz หรือวางที่อยู่ API ของเซิร์ฟเวอร์อื่น
+# After "ListenBrainz: ", when the Server field isn't a web address.
+settings-listenbrainz-server-invalid = เซิร์ฟเวอร์ควรเป็นที่อยู่เว็บ เช่น https://music.example.com/apis/listenbrainz/1
+# After "ListenBrainz: ", when the Server address answers, but not as a ListenBrainz API.
+settings-listenbrainz-not-a-server = ที่อยู่เซิร์ฟเวอร์นั้นไม่ตอบกลับเหมือน ListenBrainz API
 
 ## Language
 
@@ -241,9 +381,15 @@ settings-listenbrainz-token-link = รับโทเค็นของคุณ
 settings-language-system = ตามระบบ ({ $language })
 settings-language = ภาษา
 settings-language-desc = ภาษาของแอป ชื่อเพลง ชื่อศิลปิน และหมวดหมู่ YouTube Music ใช้ภาษาของข้อมูลเพลงที่เลือกด้านล่าง
-settings-restart-to-apply = เปิดแอปใหม่เพื่อใช้การตั้งค่า
 settings-language-restart-desc = ภาษาจะเปลี่ยนเมื่อเปิดแอปครั้งถัดไป
-settings-restart-now = เปิดแอปใหม่ตอนนี้
+
+## Song info: the language and country YouTube Music answers in. Separate from Language above.
+
+settings-song-info = ข้อมูลเพลง
+settings-song-info-language = ภาษาของข้อมูลเพลง
+settings-song-info-language-desc = ภาษาของชื่อเพลง ชื่อศิลปิน ชื่ออัลบั้ม และหมวดหมู่ YouTube Music เมื่อมีคำแปล
+settings-song-info-country = ประเทศสำหรับชาร์ตและเพลงแนะนำ
+settings-song-info-country-desc = ประเทศที่ใช้สำหรับชาร์ตและเพลงแนะนำ
 
 ## Window
 
@@ -254,6 +400,18 @@ settings-home = หน้าแรก
 settings-close-to-tray-desc-linux = เก็บไอคอนไว้ในถาด การคลิก × จะซ่อนหน้าต่างตรงนั้นและเล่นเพลงต่อไป เมนูของไอคอนจะนำกลับมา ซ่อน หรือออก การคลิกเพลงในตัวควบคุมสื่อของระบบจะเป็นการนำเพลงนั้นกลับมาด้วย และ Ctrl+Q จะหยุดทำงาน
 settings-close-to-tray-desc = เก็บไอคอนไว้ในถาด การคลิก × จะซ่อนหน้าต่างตรงนั้นและเล่นเพลงต่อไป คลิกที่ไอคอนเพื่อนำกลับมา หรือคลิกขวาเพื่อซ่อน แสดง หรือออก
 settings-close-to-tray = ซ่อนไปที่ถาดระบบเมื่อปิด
+settings-autostart = เปิดเมื่อลงชื่อเข้าใช้
+settings-autostart-desc = เปิดแอปเมื่อคุณลงชื่อเข้าใช้คอมพิวเตอร์ ตัวเลือกในถาดระบบจะเปิดใช้งานปิดไปยังถาดระบบด้วย
+settings-autostart-off = ปิด
+settings-autostart-window = ในหน้าต่าง
+settings-autostart-minimized = ย่อเล็กสุด
+settings-autostart-tray = ในถาดระบบ
+settings-autostart-failed = ไม่สามารถเปลี่ยนการเปิดพร้อมระบบได้: { $error }
+settings-tray-click-plays = คลิกไอคอนถาดระบบเพื่อเล่นหรือหยุดชั่วคราว
+settings-tray-click-plays-desc = คลิกที่ไอคอนจะเล่นหรือหยุดชั่วคราวในอีกสักครู่ แทนการดึงหน้าต่างกลับมา ดับเบิลคลิกจะดึงหน้าต่างกลับมา เช่นเดียวกับการคลิกเมื่อไม่มีอะไรกำลังเล่น
+# Under Close to tray on Linux, when the tray icon can't work there. { $error } is what GTK said.
+settings-tray-no-gtk = ไอคอนถาดระบบต้องใช้ GTK ซึ่งไม่สามารถเริ่มต้นได้ ({ $error })
+settings-tray-no-appindicator = ไอคอนถาดระบบต้องใช้ไลบรารี AppIndicator ซึ่งยังไม่ได้ติดตั้ง: libayatana-appindicator3-1 บน Debian และ Ubuntu, libayatana-appindicator-gtk3 บน Fedora (บน Bazzite, Silverblue และระบบอะตอมมิกอื่นๆ: rpm-ostree install libayatana-appindicator-gtk3 แล้วรีสตาร์ทคอมพิวเตอร์), libayatana-appindicator บน Arch
 settings-song-notifications-desc = เมื่อเพลงใหม่เริ่มเล่นในขณะที่หน้าต่างย่อเล็กสุด ในถาดหรือหลังหน้าต่างอื่นๆ ให้แสดงชื่อเพลง ศิลปิน และเพลงคัฟเวอร์ในการแจ้งเตือน
 settings-song-notifications-unavailable = ต้องการแอปที่ติดตั้ง: Windows แสดงเฉพาะการแจ้งเตือนจากแอปในเมนู Start
 settings-song-notifications = การแจ้งเตือนเพลง
@@ -265,6 +423,9 @@ settings-collapse-sidebar = ยุบแถบด้านข้าง
 settings-collapse-sidebar-desc = แสดงเฉพาะไอคอนในแถบด้านข้างสำหรับหน้าต่างแคบ ปุ่มเมนูที่ด้านบนก็ทำเช่นเดียวกัน
 settings-draw-with = วาดด้วย { $api }
 settings-renderer-restart-desc = แอปจะวาดด้วยตัวเรนเดอร์ใหม่ตั้งแต่การเริ่มต้นครั้งถัดไป
+settings-disable-rtss = ปิดการแสดงผลซ้อนทับของ RTSS
+settings-disable-rtss-desc = ขอให้ RivaTuner Statistics Server ไม่แสดงข้อมูล FPS และฮาร์ดแวร์ซ้อนทับบนหน้าต่างนี้
+settings-rtss-restart-desc = การตั้งค่าการแสดงผลซ้อนทับของ RTSS จะมีผลในการเปิดแอปครั้งถัดไป
 
 ## Downloads
 
@@ -273,11 +434,44 @@ settings-downloads-note = ดาวน์โหลดเพลงจากเม
 settings-download-folder = ดาวน์โหลดโฟลเดอร์
 settings-change = เปลี่ยน
 settings-open = เปิด
+settings-download-liked = ดาวน์โหลดเพลงที่ชอบ
+settings-download-liked-desc = เพลงที่คุณชอบจะถูกดาวน์โหลดทันที เมื่อเปิดตัวเลือกนี้ และทุกครั้งที่แอปเริ่ม เพลงที่ชอบแต่ยังไม่ได้โหลดก็จะถูกโหลดด้วย ต้องลงชื่อเข้าใช้เท่านั้น ประมาณ 4 MB ต่อเพลง
+settings-folder-per-list = บันทึกแต่ละอัลบั้มและเพลย์ลิสต์ในโฟลเดอร์แยก
+settings-folder-per-list-desc = เมื่อดาวน์โหลดอัลบั้มหรือเพลย์ลิสต์จากหน้าหรือเมนูของรายการนั้น เพลงจะถูกบันทึกในโฟลเดอร์ที่ใช้ชื่อเดียวกัน เพลงที่ดาวน์โหลดแล้วจะอยู่ที่เดิม
+settings-file-lyrics = เนื้อเพลงในไฟล์
+settings-file-lyrics-desc = เพลงที่ดาวน์โหลดมีเนื้อเพลงที่คุณเห็น สำหรับเครื่องเล่นอื่น เนื้อเพลงที่มีเวลาจะถูกบันทึกเป็น LRC
+settings-file-lyrics-synced = ซิงก์เวลา
+settings-file-lyrics-plain = เฉพาะเนื้อเพลง
+settings-file-lyrics-off = ไม่มี
+settings-file-format = รูปแบบไฟล์
+settings-file-format-desc = สำหรับเพลงที่ดาวน์โหลดต่อจากนี้ AAC เล่นได้แทบทุกที่ Opus เสียงดีกว่าเล็กน้อยในขนาดเท่ากัน แต่เครื่องเล่นและอุปกรณ์บางตัวเล่นไม่ได้
+settings-file-format-aac = AAC (.m4a)
+settings-file-format-opus = Opus (.opus)
+settings-no-opus = เมื่อเพลงไม่มี Opus
+settings-no-opus-desc = บางเพลงมีแค่ AAC
+settings-no-opus-aac = บันทึกเป็น AAC
+settings-no-opus-skip = ข้าม
 
 ## Network
 
 settings-network = เครือข่าย
+settings-backup-stream = สตรีมสำรองเมื่อเพลงหยุด
+settings-backup-stream-desc = เมื่อเข้าสู่ระบบแล้ว หาก YouTube หยุดเพลงเพื่อตรวจสอบว่าคุณไม่ใช่บอท (อาจเกิดขึ้นเมื่อใช้ VPN) จะเล่นจากสตรีมที่มีวิดีโอรวมอยู่ด้วย จึงใช้ข้อมูลมากขึ้น
+settings-local-network = ค้นหาลำโพงในเครือข่ายของคุณ
+settings-local-network-desc = ค้นหาลำโพง AirPlay และ Chromecast ในเครือข่ายของคุณเพื่อเล่นเพลง ไฟร์วอลล์อาจขออนุญาตแอปหนึ่งครั้ง
+settings-local-network-hint = ไฟร์วอลล์อาจถามให้แอปผ่าน
+settings-airplay-searching = กำลังหาลำโพง…
+settings-speakers-searching-more = กำลังหาเพิ่ม…
+settings-speakers-none = ไม่พบลำโพง
+settings-backup-stream-prompt-title = การเล่นหยุดลง
+settings-backup-stream-prompt-body = YouTube หยุดเพลงนี้เพื่อตรวจสอบว่าคุณไม่ใช่บอท ซึ่งอาจเกิดขึ้นเมื่อใช้ VPN สตรีมสำรองช่วยให้เล่นต่อได้ แต่มีวิดีโอรวมอยู่ด้วยจึงใช้ข้อมูลมากขึ้น
+settings-backup-stream-prompt-enable = เปิดใช้แล้วลองอีกครั้ง
+settings-backup-stream-prompt-settings = การตั้งค่า
+settings-backup-stream-prompt-dismiss = ไว้ภายหลัง
 settings-proxy = หนังสือมอบฉันทะ
+settings-proxy-use-system = ใช้การตั้งค่า Windows
+settings-proxy-use-system-system = ใช้การตั้งค่าระบบ
+settings-proxy-off = ไม่มีพร็อกซี
 settings-proxy-desc = ส่งทุกสิ่งที่ FasTUBE ดึงมาผ่านพร็อกซี: เพลง เนื้อเพลง ลงชื่อเข้าใช้ และฟังด้วยกัน
 settings-proxy-windows-uses = Windows ถูกตั้งค่าให้ใช้ { $proxy }
 settings-proxy-windows-none = Windows ไม่ได้ตั้งค่าให้ใช้พรอกซี ดังนั้น FasTUBE จึงเชื่อมต่อโดยตรง
@@ -290,17 +484,32 @@ settings-address = ที่อยู่
 settings-saved = บันทึกแล้ว
 settings-save = บันทึก
 settings-proxy-password-note = รหัสผ่านในที่อยู่จะถูกเก็บไว้ใน Windows Credential Manager
+settings-proxy-password-note-system = รหัสผ่านในที่อยู่จะถูกเก็บในพวงกุญแจของระบบ หรือถ้าใช้ไม่ได้ ก็ในไฟล์ที่มีแต่คุณที่อ่านได้
 settings-checking = กำลังตรวจสอบ...
 settings-proxy-test-desc = ตรวจสอบว่า YouTube Music ตอบผ่านการตั้งค่านี้
 settings-test-connection = ทดสอบการเชื่อมต่อ
 settings-test = ทดสอบ
 settings-test-working = ทำงาน: YouTube Music ตอบเป็น { $ms } ms
 settings-test-failed = ไม่ได้เชื่อมต่อ: { $error }
+# Under the proxy address, when it isn't one.
+settings-proxy-not-an-address = นั่นไม่ใช่ที่อยู่พร็อกซี เช่น http://127.0.0.1:8080
+settings-proxy-scheme = ใช้ที่อยู่ http:// หรือ socks5://
+settings-proxy-no-host = ที่อยู่ต้องมีโฮสต์
+settings-proxy-no-port = ที่อยู่ต้องมีพอร์ต เช่น :8080
+# After "Didn't connect: ", why the proxy didn't work. { $address } is its host and port.
+settings-proxy-not-answering = ไม่มีการตอบกลับที่ { $address } พร็อกซีกำลังทำงานอยู่หรือไม่?
+settings-proxy-timed-out = พร็อกซีไม่ตอบกลับภายในเวลาที่กำหนด
+settings-proxy-sign-in-refused = พร็อกซีไม่ยอมรับชื่อผู้ใช้หรือรหัสผ่าน
+settings-proxy-not-found = ไม่พบที่อยู่ของพร็อกซีนั้น
 settings-proxy-restart-desc = การตั้งค่าพร็อกซีใหม่จะถูกใช้ตั้งแต่การเริ่มต้นครั้งถัดไป
 
 ## Storage
 
 settings-cache-cleared = ล้างแคชแล้ว: ปล่อย { $size } แล้ว
+# How much the cache takes up, or a clear freed. { $size } is a number, such as 12 or 1.4.
+settings-size-mb = { $size } MB
+settings-size-gb = { $size } GB
+settings-size-under-mb = น้อยกว่า 1 MB
 settings-storage = ที่เก็บข้อมูล
 settings-clearing = กำลังเคลียร์...
 settings-measuring = กำลังวัด...
@@ -314,11 +523,13 @@ settings-space = อวกาศ
 settings-next-previous-song = เพลงถัดไป/ก่อนหน้า
 settings-ctrl = กดปุ่มควบคุม
 settings-volume-up-down = เพิ่ม / ลดระดับเสียง
+settings-shortcut-seek = ถอย / ไปข้างหน้า 5 วินาทีในเพลง
 settings-shortcut-command-palette = ชุดคำสั่ง: หน้า การตั้งค่า เพลย์ลิสต์ และการดำเนินการ
 settings-search = ค้นหา
 settings-shortcut-find-in-list = ค้นหาในรายการเพลง
 settings-shift = เลื่อน
 settings-lyrics-and-now-playing = เนื้อเพลงและตอนนี้กำลังเล่นอยู่
+settings-shortcut-queue = แสดง / ซ่อนคิว
 settings-shortcut-full-screen = กำลังเล่นแบบเต็มหน้าจอ: เนื้อเพลงหรือวิดีโอ
 settings-shortcut-video-fill = วิดีโอแบบเต็มหน้าจอ: เต็มหน้าจอหรือปรับให้พอดี
 settings-mini-player-on-off = เปิด/ปิดเครื่องเล่นขนาดเล็ก
@@ -343,23 +554,36 @@ settings-update-downloading = กำลังดาวน์โหลด { $vers
 settings-update-ready = เวอร์ชัน { $version } พร้อมใช้งานแล้ว จะติดตั้งเมื่อคุณปิด FasTUBE
 settings-update-available = เวอร์ชัน { $version } ออกแล้ว { $step }
 settings-update-failed = ไม่สามารถตรวจสอบการอัปเดต: { $error }
+settings-update-rate-limited = GitHub กำลังจำกัดการตรวจอัปเดตจากเครือข่ายของคุณ ลองอีกครั้งใน { $minutes } นาที
 settings-version = เวอร์ชัน { $version }.
 settings-automatic-updates-desc-packaged = ตรวจสอบเวอร์ชันใหม่และแจ้งให้คุณทราบเมื่อมีการออก
 settings-automatic-updates-desc = ดาวน์โหลดเวอร์ชันใหม่ในเบื้องหลังและติดตั้งเมื่อคุณปิดแอป
 settings-automatic-updates = อัปเดตอัตโนมัติ
+settings-update-channel = อัปเดตช่อง
+settings-nightly = ทุกคืน
+settings-stable = เสถียร
 settings-status = สถานะ
 settings-restart-to-update = เริ่มต้นใหม่เพื่ออัปเดต
 settings-download = ดาวน์โหลด
 settings-check-now = ตรวจสอบเลย
 settings-another-copy = อีกฉบับหนึ่ง
 settings-another-copy-desc = FasTUBE ได้รับการติดตั้งจาก { $kind } ด้วย หากต้องการลบสำเนานั้น ให้รัน { $cmd }
+# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
+settings-another-copy-deb = แพ็กเกจ .deb
+settings-another-copy-arch = แพ็กเกจ Arch
+settings-another-copy-rpm = แพ็กเกจ .rpm
 settings-whats-new = มีอะไรใหม่
 settings-whats-new-in = มีอะไรใหม่ใน { $version }
 
 ## About
 
 settings-about-tagline = ไคลเอ็นต์ YouTube Music ที่รวดเร็วและเนทีฟ
-settings-about-lyrics-sources = Better Lyrics API: Musixmatch, LRCLIB, QQ, KuGou และ Better Lyrics TTML
+settings-copy = คัดลอก
+settings-copy-version-tip = ดับเบิลคลิกเพื่อคัดลอกเวอร์ชัน
+settings-version-copied = คัดลอกเวอร์ชันแล้ว
+settings-log-files = ไฟล์บันทึก
+settings-log-files-desc = FasTUBE.log ของรอบนี้ และ FasTUBE.prev.log ของรอบก่อนหน้า สำหรับแนบไปกับรายงานข้อผิดพลาด
+settings-about-lyrics-sources = Better Lyrics API: LRCLIB, QQ, KuGou และ Better Lyrics TTML
 settings-about-themes-credit = ดัดแปลงมาจากที่เก็บธีม Better Lyrics การ์ดแต่ละใบให้เครดิตผู้สร้าง
 settings-background = พื้นหลัง
 settings-about-background-credit = พอร์ตของ Kawarp, MIT © Better Lyrics
@@ -368,19 +592,3 @@ settings-about-fonts-credit = Inter, DM Sans, Google Sans Flex, Figtree, Instrum
 # { $shown } is { $count } written with its thousands separators.
 settings-downloads-and-counting = ดาวน์โหลดแล้ว { $shown } ครั้ง
 settings-counting-downloads = กำลังนับการดาวน์โหลด...
-settings-fade-when-pausing = ค่อย ๆ ลดเสียงเมื่อหยุดชั่วคราว
-settings-fade-when-pausing-desc = ค่อย ๆ ลดเสียงเมื่อหยุดชั่วคราว และเพิ่มกลับเมื่อเล่นต่อภายใน 0.2 วินาที เมื่อปิดตัวเลือกนี้ เพลงจะหยุดและเล่นต่อทันที
-settings-song-info = ข้อมูลเพลง
-settings-song-info-language = ภาษาของข้อมูลเพลง
-settings-song-info-language-desc = ภาษาของชื่อเพลง ชื่อศิลปิน ชื่ออัลบั้ม และหมวดหมู่ YouTube Music เมื่อมีคำแปล
-settings-song-info-country = ประเทศสำหรับชาร์ตและเพลงแนะนำ
-settings-song-info-country-desc = ประเทศที่ใช้สำหรับชาร์ตและเพลงแนะนำ
-settings-folder-per-list = บันทึกแต่ละอัลบั้มและเพลย์ลิสต์ในโฟลเดอร์แยก
-settings-folder-per-list-desc = เมื่อดาวน์โหลดอัลบั้มหรือเพลย์ลิสต์จากหน้าหรือเมนูของรายการนั้น เพลงจะถูกบันทึกในโฟลเดอร์ที่ใช้ชื่อเดียวกัน เพลงที่ดาวน์โหลดแล้วจะอยู่ที่เดิม
-settings-backup-stream = สตรีมสำรองเมื่อเพลงหยุด
-settings-backup-stream-desc = เมื่อเข้าสู่ระบบแล้ว หาก YouTube หยุดเพลงเพื่อตรวจสอบว่าคุณไม่ใช่บอท (อาจเกิดขึ้นเมื่อใช้ VPN) จะเล่นจากสตรีมที่มีวิดีโอรวมอยู่ด้วย จึงใช้ข้อมูลมากขึ้น
-settings-backup-stream-prompt-title = การเล่นหยุดลง
-settings-backup-stream-prompt-body = YouTube หยุดเพลงนี้เพื่อตรวจสอบว่าคุณไม่ใช่บอท ซึ่งอาจเกิดขึ้นเมื่อใช้ VPN สตรีมสำรองช่วยให้เล่นต่อได้ แต่มีวิดีโอรวมอยู่ด้วยจึงใช้ข้อมูลมากขึ้น
-settings-backup-stream-prompt-enable = เปิดใช้แล้วลองอีกครั้ง
-settings-backup-stream-prompt-settings = การตั้งค่า
-settings-backup-stream-prompt-dismiss = ไว้ภายหลัง

@@ -341,7 +341,7 @@ pub(super) fn surface() -> egui::Frame {
         } else {
             Stroke::new(1.0, rule_color())
         })
-        .corner_radius(look.menu_radius.unwrap_or(16.0).clamp(0.0, 32.0) as u8)
+        .corner_radius(theme::menu_radius())
         .shadow(egui::epaint::Shadow {
             offset: [0, 24],
             blur: 70,
@@ -437,7 +437,7 @@ pub fn dialog(app: &mut App, ctx: &egui::Context) {
                     });
                     ui.add_space(8.0);
                     ui.label(
-                        egui::RichText::new(format!("FasTUBE {}", d.version))
+                        egui::RichText::new(format!("ytm-rs {}", d.version))
                             .font(theme::bold(26.0))
                             .color(theme::text()),
                     );
@@ -568,13 +568,7 @@ pub fn card(app: &mut App, ctx: &egui::Context) {
         .fixed_pos(at + vec2(0.0, 16.0 * (1.0 - t)))
         .show(ctx, |ui| {
             ui.multiply_opacity(t);
-            let radius = crate::preset::active()
-                .app
-                .menu_radius
-                .unwrap_or(14.0)
-                .clamp(0.0, 32.0) as u8;
             surface()
-                .corner_radius(radius)
                 .inner_margin(Margin {
                     left: 18,
                     right: 12,
@@ -616,11 +610,7 @@ pub fn card(app: &mut App, ctx: &egui::Context) {
                     ui.add_space(10.0);
                     let mut lines: Vec<String> = items.clone();
                     if more > 0 {
-                        lines.push(if more == 1 {
-                            "+ 1 more change".to_owned()
-                        } else {
-                            format!("+ {more} more changes")
-                        });
+                        lines.push(crate::tr!("window-more-changes", count = more));
                     }
                     for (i, l) in lines.iter().enumerate() {
                         let faint = more > 0 && i == lines.len() - 1;

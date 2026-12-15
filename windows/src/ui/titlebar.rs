@@ -32,7 +32,14 @@ const NOTCH_PAD_EDGE: f32 = 3.0;
 const NOTCH_PAD_IN: f32 = 8.0;
 /// The curve where the notch meets the window's top edge, and its rounded bottom corner.
 const NOTCH_FLARE: f32 = 8.0;
-const NOTCH_CURVE: f32 = 14.0;
+/// The notch's rounded bottom corner, as round as the theme's corners.
+fn notch_curve() -> u8 {
+    theme::corner(14.0) as u8
+}
+/// A button's corners in a notch, as round as the theme's corners.
+pub fn button_radius() -> f32 {
+    theme::corner(7.0)
+}
 /// Between the window buttons and what a page puts in the notch: a thin line.
 const NOTCH_SEP: f32 = 7.0;
 const BUTTONS_W: f32 = 3.0 * NOTCH_BUTTON.x + 2.0 * NOTCH_GAP;
@@ -122,16 +129,15 @@ pub fn init(data_dir: &std::path::Path) {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const LIGHTS_X: f32 = 20.0;
 const LIGHTS_W: f32 = 84.0;
-
-/// The three window buttons, from the left edge of the first to the right edge of the
-/// last (macOS 26's; earlier ones are a little narrower). `LIGHTS_W` is the room kept
-/// for them at the top left; this is the buttons alone.
 const LIGHTS_SPAN: f32 = 60.0;
 
-/// The narrowest the sidebar's icon rail can be: on macOS the window buttons sit over its
-/// top, with as much room after them as before, so its edge doesn't run up against them.
-/// It stays this wide in fullscreen, where they're hidden, so the rail doesn't jump going
-/// in and out.
+#[cfg(target_os = "macos")]
+const SIDEBAR_BUTTON_SIZE: f32 = 34.0;
+#[cfg(target_os = "macos")]
+const SIDEBAR_BUTTON_INSET: f32 = 14.0;
+
+/// Center the traffic lights over the collapsed rail. The toggle shares the top row
+/// with the content, so it doesn't need space down the full height of the sidebar.
 pub fn rail_min() -> f32 {
     if inset() {
         LIGHTS_X + LIGHTS_SPAN + LIGHTS_X
@@ -371,8 +377,11 @@ fn classic_rect(ctx: &egui::Context) -> Option<Rect> {
 /// The fill behind a highlighted button in a notch.
 pub fn notch_highlight(ui: &Ui, r: Rect, h: f32, down: bool) {
     if h > 0.0 {
-        ui.painter()
-            .rect_filled(r, 7.0, theme::glass(if down { 0.20 } else { 0.14 } * h));
+        ui.painter().rect_filled(
+            r,
+            button_radius(),
+            theme::glass(if down { 0.20 } else { 0.14 } * h),
+        );
     }
 }
 
@@ -384,7 +393,7 @@ pub fn notch_button(ui: &mut Ui, glyph: char, size: f32, name: &str, on: bool) -
         .on_hover_cursor(CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered() || on, 0.12);
     notch_highlight(ui, r, h, resp.is_pointer_button_down_on());
-    super::widgets::focus_ring(ui, &resp, r, 7.0);
+    super::widgets::focus_ring(ui, &resp, r, button_radius());
     super::widgets::icon_at(
         ui,
         r.center(),
@@ -409,10 +418,10 @@ pub fn notch_chip(ui: &mut Ui, label: &str, selected: bool) -> egui::Response {
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.2);
     ui.painter().rect_filled(
         r,
-        7.0,
+        button_radius(),
         theme::lerp_color(theme::glass(0.12 + 0.06 * h), theme::text(), s),
     );
-    super::widgets::focus_ring(ui, &resp, r, 7.0);
+    super::widgets::focus_ring(ui, &resp, r, button_radius());
     let fg = theme::lerp_color(theme::text(), Color32::from_gray(15), s);
     ui.painter()
         .galley(r.center() - text.size() / 2.0, text, fg);
@@ -432,11 +441,11 @@ fn notch_fill() -> Color32 {
 fn paint_notch(painter: &egui::Painter, body: Rect, side: Side, fill: Color32) {
     let corner = match side {
         Side::End => egui::CornerRadius {
-            sw: NOTCH_CURVE as u8,
+            sw: notch_curve(),
             ..Default::default()
         },
         Side::Start => egui::CornerRadius {
-            se: NOTCH_CURVE as u8,
+            se: notch_curve(),
             ..Default::default()
         },
     };
@@ -517,25 +526,34 @@ pub fn left_gap(ctx: &egui::Context, row: Rect, normal: f32) -> f32 {
     }
 }
 
-/// How far down the sidebar's content starts so the traffic lights have the top row to
-/// themselves: they and the sidebar's menu button and logo don't fit side by side.
-pub fn below_lights(ctx: &egui::Context) -> f32 {
-    if lights_rect(ctx).is_some() {
-        HEIGHT
-    } else {
-        0.0
-    }
+#[cfg(target_os = "macos")]
+pub fn sidebar_button_rect(
+    ctx: &egui::Context,
+    open_right: f32,
+    back: Rect,
+    collapse: f32,
+) -> Rect {
+    let size = egui::lerp(SIDEBAR_BUTTON_SIZE..=back.height(), collapse);
+    // Stay at the expanded sidebar's trailing edge until Back needs that space.
+    let right = (open_right - SIDEBAR_BUTTON_INSET).min(back.left() - 4.0);
+    let y = egui::lerp(
+        ctx.content_rect().top() + HEIGHT / 2.0..=back.center().y,
+        collapse,
+    );
+    Rect::from_center_size(pos2(right - size / 2.0, y), egui::Vec2::splat(size))
 }
 
-/// Once a frame, before drawing: macOS keeps the traffic lights on the app's top row.
-/// `full`: the full window is up (the mini player keeps the system's title strip),
-/// None while switching between them.
+/// Once a frame, before drawing: macOS keeps the traffic lights on the app's top row, and
+/// Windows forgets where the maximize button was until it's drawn again (not in the mini
+/// player or full screen). `full` means the full window layout is showing.
 ///
 /// macOS puts them back where its own title strip would have them when it lays the
 /// window out again (resized, full screen left, the frame back after the mini player),
 /// and that can come after the frame drawn for the change. So for a moment after one,
 /// it's looked at again a few times a second, until they stay put.
-pub fn sync(ctx: &egui::Context, full: Option<bool>) {
+pub fn sync(ctx: &egui::Context, full: bool) {
+    #[cfg(windows)]
+    frame::snap_forget();
     #[cfg(target_os = "macos")]
     if inset() {
         let id = Id::unique("titlebar-sync");
@@ -557,8 +575,7 @@ pub fn sync(ctx: &egui::Context, full: Option<bool>) {
         } else {
             until
         };
-        let moved =
-            full.is_some_and(|full| mac::sync(full, f64::from(HEIGHT) / 2.0, f64::from(LIGHTS_X)));
+        let moved = full && mac::sync(f64::from(HEIGHT) / 2.0, f64::from(LIGHTS_X));
         let until = if moved { until.max(now + 0.5) } else { until };
         ctx.data_mut(|d| d.insert_temp(id, (state, until)));
         if now < until {
@@ -577,10 +594,21 @@ pub fn sync(ctx: &egui::Context, full: Option<bool>) {
 /// itself (egui forgets a press on something click-only once it moves too far for a
 /// click), and then dragged. Not focusable: Tab skips it.
 pub fn drag_area(ui: &Ui, rect: Rect, id: &str) {
+    drag_area_with(ui, rect, id, false);
+}
+
+/// [`drag_area`] for a strip the search box is drawn over: a press that began in the box
+/// stays the field's. Other strips over the window (Settings' scrim, the floating queue,
+/// now playing) keep moving the window even where the still-laid-out box is under them.
+pub fn drag_area_over_search(ui: &Ui, rect: Rect, id: &str) {
+    drag_area_with(ui, rect, id, true);
+}
+
+fn drag_area_with(ui: &Ui, rect: Rect, id: &str, avoid_search: bool) {
     if !shown(ui.ctx()) {
         return;
     }
-    if toggles(ui, &drag_strip(ui, rect, id)) {
+    if toggles(ui, &drag_strip_with(ui, rect, id, avoid_search)) {
         let max = maximized(ui.ctx());
         // macOS: what System Settings › Desktop & Dock says a double-click on a title bar does.
         #[cfg(target_os = "macos")]
@@ -639,13 +667,22 @@ fn double_tapped(ui: &Ui, resp: &egui::Response) -> bool {
 /// [`drag_area`] without the double-click, with or without the system's frame (the mini
 /// player moves by its background everywhere): the response, for the caller's double-click.
 pub fn drag_strip(ui: &Ui, rect: Rect, id: &str) -> egui::Response {
+    drag_strip_with(ui, rect, id, false)
+}
+
+fn drag_strip_with(ui: &Ui, rect: Rect, id: &str, avoid_search: bool) -> egui::Response {
+    // Block widgets underneath (e.g. scrolled track row drag grips) from receiving drags
+    // through the title bar, while keeping `titlebar-drag` click-only so buttons drawn on
+    // top still win clicks without starting a window move.
+    ui.interact(rect, Id::unique(("titlebar-drag-block", id)), Sense::DRAG);
     let resp = ui.interact(rect, Id::unique(("titlebar-drag", id)), Sense::CLICK);
     let pressed_here = resp.id.with("pressed");
-    let (pressed, down, dragging) = ui.input(|i| {
+    let (pressed, down, dragging, press) = ui.input(|i| {
         (
             i.pointer.primary_pressed(),
             i.pointer.primary_down(),
             i.pointer.is_decidedly_dragging(),
+            i.pointer.press_origin(),
         )
     });
     if pressed {
@@ -654,7 +691,11 @@ pub fn drag_strip(ui: &Ui, rect: Rect, id: &str) -> egui::Response {
     } else if !down {
         ui.ctx().data_mut(|d| d.remove::<bool>(pressed_here));
     }
-    if !resp.double_clicked()
+    // A press that began in the search box is the field's, whatever the platform's hit test
+    // says is on top of it: starting a move there would take the drag text selection needs.
+    let in_box = avoid_search && press.is_some_and(|p| in_search_box(ui.ctx(), p));
+    if !in_box
+        && !resp.double_clicked()
         && down
         && dragging
         && ui
@@ -663,14 +704,44 @@ pub fn drag_strip(ui: &Ui, rect: Rect, id: &str) -> egui::Response {
             .unwrap_or(false)
     {
         // Once: the system moves the window until the button is let go.
-        let from = ui
-            .input(|i| i.pointer.press_origin().map(|p| p * i.pixels_per_point()))
+        let from = press
+            .map(|p| p * ui.input(|i| i.pixels_per_point()))
             .map(|p| (p.x.round() as i32, p.y.round() as i32));
         if !from.is_some_and(crate::fullscreen::start_drag) {
             ui.ctx().send_viewport_cmd(ViewportCommand::StartDrag);
         }
     }
     resp
+}
+
+/// Where the search box was drawn, and on which pass: the top bar keeps it here.
+///
+/// The bar draws its drag areas before the box, so judging a press there can only go by
+/// where the box was last pass. The pass guards against a box nothing draws anymore.
+const SEARCH_BOX: &str = "search-box-rect";
+/// How many passes back that may be, so a pass that skips drawing the box doesn't hand its
+/// drags back to the window.
+const SEARCH_BOX_STALE: u64 = 2;
+
+/// Note where the search box was drawn this pass: a drag that starts in it is the field's,
+/// never the window's.
+pub fn set_search_box(ctx: &egui::Context, rect: Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| d.insert_temp(Id::unique(SEARCH_BOX), (rect, pass)));
+}
+
+/// Whether a press at `pos` began in the search box, as last pass drew it.
+fn in_search_box(ctx: &egui::Context, pos: Pos2) -> bool {
+    let seen = ctx.data(|d| d.get_temp::<(Rect, u64)>(Id::unique(SEARCH_BOX)));
+    press_in_search_box(pos, seen, ctx.cumulative_pass_nr())
+}
+
+/// [`in_search_box`]'s decision apart from egui: the box only counts while it's fresh, so
+/// one left by a pass that no longer draws it doesn't hold the window still.
+fn press_in_search_box(pos: Pos2, seen: Option<(Rect, u64)>, now: u64) -> bool {
+    seen.is_some_and(|(rect, pass)| {
+        now <= pass.saturating_add(SEARCH_BOX_STALE) && rect.contains(pos)
+    })
 }
 
 /// How far in from the window's right edge a scroll bar there sits, clear of the edge
@@ -745,16 +816,28 @@ pub fn window_buttons(ctx: &egui::Context) {
                 let hit = window_button_hit(r, screen, body.bottom(), kind == Kind::Close);
                 let resp = ui.interact(hit, Id::unique(("window-button", i)), Sense::click());
                 let resp = super::widgets::named(resp, name);
-                paint_button(ui, r, kind, &resp, false);
+                let snap = if kind.maximizes() {
+                    snap(
+                        ui,
+                        if max {
+                            hit
+                        } else {
+                            hit.with_min_y(screen.top() + EDGE)
+                        },
+                    )
+                } else {
+                    Snap::default()
+                };
+                paint_button(ui, r, kind, &resp, snap, false);
                 if resp.has_focus() {
                     ui.painter().rect_stroke(
                         r,
-                        7.0,
+                        button_radius(),
                         Stroke::new(1.5, theme::text()),
                         egui::StrokeKind::Inside,
                     );
                 }
-                if resp.clicked() {
+                if resp.clicked() || snap.clicked {
                     ctx.send_viewport_cmd(kind.command());
                 }
             }
@@ -793,7 +876,13 @@ fn classic_buttons(ctx: &egui::Context) {
                     ),
                     name,
                 );
-                paint_button(ui, r, kind, &resp, true);
+                let top = ctx.content_rect().top() + if max { 0.0 } else { EDGE };
+                let snap = if kind.maximizes() {
+                    snap(ui, r.with_min_y(top))
+                } else {
+                    Snap::default()
+                };
+                paint_button(ui, r, kind, &resp, snap, true);
                 if resp.has_focus() {
                     ui.painter().rect_stroke(
                         r.shrink(3.0),
@@ -802,7 +891,7 @@ fn classic_buttons(ctx: &egui::Context) {
                         egui::StrokeKind::Inside,
                     );
                 }
-                if resp.clicked() {
+                if resp.clicked() || snap.clicked {
                     ctx.send_viewport_cmd(kind.command());
                 }
             }
@@ -831,6 +920,10 @@ enum Kind {
 }
 
 impl Kind {
+    fn maximizes(self) -> bool {
+        matches!(self, Self::Maximize | Self::Restore)
+    }
+
     fn command(self) -> ViewportCommand {
         match self {
             Self::Minimize => ViewportCommand::Minimized(true),
@@ -841,12 +934,38 @@ impl Kind {
     }
 }
 
+/// What Windows 11 tells of the pointer over the maximize button, which it takes for its
+/// own there (for its snap layouts) so egui sees the pointer leave. Nothing elsewhere.
+#[derive(Clone, Copy, Default)]
+struct Snap {
+    hovered: bool,
+    down: bool,
+    clicked: bool,
+}
+
+/// Have Windows 11 take `hit` (in points) for the window's maximize button this frame,
+/// so hovering it shows the snap layouts.
+fn snap(ui: &Ui, hit: Rect) -> Snap {
+    #[cfg(windows)]
+    return frame::snap(ui, hit);
+    #[cfg(not(windows))]
+    {
+        let _ = (ui, hit);
+        Snap::default()
+    }
+}
+
 /// A window button in `r`: rounded in the notch, or square and `classic`.
-fn paint_button(ui: &Ui, r: Rect, kind: Kind, resp: &egui::Response, classic: bool) {
-    let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.1);
-    let down = resp.is_pointer_button_down_on();
+fn paint_button(ui: &Ui, r: Rect, kind: Kind, resp: &egui::Response, snap: Snap, classic: bool) {
+    let h = theme::anim_bool(
+        ui.ctx(),
+        resp.id.with("h"),
+        resp.hovered() || snap.hovered,
+        0.1,
+    );
+    let down = resp.is_pointer_button_down_on() || snap.down;
     let p = ui.painter();
-    let radius = if classic { 0.0 } else { 7.0 };
+    let radius = if classic { 0.0 } else { button_radius() };
     let fg = if kind == Kind::Close {
         // Windows' own close red, and a darker one while held.
         let red = match (classic, down) {
@@ -1035,33 +1154,91 @@ fn edges(ctx: &egui::Context, sides_only: bool) {
 /// opaque, so it never shows. Anything else winit decides (the work area when maximized)
 /// stays as it is.
 ///
-/// `gl_vendor` is the OpenGL driver's vendor, when OpenGL draws: see [`drop_caption`].
+/// `gl_vendor` is the OpenGL driver's renderer and vendor, when OpenGL draws: see [`strip`].
 #[cfg_attr(not(windows), allow(unused_variables))]
 pub fn set_hwnd(hwnd: *mut std::ffi::c_void, gl_vendor: Option<&str>) {
     #[cfg(windows)]
     if custom() {
+        let var = |name| std::env::var(name).ok();
         frame::init(
             hwnd,
-            drop_caption(gl_vendor, std::env::var("YTM_DROP_CAPTION").ok().as_deref()),
+            strip(
+                gl_vendor,
+                var("YTM_DROP_CAPTION").as_deref(),
+                frame::windhawk(),
+                var("YTM_CAPTION_FIX").as_deref(),
+            ),
         );
     }
 }
 
-/// Whether the frameless window goes without the caption style too (#196). winit keeps
-/// it (for snapping and the minimize and maximize animations) though the window shows
-/// no caption. Intel's OpenGL drivers for older chips (HD 5500) then put the picture
-/// where a captioned window's drawable area would start, a caption's height lower than
-/// the window's, while the pointer lands where it should. Full screen, which drops the
-/// style, and the system title bar, whose drawable area does start below a caption,
-/// show it in place. Dropping the style costs only those animations, so it's for
-/// Intel's OpenGL alone. `YTM_DROP_CAPTION=1` drops it anywhere, `=0` keeps it.
+/// A style winit keeps on the frameless window though it shows no caption, which the
+/// window goes without: see [`strip`].
 #[cfg_attr(not(windows), allow(dead_code))]
-fn drop_caption(gl_vendor: Option<&str>, forced: Option<&str>) -> bool {
-    match forced {
-        Some("1") => true,
-        Some("0") => false,
-        _ => gl_vendor.is_some_and(|v| v.to_ascii_lowercase().contains("intel")),
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Strip {
+    Nothing,
+    Caption,
+    SystemMenu,
+}
+
+/// Which style the frameless window goes without.
+///
+/// The caption (#196). winit keeps it (for snapping and the minimize and maximize
+/// animations) though the window shows no caption. Intel's OpenGL drivers for older chips
+/// (HD 5500) then put the picture where a captioned window's drawable area would start,
+/// a caption's height lower than the window's, while the pointer lands where it should.
+/// Full screen, which drops the style, and the system title bar, whose drawable area does
+/// start below a caption, show it in place. Dropping the style costs only those
+/// animations, so it's for those drivers and Windhawk alone. `YTM_DROP_CAPTION=1` drops
+/// it anywhere, `=0` keeps it.
+///
+/// Only the older chips have that offset: an Xe or Arc driver draws in place, and
+/// dropping the caption there costs the animations for nothing (#701, where an Iris Xe
+/// machine lost them after an update). `older_intel` is which side of that line a driver
+/// string falls on, so the reported renderer has to travel with the vendor.
+///
+/// Windhawk's Mica and translucency mods extend the window's frame over all of it, and
+/// Windows then draws its own minimize, maximize and close buttons over the app's. It
+/// draws none on a window without the caption or the system menu style. Windows can't
+/// say whether something else extended the frame, so `windhawk` is whether a Windhawk mod
+/// is in the process. `YTM_CAPTION_FIX` tries the ways out anywhere: `caption` drops the
+/// caption (as with Windhawk), `menu` the system menu instead (the animations stay, the
+/// Alt+Space menu goes), `off` neither for Windhawk. `YTM_DROP_CAPTION=0` keeps the caption
+/// whatever this says, while `menu` keeps it anyway.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn strip(
+    gl_vendor: Option<&str>,
+    forced: Option<&str>,
+    windhawk: bool,
+    fix: Option<&str>,
+) -> Strip {
+    match (fix, forced) {
+        (Some("menu"), _) => Strip::SystemMenu,
+        (_, Some("0")) => Strip::Nothing,
+        (Some("caption"), _) | (_, Some("1")) => Strip::Caption,
+        _ if windhawk && fix != Some("off") => Strip::Caption,
+        _ if gl_vendor.is_some_and(older_intel) => Strip::Caption,
+        _ => Strip::Nothing,
     }
+}
+
+/// Whether an OpenGL driver string is an Intel one from the chips whose drawable area sits
+/// a caption too low without the caption style (#196), rather than from the ones that draw
+/// in place, where dropping the caption only costs the window's animations (#701).
+///
+/// The offset was reported on an HD 5500, a Gen8 chip. Xe (Gen12, Iris Xe included) and
+/// Arc are not reported, and an Iris Xe machine has the animations until this workaround
+/// takes them (#701), so those keep the caption. "Iris" alone doesn't say which side a
+/// chip is on: Iris 6100 is a Gen8 chip like the HD 5500, Iris Plus 640 a Gen9 one like the
+/// UHD 630. A string that names neither the old parts nor the new ones is left as it was
+/// before: it drops the caption, since a drawing bug is worse than a missing animation,
+/// and `YTM_DROP_CAPTION=0` is still there for it.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn older_intel(gl: &str) -> bool {
+    let gl = gl.to_ascii_lowercase();
+    let newer = ["xe", "arc"].iter().any(|chip| gl.contains(chip));
+    gl.contains("intel") && !newer
 }
 
 /// macOS: the main window's view, from `main`.
@@ -1071,70 +1248,105 @@ pub fn set_view(ns_view: *mut std::ffi::c_void) {
 }
 
 #[cfg(target_os = "macos")]
+pub use mac::set_mini;
+
+#[cfg(target_os = "macos")]
 mod mac {
     use std::sync::atomic::{AtomicPtr, Ordering};
 
-    use objc2::MainThreadMarker;
+    use objc2::rc::Retained;
+    use objc2::runtime::{AnyClass, NSObjectProtocol};
+    use objc2::{MainThreadMarker, Message};
     use objc2_app_kit::{
-        NSView, NSWindow, NSWindowButton, NSWindowStyleMask, NSWindowTitleVisibility,
+        NSTitlebarSeparatorStyle, NSView, NSWindow, NSWindowButton, NSWindowStyleMask,
+        NSWindowTitleVisibility,
     };
-    use objc2_foundation::{NSPoint, NSString, NSUserDefaults};
+    use objc2_foundation::{NSClassFromString, NSPoint, NSProcessInfo, NSString, NSUserDefaults};
 
     static VIEW: AtomicPtr<std::ffi::c_void> = AtomicPtr::new(std::ptr::null_mut());
+    static WARN_ONCE: std::sync::Once = std::sync::Once::new();
 
     pub fn init(ns_view: *mut std::ffi::c_void) {
         VIEW.store(ns_view, Ordering::Relaxed);
     }
 
-    /// Put the traffic lights' left edge at `left` and their middle `center_y` down from
-    /// the window's top; or, not `full` (the mini player), give the window its title strip
-    /// back. Whether anything had to change.
-    pub fn sync(full: bool, center_y: f64, left: f64) -> bool {
+    fn main_window() -> Option<Retained<NSWindow>> {
         let ptr = VIEW.load(Ordering::Relaxed);
         if ptr.is_null() || MainThreadMarker::new().is_none() {
-            return false;
+            return None;
         }
         // SAFETY: winit's view of the main window, alive as long as the app's loop that
         // calls this, and used on the main thread.
         let view = unsafe { &*(ptr as *const NSView) };
-        let Some(window) = view.window() else {
+        view.window()
+    }
+
+    /// Keep AppKit's rounded frame while the mini player fills the title bar.
+    pub fn set_mini(mini: bool) {
+        let Some(window) = main_window() else { return };
+        let inset = mini || super::inset();
+        let mut mask = window.styleMask();
+        mask.set(NSWindowStyleMask::FullSizeContentView, inset);
+        if mask != window.styleMask() {
+            set_mask(&window, mask);
+        }
+        window.setTitlebarAppearsTransparent(inset);
+        window.setTitleVisibility(if inset {
+            NSWindowTitleVisibility::Hidden
+        } else {
+            NSWindowTitleVisibility::Visible
+        });
+        if macos_major() < 26 {
+            window.setTitlebarSeparatorStyle(if inset {
+                NSTitlebarSeparatorStyle::None
+            } else {
+                NSTitlebarSeparatorStyle::Automatic
+            });
+        }
+        for kind in [
+            NSWindowButton::CloseButton,
+            NSWindowButton::MiniaturizeButton,
+            NSWindowButton::ZoomButton,
+        ] {
+            if let Some(button) = window.standardWindowButton(kind) {
+                button.setHidden(mini);
+            }
+        }
+    }
+
+    /// Put the traffic lights' left edge at `left` and their middle `center_y` down from
+    /// the window's top. Whether the buttons moved.
+    pub fn sync(center_y: f64, left: f64) -> bool {
+        let Some(window) = main_window() else {
             return false;
         };
         let mask = window.styleMask();
-        // Borderless is the mini player; full screen has macOS's own top, sliding down.
+        // Borderless is the compact pill; full screen has macOS's own top, sliding down.
         if !mask.contains(NSWindowStyleMask::Titled) || mask.contains(NSWindowStyleMask::FullScreen)
         {
             return false;
         }
-        if !full {
-            if !mask.contains(NSWindowStyleMask::FullSizeContentView) {
-                return false;
-            }
-            // macOS lays the strip out afresh, the buttons back in their usual place.
-            set_mask(&window, mask & !NSWindowStyleMask::FullSizeContentView);
-            window.setTitlebarAppearsTransparent(false);
-            window.setTitleVisibility(NSWindowTitleVisibility::Visible);
-            return true;
-        }
         if !mask.contains(NSWindowStyleMask::FullSizeContentView) {
-            // Back from the mini player; or winit set the mask afresh, without this, when
-            // the frame came back after the pill.
+            // Restoring decorations after the compact pill resets the style mask.
             set_mask(&window, mask | NSWindowStyleMask::FullSizeContentView);
         }
         if !window.titlebarAppearsTransparent() {
             window.setTitlebarAppearsTransparent(true);
             window.setTitleVisibility(NSWindowTitleVisibility::Hidden);
         }
+        // Older macOS draws a line under the strip of its own (#655).
+        if macos_major() < 26 && window.titlebarSeparatorStyle() != NSTitlebarSeparatorStyle::None {
+            window.setTitlebarSeparatorStyle(NSTitlebarSeparatorStyle::None);
+        }
         let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else {
             return false;
         };
-        // The buttons' bar and what holds it, moved as one: the buttons' highlight while
-        // the pointer is over them moves with them. Moving the buttons inside it left
-        // that where it was (winit#4466).
+        // The lights' widget, the buttons' bar, what holds the bar, and what holds that.
         // SAFETY: AppKit's own views, kept alive by the window for as long as this runs.
-        let Some(holder) =
-            (unsafe { close.superview() }).and_then(|bar| unsafe { bar.superview() })
-        else {
+        let Some(bar) = (unsafe { close.superview() }) else {
+            return false;
+        };
+        let Some(holder) = (unsafe { bar.superview() }) else {
             return false;
         };
         let Some(frame_view) = (unsafe { holder.superview() }) else {
@@ -1148,27 +1360,155 @@ mod mac {
         if dx.abs() < 0.5 && down.abs() < 0.5 {
             return false;
         }
-        let o = holder.frame().origin;
-        let dy = if frame_view.isFlipped() { down } else { -down };
-        holder.setFrameOrigin(NSPoint::new(o.x + dx, o.y + dy));
+        if macos_major() >= 26 {
+            // Tahoe's lights are SwiftUI-hosted views that draw their own highlight, so
+            // each widget moves on its own, within the bar (see `move_lights`): what the
+            // older move displaced here was the whole chrome, the strip included, which
+            // ended up inside the window — the window's top edge showing above it as a
+            // dark gap, and the strip's own top edge reading as the bright hairline
+            // through the app's top row (#383).
+            return move_lights(&holder, dx, down);
+        }
+        // Older macOS keeps the buttons in their bar. The container holding the bar stays
+        // pinned to the window's top edge and is made as tall as the lights need to sit at
+        // `center_y`, and the buttons move within it. Moving the container down into the
+        // window instead showed its top edge as a bright hairline with a gap above it
+        // (#655, the same as #383 on Tahoe). Where the pointer highlights the buttons may
+        // still follow their default spot (winit#4466).
+        let mut buttons = vec![close.clone()];
+        buttons.extend(
+            [
+                NSWindowButton::MiniaturizeButton,
+                NSWindowButton::ZoomButton,
+            ]
+            .into_iter()
+            .filter_map(|b| window.standardWindowButton(b)),
+        );
+        let flipped = frame_view.isFlipped();
+        let bar_height = (center_y * 2.0).max(close.frame().size.height);
+        let mut rect = holder.frame();
+        rect.size.height = bar_height;
+        rect.origin.y = if flipped { 0.0 } else { height - bar_height };
+        holder.setFrame(rect);
+        let mut inner = bar.frame();
+        inner.origin.y = 0.0;
+        inner.size.height = bar_height;
+        bar.setFrame(inner);
+        for button in &buttons {
+            let f = button.frame();
+            // Down counts from the top; the frame's y runs whichever way the bar's own
+            // coordinates do.
+            let top = center_y - f.size.height / 2.0;
+            let y = if bar.isFlipped() {
+                top
+            } else {
+                bar_height - f.size.height - top
+            };
+            button.setFrameOrigin(NSPoint::new(f.origin.x + dx, y));
+        }
         true
     }
 
-    /// Change the window's style, the app's area kept the size it was: the strip coming
-    /// or going would otherwise take its height from it, or add it, with the window's
-    /// outside the same (the mini player sized to fit its strip would lose a row). The
-    /// top edge stays put.
+    /// The macOS major version, e.g. 26 on Tahoe.
+    fn macos_major() -> isize {
+        NSProcessInfo::processInfo()
+            .operatingSystemVersion()
+            .majorVersion
+    }
+
+    /// Move the traffic lights themselves: the close, minimize and zoom widget views,
+    /// each by (`dx`, `down`) — `down` towards the window's bottom — inside the bar
+    /// that holds them. The bar and the container above it stay at the window's top
+    /// edge, where macOS laid them out: moving the whole chrome displaced the strip
+    /// into the window, leaving the window's top edge showing, and the strip's own
+    /// top read as the bright hairline there (#383). All three move or none do: with
+    /// one missing they'd never line up, so the others would move again on every sync.
+    /// Whether they moved.
+    fn move_lights(holder: &NSView, dx: f64, down: f64) -> bool {
+        let names = [
+            "_NSThemeCloseWidget",
+            "_NSThemeWidget",
+            "_NSThemeZoomWidget",
+        ];
+        let classes: Vec<&AnyClass> = names
+            .iter()
+            .filter_map(|name| NSClassFromString(&NSString::from_str(name)))
+            .collect();
+        let mut widgets = Vec::new();
+        let lights = match classes[..] {
+            [close, mini, zoom] => {
+                find_lights(holder, &classes, &mut widgets);
+                let pick = |f: &dyn Fn(&NSView) -> bool| widgets.iter().find(|w| f(w));
+                // Minimize's class may be the other two's superclass: it's the one that's neither.
+                [
+                    pick(&|w| w.isKindOfClass(close)),
+                    pick(&|w| {
+                        w.isKindOfClass(mini) && !w.isKindOfClass(close) && !w.isKindOfClass(zoom)
+                    }),
+                    pick(&|w| w.isKindOfClass(zoom)),
+                ]
+            }
+            _ => [None; 3],
+        };
+        let [Some(close), Some(mini), Some(zoom)] = lights else {
+            // Once: a macOS that renamed these classes must not spam the log on every sync while mispositioned.
+            WARN_ONCE.call_once(|| log::warn!("title bar: the traffic lights weren't all found, so they stay where macOS put them"));
+            return false;
+        };
+        for light in [close, mini, zoom] {
+            move_light(light, dx, down);
+        }
+        true
+    }
+
+    /// The traffic lights' widgets at or below `view`, the outermost match only: a view
+    /// inside a widget that matches too (one of its own hosted views) would move twice.
+    fn find_lights(view: &NSView, classes: &[&AnyClass], out: &mut Vec<Retained<NSView>>) {
+        if classes.iter().any(|class| view.isKindOfClass(class)) {
+            out.push(view.retain());
+            return;
+        }
+        for sub in view.subviews().iter() {
+            find_lights(&sub, classes, out);
+        }
+    }
+
+    fn move_light(view: &NSView, dx: f64, down: f64) {
+        // SAFETY: AppKit's own views, kept alive by the window for as long as this runs.
+        let Some(bar) = (unsafe { view.superview() }) else {
+            return;
+        };
+        let f = view.frame();
+        // Down counts from the top, but the frame's y runs whichever way the bar's own
+        // coordinates do.
+        let h = bar.frame().size.height;
+        let top = if bar.isFlipped() {
+            f.origin.y
+        } else {
+            h - f.origin.y - f.size.height
+        } + down;
+        let y = if bar.isFlipped() {
+            top
+        } else {
+            h - f.size.height - top
+        };
+        view.setFrameOrigin(NSPoint::new(f.origin.x + dx, y));
+    }
+
+    /// Keep the content height and window top when restoring the inset title bar.
+    /// AppKit can shrink the frame around the content while keeping its bottom fixed.
     fn set_mask(window: &NSWindow, mask: NSWindowStyleMask) {
         let content = || window.contentView().map(|v| v.frame().size.height);
         let before = content();
+        let top = window.frame().max().y;
         window.setStyleMask(mask);
         if let (Some(before), Some(after)) = (before, content()) {
-            let lost = before - after;
-            if lost.abs() > 0.5 {
-                let mut f = window.frame();
-                f.origin.y -= lost;
-                f.size.height += lost;
-                window.setFrame_display(f, true);
+            let frame = window.frame();
+            let mut target = frame;
+            target.size.height += before - after;
+            target.origin.y = top - target.size.height;
+            if target != frame {
+                window.setFrame_display(target, true);
             }
         }
     }
@@ -1201,28 +1541,82 @@ mod mac {
 
 #[cfg(windows)]
 mod frame {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
     use windows::Win32::Graphics::Dwm::DwmExtendFrameIntoClientArea;
     use windows::Win32::Graphics::Gdi::{
         BLACK_BRUSH, ClientToScreen, FillRect, GetMonitorInfoW, GetStockObject, GetWindowDC,
         HBRUSH, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromRect, MonitorFromWindow,
-        ReleaseDC,
+        ReleaseDC, ScreenToClient,
     };
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
     use windows::Win32::UI::Controls::MARGINS;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent,
+    };
     use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowRect, IsZoomed, MINMAXINFO,
+        GWL_STYLE, GetClientRect, GetWindowLongW, GetWindowRect, HTMAXBUTTON, IsZoomed, MINMAXINFO,
         NCCALCSIZE_PARAMS, STYLESTRUCT, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SWP_NOZORDER, SetWindowLongW, SetWindowPos, WM_GETMINMAXINFO, WM_NCACTIVATE, WM_NCCALCSIZE,
-        WM_NCPAINT, WM_STYLECHANGING, WS_CAPTION,
+        SWP_NOZORDER, SetWindowLongW, SetWindowPos, WINDOWPOS, WM_CANCELMODE, WM_CAPTURECHANGED,
+        WM_DPICHANGED, WM_GETMINMAXINFO, WM_MOUSEMOVE, WM_NCACTIVATE, WM_NCCALCSIZE, WM_NCHITTEST,
+        WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_NCLBUTTONUP, WM_NCMOUSELEAVE, WM_NCMOUSEMOVE,
+        WM_NCPAINT, WM_SIZE, WM_STYLECHANGING, WM_WINDOWPOSCHANGING, WS_CAPTION, WS_SYSMENU,
     };
+    use windows::core::w;
 
-    /// See `super::drop_caption`.
-    static NO_CAPTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    use super::Strip;
 
-    pub fn init(hwnd: *mut std::ffi::c_void, no_caption: bool) {
+    /// The style the window goes without (`super::strip`), or 0.
+    static STRIPPED: AtomicU32 = AtomicU32::new(0);
+
+    /// Whether a Windhawk mod is in the process. Windhawk loads its engine into every
+    /// program, mods or not, but only a mod brings its C++ library, `libc++.whl`.
+    pub fn windhawk() -> bool {
+        // SAFETY: only asks whether a module is loaded, by a name that's a string constant.
+        unsafe { GetModuleHandleW(w!("libc++.whl")).is_ok() }
+    }
+
+    /// Windows 11, whose snap layouts show over the area a window says is its maximize
+    /// button. Windows 10 has none, and its window is left as it was.
+    static SNAP_LAYOUTS: AtomicBool = AtomicBool::new(false);
+
+    /// The maximize button as Windows sees it: where it is (in the window's pixels, None
+    /// while it isn't drawn), and the pointer over it, which Windows sends as messages for
+    /// the frame rather than the app's area, so egui doesn't see it.
+    struct SnapButton {
+        rect: Option<RECT>,
+        /// Drawn last frame, so the pointer's state on it still holds.
+        drawn: bool,
+        hovered: bool,
+        down: bool,
+        clicked: bool,
+        ctx: Option<egui::Context>,
+    }
+
+    static SNAP: Mutex<SnapButton> = Mutex::new(SnapButton {
+        rect: None,
+        drawn: false,
+        hovered: false,
+        down: false,
+        clicked: false,
+        ctx: None,
+    });
+
+    pub(super) fn init(hwnd: *mut std::ffi::c_void, strip: Strip) {
         let hwnd = HWND(hwnd);
-        NO_CAPTION.store(no_caption, std::sync::atomic::Ordering::Relaxed);
+        let style = match strip {
+            Strip::Nothing => 0,
+            Strip::Caption => WS_CAPTION.0,
+            Strip::SystemMenu => WS_SYSMENU.0,
+        };
+        STRIPPED.store(style, Ordering::Relaxed);
+        SNAP_LAYOUTS.store(
+            crate::backdrop::windows_build().is_some_and(|build| build >= 22000),
+            Ordering::Relaxed,
+        );
         // SAFETY: the app's own window, on the thread that made it (still hidden: eframe
         // shows it after the first frame); the subclass lives as long as the window.
         unsafe {
@@ -1239,13 +1633,13 @@ mod frame {
                     cyBottomHeight: 1,
                 },
             );
-            if no_caption {
+            if style != 0 {
                 // The subclass keeps it off when winit sets the style again.
-                log::info!("title bar: window without the caption style");
+                log::info!("title bar: window without the {strip:?} style");
                 SetWindowLongW(
                     hwnd,
                     GWL_STYLE,
-                    GetWindowLongW(hwnd, GWL_STYLE) & !(WS_CAPTION.0 as i32),
+                    GetWindowLongW(hwnd, GWL_STYLE) & !(style as i32),
                 );
             }
             // Have Windows ask for the window's areas again.
@@ -1259,6 +1653,115 @@ mod frame {
                 SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
             );
         }
+    }
+
+    /// Until the maximize button is drawn again this frame, the window has none. A button
+    /// that wasn't drawn last frame (the mini player, full screen) lets go of the pointer.
+    pub fn snap_forget() {
+        let mut s = SNAP.lock().unwrap();
+        s.rect = None;
+        if !std::mem::take(&mut s.drawn) {
+            (s.hovered, s.down, s.clicked) = (false, false, false);
+        }
+    }
+
+    /// See `super::snap`.
+    pub fn snap(ui: &egui::Ui, hit: egui::Rect) -> super::Snap {
+        if !SNAP_LAYOUTS.load(Ordering::Relaxed) {
+            return super::Snap::default();
+        }
+        let ctx = ui.ctx();
+        let ppp = ctx.pixels_per_point();
+        // Up, not to the nearest: a pixel row half in the resize strip above stays the strip's.
+        let px = |v: f32| (v * ppp).ceil() as i32;
+        let mut s = SNAP.lock().unwrap();
+        s.ctx.get_or_insert_with(|| ctx.clone());
+        // Not under a dialog, where egui keeps the pointer from the button too.
+        if !ctx.memory(|m| m.allows_interaction(ui.layer_id())) {
+            s.clicked = false;
+            return super::Snap::default();
+        }
+        s.rect = Some(RECT {
+            left: px(hit.left()),
+            top: px(hit.top()),
+            right: px(hit.right()),
+            bottom: px(hit.bottom()),
+        });
+        s.drawn = true;
+        super::Snap {
+            hovered: s.hovered,
+            down: s.down,
+            clicked: std::mem::take(&mut s.clicked),
+        }
+    }
+
+    /// The maximize button's messages, answered here: Windows shows the snap layouts while
+    /// the pointer rests where the window answers `HTMAXBUTTON`, and from then on sends the
+    /// pointer's moves and presses there as the frame's. None for what goes on as usual.
+    fn snap_message(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> Option<LRESULT> {
+        let on_button = wparam.0 == HTMAXBUTTON as usize;
+        let mut s = SNAP.lock().unwrap();
+        let before = (s.hovered, s.down);
+        let result = match msg {
+            WM_NCHITTEST => {
+                let r = s.rect?;
+                // Screen coordinates, signed: a monitor left of or above the main one.
+                let mut p = POINT {
+                    x: lparam.0 as i16 as i32,
+                    y: (lparam.0 >> 16) as i16 as i32,
+                };
+                // SAFETY: the app's own window; the point is ours.
+                let inside = unsafe { ScreenToClient(hwnd, &mut p) }.as_bool()
+                    && p.x >= r.left
+                    && p.x < r.right
+                    && p.y >= r.top
+                    && p.y < r.bottom;
+                return inside.then_some(LRESULT(HTMAXBUTTON as isize));
+            }
+            WM_NCMOUSEMOVE if on_button => {
+                if !s.hovered {
+                    let mut track = TRACKMOUSEEVENT {
+                        cbSize: size_of::<TRACKMOUSEEVENT>() as u32,
+                        dwFlags: TME_LEAVE | TME_NONCLIENT,
+                        hwndTrack: hwnd,
+                        dwHoverTime: 0,
+                    };
+                    // SAFETY: the app's own window; the struct is ours and sized.
+                    let _ = unsafe { TrackMouseEvent(&mut track) };
+                }
+                s.hovered = true;
+                // On to Windows, which times the snap layouts by it.
+                None
+            }
+            // Not on to Windows, which would hold the pointer in a loop of its own; the
+            // app's button maximizes or restores on the release, as a click does.
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK if on_button => {
+                (s.hovered, s.down) = (true, true);
+                Some(LRESULT(0))
+            }
+            WM_NCLBUTTONUP if on_button => {
+                s.clicked |= std::mem::take(&mut s.down);
+                Some(LRESULT(0))
+            }
+            // Resized or on another monitor's scale: the button moved, and is where the next
+            // frame draws it.
+            WM_SIZE | WM_DPICHANGED => {
+                s.rect = None;
+                return None;
+            }
+            // Off the button, or a press Windows called off: it doesn't click.
+            WM_NCMOUSEMOVE | WM_NCMOUSELEAVE | WM_MOUSEMOVE | WM_CANCELMODE | WM_CAPTURECHANGED => {
+                (s.hovered, s.down) = (false, false);
+                None
+            }
+            _ => return None,
+        };
+        if ((s.hovered, s.down) != before || s.clicked)
+            && let Some(ctx) = &s.ctx
+        {
+            ctx.request_repaint();
+        }
+        result
     }
 
     /// The reserved row is outside egui's clear. Black lets DWM show the material there.
@@ -1306,20 +1809,31 @@ mod frame {
     ) -> LRESULT {
         // SAFETY: called by Windows with the window's own message; for WM_NCCALCSIZE with
         // wparam set, lparam points at an NCCALCSIZE_PARAMS; for WM_STYLECHANGING, at a
-        // STYLESTRUCT.
+        // STYLESTRUCT; for WM_WINDOWPOSCHANGING, at a WINDOWPOS.
         unsafe {
-            if msg == WM_STYLECHANGING
-                && wparam.0 as i32 == GWL_STYLE.0
-                && NO_CAPTION.load(std::sync::atomic::Ordering::Relaxed)
+            if SNAP_LAYOUTS.load(Ordering::Relaxed)
+                && let Some(result) = snap_message(hwnd, msg, wparam, lparam)
             {
-                (*(lparam.0 as *mut STYLESTRUCT)).styleNew &= !WS_CAPTION.0;
+                return result;
+            }
+            let stripped = STRIPPED.load(Ordering::Relaxed);
+            if msg == WM_STYLECHANGING && wparam.0 as i32 == GWL_STYLE.0 {
+                (*(lparam.0 as *mut STYLESTRUCT)).styleNew &= !stripped;
             }
             // Without the caption style, as GLFW's frameless windows (#196): maximized to
             // the work area, and no old-style title bar drawn on activation or a new title.
-            if NO_CAPTION.load(std::sync::atomic::Ordering::Relaxed) {
+            if stripped == WS_CAPTION.0 {
                 if msg == WM_GETMINMAXINFO {
                     let result = DefSubclassProc(hwnd, msg, wparam, lparam);
                     to_work_area(hwnd, &mut *(lparam.0 as *mut MINMAXINFO));
+                    return result;
+                }
+                if msg == WM_WINDOWPOSCHANGING {
+                    let result = DefSubclassProc(hwnd, msg, wparam, lparam);
+                    let pos = &mut *(lparam.0 as *mut WINDOWPOS);
+                    if IsZoomed(hwnd).as_bool() && !pos.flags.contains(SWP_NOSIZE) {
+                        keep_to_work_area(hwnd, pos);
+                    }
                     return result;
                 }
                 // Activation still goes to winit, which tracks focus by it; lparam -1 asks
@@ -1400,6 +1914,52 @@ mod frame {
         };
     }
 
+    /// Windows takes the maximized size above as the main monitor's, and when it covers
+    /// that monitor in both directions it adds the difference between the two monitors.
+    /// On a monitor at least the main one's size, with a taskbar, no size given there
+    /// comes out as its work area: the window grew past it, over the taskbar and onto
+    /// the next monitor, all of it frame that nothing paints (#257). So a maximized
+    /// window bigger than its work area is put back to it as it's set.
+    fn keep_to_work_area(hwnd: HWND, pos: &mut WINDOWPOS) {
+        let r = RECT {
+            left: pos.x,
+            top: pos.y,
+            right: pos.x + pos.cx,
+            bottom: pos.y + pos.cy,
+        };
+        // SAFETY: the app's own window; `r` is ours. A resize alone stays on the window's
+        // monitor; a move goes where winit keeps a maximized window's area.
+        let monitor = unsafe {
+            if pos.flags.contains(SWP_NOMOVE) {
+                MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST)
+            } else {
+                MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST)
+            }
+        };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        // SAFETY: `info` is ours and sized.
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            fit(pos, info.rcWork);
+        }
+    }
+
+    /// Keeps `pos` to the work area `w` when it's bigger: at it, or a resize alone to
+    /// its size, where the window is.
+    fn fit(pos: &mut WINDOWPOS, w: RECT) {
+        let (cx, cy) = (w.right - w.left, w.bottom - w.top);
+        if pos.cx <= cx && pos.cy <= cy {
+            return;
+        }
+        if pos.flags.contains(SWP_NOMOVE) {
+            (pos.cx, pos.cy) = (pos.cx.min(cx), pos.cy.min(cy));
+        } else {
+            (pos.x, pos.y, pos.cx, pos.cy) = (w.left, w.top, cx, cy);
+        }
+    }
+
     /// Whether `r` covers all of the monitor it's on: the one it's going to, while the
     /// window moves to another.
     fn fills_monitor(r: &RECT) -> bool {
@@ -1415,6 +1975,71 @@ mod frame {
         }
         let m = info.rcMonitor;
         r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows::Win32::Foundation::RECT;
+        use windows::Win32::UI::WindowsAndMessaging::{SWP_NOMOVE, SWP_NOZORDER, WINDOWPOS};
+
+        use super::fit;
+
+        /// #257's monitors: a 1920x1080 main one, and a 2560x1440 one above it whose
+        /// taskbar takes 48 pixels.
+        const WORK: RECT = RECT {
+            left: 0,
+            top: -1440,
+            right: 2560,
+            bottom: -48,
+        };
+
+        /// Windows grows the work area's size by the difference between the two monitors:
+        /// 3200x1752 from the top left of the upper one.
+        #[test]
+        fn maximized_on_a_bigger_monitor_stays_on_its_work_area() {
+            let mut pos = WINDOWPOS {
+                x: 0,
+                y: -1440,
+                cx: 3200,
+                cy: 1752,
+                flags: SWP_NOZORDER,
+                ..Default::default()
+            };
+            fit(&mut pos, WORK);
+            assert_eq!((pos.x, pos.y, pos.cx, pos.cy), (0, -1440, 2560, 1392));
+            assert_eq!(pos.flags, SWP_NOZORDER);
+        }
+
+        /// A resize alone doesn't move the window, to that monitor or any other.
+        #[test]
+        fn a_resize_alone_stays_where_it_is() {
+            let mut pos = WINDOWPOS {
+                x: 0,
+                y: 0,
+                cx: 4000,
+                cy: 1000,
+                flags: SWP_NOZORDER | SWP_NOMOVE,
+                ..Default::default()
+            };
+            fit(&mut pos, WORK);
+            assert_eq!((pos.x, pos.y, pos.cx, pos.cy), (0, 0, 2560, 1000));
+            assert_eq!(pos.flags, SWP_NOZORDER | SWP_NOMOVE);
+        }
+
+        /// Already within the work area (a smaller or the same monitor): as it was.
+        #[test]
+        fn within_the_work_area_is_left_alone() {
+            let mut pos = WINDOWPOS {
+                x: 0,
+                y: -1440,
+                cx: 2560,
+                cy: 1392,
+                flags: SWP_NOZORDER,
+                ..Default::default()
+            };
+            fit(&mut pos, WORK);
+            assert_eq!((pos.x, pos.y, pos.cx, pos.cy), (0, -1440, 2560, 1392));
+        }
     }
 }
 
@@ -1442,13 +2067,63 @@ mod tests {
 
     #[test]
     fn only_intel_opengl_drops_the_caption_style_unless_forced() {
-        use super::drop_caption;
+        use super::{Strip, strip};
+        let drop_caption = |vendor, forced| strip(vendor, forced, false, None) == Strip::Caption;
         assert!(drop_caption(Some("Intel"), None));
         assert!(!drop_caption(Some("NVIDIA Corporation"), None));
         assert!(!drop_caption(None, None));
         assert!(drop_caption(None, Some("1")));
         assert!(!drop_caption(Some("Intel"), Some("0")));
         assert!(!drop_caption(Some("ATI Technologies Inc."), Some("")));
+    }
+
+    /// The chips that draw in place keep the caption, so they keep their animations (#701).
+    #[test]
+    fn the_newer_intel_chips_keep_the_caption_style() {
+        use super::{Strip, strip};
+        let drop_caption = |gl: &str| strip(Some(gl), None, false, None) == Strip::Caption;
+        assert!(drop_caption(
+            "Intel(R) HD Graphics 5500 (4.4.0 - Build 20.19.15.4835, Intel)"
+        ));
+        assert!(drop_caption("Intel(R) UHD Graphics 630 (4.6.0, Intel)"));
+        assert!(!drop_caption(
+            "Intel(R) Iris(R) Xe Graphics (3.3.0 - Build 32.0.101.7092, Intel)"
+        ));
+        assert!(!drop_caption(
+            "Intel(R) Arc(TM) A770 Graphics (4.6.0, Intel)"
+        ));
+        // Iris names chips on both sides: these two are as old as the HD 5500 and UHD 630.
+        assert!(drop_caption("Intel(R) Iris(R) Plus Graphics 640 (Intel)"));
+        assert!(drop_caption("Intel(R) Iris(TM) Graphics 6100 (Intel)"));
+        // A name that says neither is left on the old side, and only the vendor matters there.
+        assert!(drop_caption("Intel(R) Graphics (4.6.0, Intel)"));
+        assert!(!drop_caption(
+            "AMD Radeon RX 6800 XT (4.6.0, ATI Technologies Inc.)"
+        ));
+    }
+
+    /// Windhawk's frame mods draw Windows' own buttons over the app's unless a style goes.
+    #[test]
+    fn windhawk_drops_the_caption_and_the_fix_can_be_tried_anywhere() {
+        use super::{Strip, strip};
+        assert_eq!(strip(None, None, true, None), Strip::Caption);
+        assert_eq!(strip(None, None, true, Some("off")), Strip::Nothing);
+        assert_eq!(
+            strip(Some("Intel"), None, true, Some("off")),
+            Strip::Caption
+        );
+        assert_eq!(strip(None, Some("0"), true, None), Strip::Nothing);
+        assert_eq!(strip(None, None, false, Some("menu")), Strip::SystemMenu);
+        assert_eq!(strip(None, None, false, Some("caption")), Strip::Caption);
+        assert_eq!(strip(None, None, false, Some("typo")), Strip::Nothing);
+        assert_eq!(
+            strip(None, Some("0"), false, Some("caption")),
+            Strip::Nothing
+        );
+        assert_eq!(
+            strip(None, Some("0"), false, Some("menu")),
+            Strip::SystemMenu
+        );
     }
 
     #[test]
@@ -1570,5 +2245,99 @@ mod tap_tests {
         assert!(second_is_double(false, 0.15, 0.0));
         assert!(!second_is_double(false, 0.15, 8.0));
         assert!(!second_is_double(false, 0.35, 0.0));
+    }
+
+    /// A press that began in the search box never moves the window, while the box is the
+    /// one last drawn: its drags are the field's (selecting text).
+    #[test]
+    fn a_press_in_the_search_box_is_not_the_title_bars() {
+        let box_rect = Rect::from_min_size(pos2(100.0, 10.0), vec2(200.0, 40.0));
+        let inside = pos2(200.0, 30.0);
+        assert!(super::press_in_search_box(inside, Some((box_rect, 7)), 7));
+        // The top bar draws its drag areas before the box, and can skip a pass.
+        assert!(super::press_in_search_box(inside, Some((box_rect, 7)), 9));
+        assert!(!super::press_in_search_box(inside, Some((box_rect, 7)), 10));
+        // Outside it, and before the box was ever drawn, the bar still moves the window.
+        assert!(!super::press_in_search_box(
+            pos2(50.0, 30.0),
+            Some((box_rect, 7)),
+            7
+        ));
+        assert!(!super::press_in_search_box(inside, None, 7));
+    }
+
+    #[test]
+    fn dragging_title_bar_does_not_drag_widgets_underneath() {
+        let strip_rect = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 50.0));
+        let btn_rect = Rect::from_min_size(pos2(200.0, 5.0), vec2(80.0, 40.0));
+        let run_drag = |start: Pos2, end: Pos2, with_top_button: bool| -> (bool, bool) {
+            let ctx = egui::Context::default();
+            crate::theme::install_fonts(&ctx, "", &[]);
+            let frames = [
+                (0.0, vec![]),
+                (
+                    0.1,
+                    vec![
+                        Event::PointerMoved(start),
+                        Event::PointerButton {
+                            pos: start,
+                            button: PointerButton::Primary,
+                            pressed: true,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                ),
+                (0.2, vec![Event::PointerMoved(end)]),
+                (
+                    0.3,
+                    vec![Event::PointerButton {
+                        pos: end,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    }],
+                ),
+            ];
+            let mut started_drag = false;
+            let mut under_dragged = false;
+            for (t, events) in frames {
+                let raw = RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                    time: Some(t),
+                    events,
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(raw, |ui| {
+                    let under = ui.interact(
+                        strip_rect,
+                        egui::Id::unique("under-grip"),
+                        egui::Sense::DRAG,
+                    );
+                    under_dragged |= under.dragged();
+                    super::drag_strip(ui, strip_rect, "test");
+                    if with_top_button {
+                        ui.interact(btn_rect, egui::Id::unique("top-btn"), egui::Sense::CLICK);
+                    }
+                });
+                out.textures_delta.clear();
+                if let Some(vp) = out.viewport_output.get(&egui::ViewportId::ROOT) {
+                    started_drag |= vp
+                        .commands
+                        .iter()
+                        .any(|c| matches!(c, egui::ViewportCommand::StartDrag));
+                }
+            }
+            (started_drag, under_dragged)
+        };
+
+        // Dragging empty title bar starts window drag without dragging the row underneath.
+        let (started_drag, under_dragged) = run_drag(pos2(100.0, 20.0), pos2(125.0, 20.0), false);
+        assert!(started_drag);
+        assert!(!under_dragged);
+
+        // Dragging off a button on top neither starts window drag nor drags the row underneath.
+        let (started_drag, under_dragged) = run_drag(pos2(220.0, 20.0), pos2(245.0, 20.0), true);
+        assert!(!started_drag);
+        assert!(!under_dragged);
     }
 }

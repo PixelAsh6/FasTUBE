@@ -4,6 +4,8 @@ status-link-copied = Link copied
 status-starting-playback = Starting playback…
 status-playing-next = Playing next
 status-added-queue = Added to queue
+# In the system's list of what keeps the computer awake, while music plays.
+status-keeping-awake = Playing music
 status-removed-queue = Removed from queue
 status-cleared-queue = Queue cleared
 status-removed-playlist = Removed from playlist
@@ -26,6 +28,7 @@ status-uploading = Uploading tracks: { $count }…
 status-liking = Liking tracks: { $count }…
 status-downloading = Downloading “{ $title }”
 status-downloaded = Downloaded “{ $title }”
+status-deleted = Deleted “{ $title }”
 status-playlist-loading = This playlist is still loading. Try again in a moment.
 status-playlist-reload = YouTube Music didn't say where these songs are in the playlist. Reload it and try again.
 status-queue-changed = The queue changed since, so that can't be undone

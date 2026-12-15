@@ -95,30 +95,34 @@ fn rest(app: &App, ui: &mut Ui, prefs: &mut Prefs) {
     let on = !prefs.hide_details;
     settings_section(ui, crate::tr!("discord-status"), None, None, |ui| {
         ui.add_enabled_ui(on, |ui| {
-            setting_row(
-                ui,
-                crate::tr!("discord-status-text"),
-                Some(crate::tr!("discord-status-text-desc")),
-                |ui| {
-                    let lines = prefs.lines;
-                    let label = |s: Status| match s {
-                        Status::Name => crate::tr!("discord-app-name").to_owned(),
-                        Status::Line1 => {
-                            format!("{} · {}", crate::tr!("discord-line-one"), lines[0].label())
-                        }
-                        Status::Line2 => {
-                            format!("{} · {}", crate::tr!("discord-line-two"), lines[1].label())
-                        }
-                    };
-                    dropdown(
-                        ui,
-                        crate::tr!("discord-status-text"),
-                        &mut prefs.status,
-                        &Status::ALL,
-                        label,
-                    );
-                },
-            );
+            let desc = match prefs.status {
+                Status::Both => crate::tr!("discord-status-both-desc"),
+                _ => crate::tr!("discord-status-text-desc"),
+            };
+            setting_row(ui, crate::tr!("discord-status-text"), Some(desc), |ui| {
+                let lines = prefs.lines;
+                let label = |s: Status| match s {
+                    Status::Name => crate::tr!("discord-app-name").to_owned(),
+                    Status::Line1 => {
+                        format!("{} · {}", crate::tr!("discord-line-one"), lines[0].label())
+                    }
+                    Status::Line2 => {
+                        format!("{} · {}", crate::tr!("discord-line-two"), lines[1].label())
+                    }
+                    Status::Both => format!(
+                        "{} + {}",
+                        crate::tr!("discord-line-one"),
+                        crate::tr!("discord-line-two")
+                    ),
+                };
+                dropdown(
+                    ui,
+                    crate::tr!("discord-status-text"),
+                    &mut prefs.status,
+                    &Status::ALL,
+                    label,
+                );
+            });
         });
         divider(ui);
         let desc = crate::tr!("discord-app-name-desc", name = discord::APP_NAME);
@@ -321,6 +325,9 @@ fn dropdown<T: Copy + PartialEq>(
             if option_row(ui, &label(v), v == *value).clicked() {
                 *value = v;
                 ui.close();
+                // The row, its description and the preview above it are drawn before this
+                // choice, so ask for the frame that shows it.
+                ui.ctx().request_repaint();
             }
         }
     });
@@ -400,7 +407,7 @@ fn name_field(ui: &mut Ui, name: &mut String) {
     let focus = theme::anim_bool(ui.ctx(), resp.id.with("focus"), resp.has_focus(), 0.15);
     ui.painter().set(
         bg,
-        egui::Shape::rect_filled(rect, 10.0, theme::glass(0.08 + 0.03 * focus)),
+        egui::Shape::rect_filled(rect, theme::corner(10.0), theme::glass(0.08 + 0.03 * focus)),
     );
 }
 
@@ -709,7 +716,7 @@ fn member_row(ui: &mut Ui, c: &Card, name: &str, avatar: Option<&str>, width: f3
     widgets::text_at(
         ui,
         pos2(x + 17.0, y - 8.0),
-        &c.member_text(),
+        c.status_text(),
         theme::regular(12.5),
         theme::text_dim(),
         w - 17.0,

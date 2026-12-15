@@ -93,32 +93,28 @@ struct Entry {
 /// Settings' categories and sections, by their titles. One named as its category opens
 /// that; any other is looked for with Settings' own search.
 /// As Settings titles them, in this run's language: a search for one finds it there.
-fn sections() -> [(&'static str, SettingsTab); 22] {
+fn sections() -> [(&'static str, SettingsTab); 30] {
     use SettingsTab::*;
-    [
-        (tr!("settings-account"), Account),
-        (tr!("settings-connections"), Connections),
-        (tr!("settings-playback"), Playback),
-        (tr!("settings-sound"), Playback),
-        (tr!("settings-music-videos"), Playback),
-        (tr!("settings-equalizer"), Playback),
+    let mut all = [("", Account); 30];
+    // Each category as itself, then the sections that aren't named as theirs.
+    for (slot, tab) in all.iter_mut().zip(SettingsTab::ALL) {
+        *slot = (tab.label(), tab);
+    }
+    all[18..].copy_from_slice(&[
         (tr!("settings-playback-speed"), Playback),
-        (tr!("settings-lyrics"), Lyrics),
         (tr!("settings-lyrics-timing"), Lyrics),
         (tr!("settings-lyrics-sources"), Lyrics),
-        (tr!("settings-appearance"), Appearance),
-        (tr!("settings-mini-player"), Appearance),
-        (tr!("settings-app-icon"), Appearance),
-        (tr!("settings-general"), General),
+        (tr!("settings-content"), Content),
+        (tr!("settings-song-ratings"), Content),
+        (tr!("settings-colours"), Themes),
+        (crate::tr!("transfer-import"), Connections),
         (tr!("settings-window"), General),
-        (tr!("settings-downloads"), General),
-        (tr!("settings-network"), General),
-        (crate::tr!("transfer-import"), General),
-        (tr!("settings-keyboard-shortcuts"), Shortcuts),
         (crate::tr!("extra-system-shortcuts"), Shortcuts),
+        (tr!("settings-network"), Advanced),
+        (tr!("settings-storage"), Advanced),
         (tr!("settings-updates"), About),
-        (tr!("settings-about"), About),
-    ]
+    ]);
+    all
 }
 
 impl Palette {
@@ -137,7 +133,11 @@ pub(super) fn shortcut(app: &mut App, ctx: &egui::Context) {
     let other_modal = ctx
         .memory(|m| m.top_modal_layer())
         .is_some_and(|l| l.id != id());
-    if app.mini.busy() || app.dialog.is_some() || other_modal {
+    if app.mini.busy()
+        || app.dialog.is_some()
+        || !app.download_confirmations.is_empty()
+        || other_modal
+    {
         p.open = false;
         return;
     }
@@ -201,6 +201,13 @@ fn entries(app: &App) -> Vec<Entry> {
             add(Group::Pages, Command::Go(page), &label, "", glyph);
         }
     }
+    add(
+        Group::Pages,
+        Command::Go(Page::Jam),
+        crate::tr!("nav-listen-together"),
+        "",
+        icon::USERS,
+    );
     add(
         Group::Pages,
         Command::Go(Page::Transfer),
@@ -296,6 +303,17 @@ fn entries(app: &App) -> Vec<Entry> {
         );
         add(
             Group::Actions,
+            act(Act::Like),
+            if app.heard_liked() {
+                crate::tr!("ui-unlike")
+            } else {
+                crate::tr!("ui-like-song")
+            },
+            "+",
+            icon::HEART,
+        );
+        add(
+            Group::Actions,
             act(Act::Lyrics),
             crate::tr!("settings-lyrics-and-now-playing"),
             "L",
@@ -323,7 +341,7 @@ fn entries(app: &App) -> Vec<Entry> {
         } else {
             crate::tr!("player-show-queue")
         },
-        "",
+        "Q",
         icon::LIST_MUSIC,
     );
     add(
@@ -628,7 +646,8 @@ fn row(
     }
     let s = theme::anim_bool(ui.ctx(), resp.id.with("s"), selected, 0.1);
     if s > 0.0 {
-        ui.painter().rect_filled(rect, 8.0, theme::glass(0.10 * s));
+        ui.painter()
+            .rect_filled(rect, theme::corner(8.0), theme::glass(0.10 * s));
     }
     let mid = rect.center().y;
     let at = pos2(rect.left() + 20.0, mid);
@@ -703,12 +722,16 @@ fn run_command(app: &mut App, ctx: &egui::Context, cmd: Command) {
             // Going there clears Settings' search, so this comes after.
             app.go(Page::Settings);
             app.settings_tab = tab;
+            app.settings_page = true;
             if name != tab.label() {
                 app.settings_query = name.to_owned();
             }
         }
         Command::Open(target) => app.actions.push(Action::Open(target)),
-        Command::Search(q) => app.actions.push(Action::Go(Page::Search(q))),
+        Command::Search(q) => app.actions.push(match crate::link::parse(&q) {
+            Some(link) => Action::OpenLink(link, false),
+            None => Action::Go(Page::Search(q)),
+        }),
         Command::Act(a) => match a {
             Act::TogglePlay => app.actions.push(Action::TogglePlay),
             Act::Next => app.next(),
@@ -761,14 +784,12 @@ mod tests {
     #[test]
     fn sections_are_in_settings() {
         // A renamed section would else turn into a plain search for its old name.
-        let code = crate::i18n::squeeze(
-            &[
-                include_str!("pages.rs"),
-                include_str!("hotkeys.rs"),
-                include_str!("transfer.rs"),
-            ]
-            .concat(),
-        )
+        let code = [
+            include_str!("pages.rs"),
+            include_str!("hotkeys.rs"),
+            include_str!("transfer.rs"),
+        ]
+        .concat()
         .replace("crate::", "");
         // A section's title, written out or by its message's id.
         let titled = |name: &str| {

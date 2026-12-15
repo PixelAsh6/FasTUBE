@@ -4,9 +4,16 @@ status-link-copied = Link kopiert
 status-starting-playback = Wiedergabe wird gestartet…
 status-playing-next = Wird als Nächstes gespielt
 status-added-queue = Zur Warteschlange hinzugefügt
+# In the system's list of what keeps the computer awake, while music plays.
+status-keeping-awake = Musik wird abgespielt
 status-removed-queue = Aus Warteschlange entfernt
 status-cleared-queue = Warteschlange geleert
 status-removed-playlist = Aus Playlist entfernt
+status-not-added-duplicates =
+    { $count ->
+        [one] Nicht hinzugefügt: ist schon in „{ $title }“
+       *[other] Nichts hinzugefügt: einige dieser Titel sind schon in „{ $title }“
+    }
 status-playlist-deleted = Playlist gelöscht
 status-added-liked = Zu deinen gelikten Titeln hinzugefügt
 status-sign-in-like = Melde dich an, um Titel zu liken
@@ -21,6 +28,7 @@ status-uploading = Lade Titel hoch: { $count }…
 status-liking = Likes werden gesetzt: { $count }…
 status-downloading = „{ $title }“ wird heruntergeladen
 status-downloaded = „{ $title }“ heruntergeladen
+status-deleted = „{ $title }“ gelöscht
 status-playlist-loading = Diese Playlist wird noch geladen. Versuche es gleich erneut.
 status-playlist-reload = YouTube Music hat die Position der Titel nicht geliefert. Lade die Playlist neu und versuche es erneut.
 status-queue-changed = Die Warteschlange hat sich geändert. Rückgängig machen ist nicht möglich.

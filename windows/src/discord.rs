@@ -22,8 +22,8 @@ const CLIENT_ID: &str = "1521756469433991299";
 /// That application's name, unless the listener gives another.
 pub const APP_NAME: &str = "Youtube Music";
 
-/// The FasTUBE mark, from our website: the example song's artwork in Settings' preview.
-pub const ICON: &str = "https://pixelash6.github.io/FasTUBE/badge/classic.png";
+/// ytm-rs's icon, from its website: the example song's artwork in Settings' preview.
+pub const ICON: &str = "https://grapedjuice.github.io/ytm-rs/icon-192.png";
 
 const RETRY: Duration = Duration::from_secs(15);
 
@@ -58,10 +58,13 @@ pub enum Status {
     #[default]
     Line1,
     Line2,
+    /// Lines 1 and 2 together. Discord's member list has room for one field, so they
+    /// are sent as "Line 1 - Line 2".
+    Both,
 }
 
 impl Status {
-    pub const ALL: [Self; 3] = [Self::Name, Self::Line1, Self::Line2];
+    pub const ALL: [Self; 4] = [Self::Name, Self::Line1, Self::Line2, Self::Both];
 }
 
 /// What the small picture on the artwork's corner shows.
@@ -121,7 +124,7 @@ pub enum Page {
     Song,
     Artist,
     Album,
-    /// The group listening room, while there is one.
+    /// The Listen together room, while there is one.
     Jam,
 }
 
@@ -207,7 +210,7 @@ pub struct Presence {
     pub start_ms: i64,
     pub end_ms: Option<i64>,
     pub paused: bool,
-    /// The share link of the group listening room we're in.
+    /// The share link of the Listen together room we're in.
     pub jam: Option<String>,
 }
 
@@ -291,7 +294,7 @@ impl Card {
         }
         // Discord drops artwork with a longer address.
         let art = p.art.clone().filter(|u| prefs.art && u.len() <= 256);
-        let lines = [
+        let mut lines = [
             p.line(prefs.lines[0], prefs.links[0]),
             p.line(prefs.lines[1], prefs.links[1]),
             art.as_ref().and_then(|_| p.line(prefs.lines[2], false)),
@@ -300,8 +303,21 @@ impl Card {
         let status = match prefs.status {
             Status::Line1 if lines[0].is_none() => Status::Name,
             Status::Line2 if lines[1].is_none() => Status::Name,
+            Status::Both => match (lines[0].is_some(), lines[1].is_some()) {
+                (true, true) => Status::Both,
+                (true, false) => Status::Line1,
+                (false, true) => Status::Line2,
+                (false, false) => Status::Name,
+            },
             s => s,
         };
+        // Discord's member list shows one field, so Both puts the two lines in the first.
+        if status == Status::Both {
+            let [first, second, _] = &mut lines;
+            if let (Some(first), Some(second)) = (first, second) {
+                first.text = format!("{} - {}", first.text, second.text);
+            }
+        }
         let art_url = art
             .as_ref()
             .filter(|_| prefs.art_link)
@@ -369,29 +385,16 @@ impl Card {
             && *buttons == other.buttons
     }
 
-    /// The member list's "Listening to …".
+    /// The member list's "Listening to …": the line picked in Settings, or both lines
+    /// together. Discord shows one field there, so this is exactly what it gets.
     pub fn status_text(&self) -> &str {
         let line = |i: usize| self.lines[i].as_ref().map(|l| l.text.as_str());
         match self.status {
             Status::Name => None,
-            Status::Line1 => line(0),
+            Status::Line1 | Status::Both => line(0),
             Status::Line2 => line(1),
         }
         .unwrap_or(self.name())
-    }
-
-    /// What the member list shows beside its music note: the status line, then " - " and
-    /// the other of lines 1 and 2, as in "Believer - Imagine Dragons".
-    pub fn member_text(&self) -> String {
-        let other = match self.status {
-            Status::Name => None,
-            Status::Line1 => self.lines[1].as_ref(),
-            Status::Line2 => self.lines[0].as_ref(),
-        };
-        match other {
-            Some(l) => format!("{} - {}", self.status_text(), l.text),
-            None => self.status_text().to_owned(),
-        }
     }
 }
 
@@ -489,7 +492,7 @@ fn activity(c: &Card) -> Activity<'_> {
         .activity_type(ActivityType::Listening)
         .status_display_type(match c.status {
             Status::Name => StatusDisplayType::Name,
-            Status::Line1 => StatusDisplayType::Details,
+            Status::Line1 | Status::Both => StatusDisplayType::Details,
             Status::Line2 => StatusDisplayType::State,
         });
     if let Some(name) = &c.name {
@@ -598,8 +601,87 @@ mod tests {
             vec![("Listen on YouTube Music", SONG_URL.to_owned())]
         );
         assert_eq!(c.status_text(), "Believer");
-        assert_eq!(c.member_text(), "Believer - Imagine Dragons");
         assert_eq!(c.name(), APP_NAME);
+    }
+
+    #[test]
+    fn member_list_shows_only_the_chosen_line() {
+        let prefs = Prefs {
+            status: Status::Line2,
+            ..Prefs::default()
+        };
+        assert_eq!(Card::new(&song(), &prefs).status_text(), "Imagine Dragons");
+    }
+
+    #[test]
+    fn both_lines_go_out_as_one_field() {
+        let prefs = Prefs {
+            status: Status::Both,
+            ..Prefs::default()
+        };
+        let c = Card::new(&song(), &prefs);
+        assert_eq!(c.status, Status::Both);
+        assert_eq!(
+            c.lines[0].as_ref().map(|l| l.text.as_str()),
+            Some("Believer - Imagine Dragons")
+        );
+        assert_eq!(
+            c.lines[0].as_ref().and_then(|l| l.url.as_deref()),
+            Some(SONG_URL)
+        );
+        assert_eq!(
+            c.lines[1].as_ref().map(|l| l.text.as_str()),
+            Some("Imagine Dragons")
+        );
+        let a = serde_json::to_value(activity(&c)).unwrap();
+        assert_eq!(a["details"], "Believer - Imagine Dragons");
+        assert_eq!(a["state"], "Imagine Dragons");
+        assert_eq!(a["status_display_type"], 2);
+    }
+
+    #[test]
+    fn both_lines_fall_back_to_the_line_that_is_there() {
+        let prefs = |lines: [Show; 3]| Prefs {
+            status: Status::Both,
+            lines,
+            ..Prefs::default()
+        };
+        let c = Card::new(&song(), &prefs([Show::Title, Show::Nothing, Show::Album]));
+        assert_eq!((c.status, c.status_text()), (Status::Line1, "Believer"));
+        let c = Card::new(&song(), &prefs([Show::Nothing, Show::Artist, Show::Album]));
+        assert_eq!(
+            (c.status, c.status_text()),
+            (Status::Line2, "Imagine Dragons")
+        );
+        let c = Card::new(&song(), &prefs([Show::Nothing, Show::Nothing, Show::Album]));
+        assert_eq!((c.status, c.status_text()), (Status::Name, APP_NAME));
+    }
+
+    #[test]
+    fn both_lines_fit_discords_limit() {
+        let long = "x".repeat(100);
+        let p = Presence {
+            title: long.clone(),
+            artist: long,
+            ..song()
+        };
+        let prefs = Prefs {
+            status: Status::Both,
+            ..Prefs::default()
+        };
+        let a = serde_json::to_value(activity(&Card::new(&p, &prefs))).unwrap();
+        assert_eq!(a["details"].as_str().unwrap().chars().count(), 128);
+    }
+
+    #[test]
+    fn both_lines_setting_is_saved() {
+        let prefs = Prefs {
+            status: Status::Both,
+            ..Prefs::default()
+        };
+        let json = serde_json::to_string(&prefs).unwrap();
+        assert!(json.contains(r#""status":"both""#), "{json}");
+        assert_eq!(serde_json::from_str::<Prefs>(&json).unwrap(), prefs);
     }
 
     #[test]
@@ -665,7 +747,7 @@ mod tests {
         let a = serde_json::to_value(activity(&Card::new(&song(), &prefs))).unwrap();
         assert_eq!(
             a["assets"]["small_image"],
-            "https://pixelash6.github.io/FasTUBE/badge/vinyl.png"
+            "https://grapedjuice.github.io/ytm-rs/badge/vinyl.png"
         );
         assert_eq!(a["assets"]["small_text"], APP_NAME);
         // Renamed, it's named that way.
@@ -685,7 +767,7 @@ mod tests {
         for v in crate::appicon::ALL {
             let url = v.badge_url();
             assert!(
-                std::path::Path::new(&format!("assets/badge/{}.png", v.id)).exists(),
+                std::path::Path::new(&format!("site/badge/{}.png", v.id)).exists(),
                 "{url}"
             );
             assert_eq!(
@@ -800,7 +882,7 @@ mod tests {
             },
             &prefs,
         );
-        assert_eq!(c.buttons, vec![("Group Control", link.to_owned())]);
+        assert_eq!(c.buttons, vec![("Listen together", link.to_owned())]);
     }
 
     #[test]

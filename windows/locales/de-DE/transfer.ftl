@@ -22,10 +22,17 @@ transfer-estimate = Suche für { $count } Titel: etwa { $time }. Du kannst weite
 transfer-listen-while-running = Du kannst während der Übertragung weiterhören.
 transfer-pick-playlist = Wähle eine Playlist zum Kopieren.
 transfer-playlist = Playlist
+# Spotify's list of the songs you liked, as it shows among your playlists.
+transfer-liked-songs = Gelikte Titel
+# The steps' headings, shown in capitals after their number.
+transfer-step-what = Was kopiert werden soll
+transfer-step-where = Wohin sollen sie?
+transfer-step-new-playlist = Neue YouTube-Music-Playlist
 transfer-spotify-account = Spotify-Konto
 transfer-signed-in-plan = Angemeldet · funktioniert mit Free und Premium
 transfer-signed-in-as = Angemeldet als { $name }
 transfer-credential-storage = Der Zugang wird verschlüsselt in der Windows-Anmeldeinformationsverwaltung gespeichert.
+transfer-credential-storage-system = Die Anmeldung wird im Schlüsselbund des Systems gespeichert oder, wenn der nicht benutzt werden kann, in einer Datei, die nur du lesen kannst.
 transfer-checking-sign-in = Anmeldung wird geprüft…
 transfer-private-sign-in = Erforderlich für gelikte Titel und private Playlists. Öffentliche Playlists funktionieren ohne Anmeldung.
 transfer-sign-in-spotify = Bei Spotify anmelden
@@ -102,6 +109,10 @@ transfer-progress-of = von { $count } · { $state }
 transfer-remaining = noch etwa { $time }
 transfer-readding = Wird erneut hinzugefügt
 transfer-readding-reason = Likes werden erneut gesetzt: YouTube Music hat sie verworfen
+# Beside the progress while it looks over Liked Music for likes YouTube Music dropped.
+transfer-checking-liked = gelikte Titel werden geprüft
+# In place of the progress, while likes or unlikes made in the app are still being sent.
+transfer-waiting-for-likes = warten auf die Likes, die in der App gerade geändert werden
 transfer-adding = Wird hinzugefügt
 transfer-local-file = lokale Datei
 transfer-on-spotify-index = Auf Spotify · { $current } von { $total }
@@ -122,3 +133,31 @@ transfer-progress-searching = Gesucht
 transfer-reviewing-doubtful = unsichere Treffer werden geprüft
 transfer-review-picked = Ausgewählt
 transfer-review-kept = Beibehalten
+
+## Why a transfer stopped, or a playlist link wasn't taken.
+
+# { $error } is what went wrong, as the app or Spotify said it.
+transfer-error-save-sign-in = Die Spotify-Anmeldung konnte nicht gespeichert werden: { $error }
+transfer-error-read-library = Deine Spotify-Mediathek konnte nicht gelesen werden: { $error }
+transfer-error-progress-saved = { $error }. Dein Fortschritt ist gespeichert. Versuche es erneut, um an derselben Stelle weiterzumachen.
+transfer-error-account-changed = Gestoppt: Das YouTube-Music-Konto oder der Kanal hat sich geändert
+transfer-error-liked-signed-out = Melde dich bei Spotify an, um deine gelikten Titel zu kopieren
+transfer-error-not-searched = { $count ->
+    [one] Suche nach { $count } Titel fehlgeschlagen (keine Verbindung oder YouTube Music begrenzt die Anfragen)
+   *[other] Suche nach { $count } Titeln fehlgeschlagen (keine Verbindung oder YouTube Music begrenzt die Anfragen)
+}
+transfer-error-none-found = Keiner der Titel wurde auf YouTube Music gefunden
+transfer-error-signed-out = YouTube Music hat dich abgemeldet. Melde dich erneut an und versuche es noch einmal
+transfer-error-create = Die Playlist konnte nicht erstellt werden
+transfer-error-add = Die Titel konnten nicht zur Playlist hinzugefügt werden
+transfer-error-read-liked = Deine gelikten Titel konnten nicht gelesen werden
+transfer-error-not-answering = Liken fehlgeschlagen: YouTube Music antwortet nicht mehr
+transfer-error-like = Liken fehlgeschlagen
+transfer-error-not-spotify-link = Das ist kein open.spotify.com-Link
+transfer-error-not-playlist-link = Das ist kein Playlist-Link
+transfer-error-not-spotify-playlist = Das ist kein Link zu einer Spotify-Playlist
+transfer-error-playlist-not-found = Spotify hat diese Playlist nicht gefunden. Ist sie privat, melde dich zuerst bei Spotify an
+transfer-error-no-songs = Diese Spotify-Playlist enthält keine Titel
+transfer-error-library-sign-in = Spotify hat deine Mediathek nicht geliefert. Melde dich erneut bei Spotify an
+transfer-error-liked-sign-in = Spotify hat deine gelikten Titel nicht geliefert. Melde dich erneut bei Spotify an
+transfer-error-expired = Deine Spotify-Anmeldung ist abgelaufen. Melde dich erneut bei Spotify an

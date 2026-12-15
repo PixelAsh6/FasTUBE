@@ -3,6 +3,7 @@
 status-upload-complete = Загружено: { $count }. Обработка в YouTube Music может занять минуту.
 status-upload-failed = Не удалось загрузить: { $details }
 status-upload-partial = Загружено: { $count }. Ошибки: { $details }
+status-upload-duplicate = { $name } (уже есть в ваших загрузках)
 status-waiting-transfer = Ожидание, пока перенос закончит добавление понравившихся…
 status-liking-progress = Добавление лайков: { $done } из { $total }…
 status-unliking-progress = Снятие лайков: { $done } из { $total }…
@@ -10,6 +11,7 @@ status-playlist-created = Плейлист создан
 status-new-playlist-tracks = Добавлено в новый плейлист: { $count }
 status-playlist-added = Добавлено в плейлист
 status-playlist-updated = Плейлист обновлён
+status-picture-unreadable = Не удалось прочитать изображение. Попробуйте JPEG, PNG или WebP.
 status-playlist-sorted = Плейлист отсортирован
 status-playlist-sort-failed = Не удалось отсортировать плейлист
 status-playlist-move-failed = YouTube Music не принял перемещение
@@ -45,6 +47,22 @@ status-episodes = { $count ->
     [many] { $count } выпусков
    *[other] { $count } выпуска
 }
+# { $shown } is { $count } written short: "1.2M".
+status-plays = { $count ->
+    [one] { $shown } прослушивание
+    [few] { $shown } прослушивания
+    [many] { $shown } прослушиваний
+   *[other] { $shown } прослушивания
+}
+status-subscribers = { $count ->
+    [one] { $shown } подписчик
+    [few] { $shown } подписчика
+    [many] { $shown } подписчиков
+   *[other] { $shown } подписчика
+}
 status-download-quoted-title = «{ $title }»
 discord-view-artist = К исполнителю
 discord-view-album = К альбому
+status-kept-downloaded = Оставлять скачанным: треки, добавленные в этот плейлист, тоже скачиваются
+status-not-kept-downloaded = Больше не оставляется скачанным. Уже скачанные треки остаются
+status-resumed-at = Продолжаем с места, где вы остановились, с { $time }

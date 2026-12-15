@@ -1,7 +1,8 @@
 //! Settings › App icon: alternative icons for the window, the tray and the Start menu,
 //! desktop and pinned taskbar shortcuts that launch this exe. The exe's own embedded
 //! icon (Explorer's file view) stays the classic one. On Linux, the app's menu entry
-//! (its .desktop file), where the desktop takes the icon from.
+//! (its .desktop file), where the desktop takes the icon from. On macOS, the `.app`
+//! bundle's custom icon, which the Dock shows once the app quits.
 //!
 //! The choice lives in `<data dir>/app_icon` as plain text, so `main` can read it
 //! before the window opens.
@@ -10,7 +11,8 @@ use std::path::{Path, PathBuf};
 
 pub struct Variant {
     pub id: &'static str,
-    pub name: &'static str,
+    /// Its name in the app's language; looked up when shown, once the language is picked.
+    label: fn() -> &'static str,
     /// An ICO whose entries are PNGs, from 16 to 256 px.
     ico: &'static [u8],
     /// A 128 px square of it filled to the edges, for a badge cut to a circle (Discord's
@@ -19,10 +21,10 @@ pub struct Variant {
 }
 
 macro_rules! variant {
-    ($id:literal, $name:literal) => {
+    ($id:literal, $label:expr) => {
         Variant {
             id: $id,
-            name: $name,
+            label: $label,
             ico: include_bytes!(concat!("../assets/icon/variants/", $id, ".ico")),
             badge: include_bytes!(concat!("../assets/badge/", $id, ".png")),
         }
@@ -34,51 +36,33 @@ pub const CLASSIC: &str = "classic";
 pub static ALL: &[Variant] = &[
     Variant {
         id: CLASSIC,
-        // The mark itself, not an alternative: the FasTUBE icon.
-        name: "FasTUBE",
+        label: || crate::tr!("settings-app-icon-classic"),
         ico: include_bytes!("../assets/icon/icon.ico"),
         badge: include_bytes!("../assets/badge/classic.png"),
     },
-    variant!("official", "YT Music"),
-    variant!("smilering", "Smile ring"),
-    variant!("gear", "Rust gear"),
-    variant!("wave", "Waveform"),
-    variant!("vinyl", "Record"),
-    variant!("lyrics", "Lit line"),
-    variant!("duet", "Duet"),
-    variant!("kawarp", "Warp"),
-    variant!("fluent", "Fluent"),
+    variant!("official", || "YT Music"),
+    variant!("smilering", || crate::tr!("settings-app-icon-smile-ring")),
+    variant!("gear", || crate::tr!("settings-app-icon-rust-gear")),
+    variant!("wave", || crate::tr!("settings-app-icon-waveform")),
+    variant!("vinyl", || crate::tr!("settings-app-icon-record")),
+    variant!("lyrics", || crate::tr!("settings-app-icon-lit-line")),
+    variant!("duet", || crate::tr!("settings-app-icon-duet")),
+    variant!("kawarp", || crate::tr!("settings-app-icon-warp")),
+    variant!("fluent", || "Fluent"),
 ];
 
-/// Where the website serves the icons' badges (`docs/badge`, deployed with the Pages
-/// site). Ours, never upstream's: a badge URL here used to hand Discord the old mark.
-const BADGE_BASE: &str = "https://pixelash6.github.io/FasTUBE/badge/";
+/// Where the website serves the icons' badges (`site/badge`).
+const BADGE_BASE: &str = "https://grapedjuice.github.io/ytm-rs/badge/";
 
 pub fn get(id: &str) -> &'static Variant {
     ALL.iter().find(|v| v.id == id).unwrap_or(&ALL[0])
 }
 
-/// The FasTUBE mark (the FT monogram) as a texture, uploaded once per context: the
-/// sidebar's logo draws from it instead of the old hand-painted circle.
-pub fn mark_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::unique("fastube-mark");
-    if let Some(tex) = ctx.data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
-        return tex;
-    }
-    let img = image::load_from_memory(include_bytes!("../assets/icon/icon.png"))
-        .expect("the bundled mark decodes")
-        .to_rgba8();
-    let size = [img.width() as usize, img.height() as usize];
-    let tex = ctx.load_texture(
-        "fastube-mark",
-        egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()),
-        egui::TextureOptions::LINEAR,
-    );
-    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
-    tex
-}
-
 impl Variant {
+    pub fn name(&self) -> &'static str {
+        (self.label)()
+    }
+
     pub fn badge_url(&self) -> String {
         format!("{BADGE_BASE}{}.png", self.id)
     }
@@ -113,14 +97,52 @@ impl Variant {
         })
     }
 
+    /// The window icon at its full size. On macOS the Dock fits the whole canvas into its tile,
+    /// so the artwork is shrunk to match the icons around it.
     pub fn icon_data(&self) -> Option<egui::IconData> {
-        let img = self.rgba(256)?;
+        let img = self.rgba(ICON_CANVAS)?;
+        let img = if cfg!(target_os = "macos") {
+            inset(&img, self.dock_body())
+        } else {
+            img
+        };
         Some(egui::IconData {
             width: img.width(),
             height: img.height(),
             rgba: img.into_raw(),
         })
     }
+
+    /// Side, in px of the 256 px canvas, of the square the artwork is shrunk to for the Dock.
+    fn dock_body(&self) -> u32 {
+        if self.id == CLASSIC {
+            CLASSIC_BODY
+        } else {
+            DOCK_BODY
+        }
+    }
+}
+
+const ICON_CANVAS: u32 = 256;
+/// Apple's icon grid puts the body at about 80% of the canvas (824 of 1024 px); the other icons
+/// are full-bleed squares, so they shrink to this.
+const DOCK_BODY: u32 = 208;
+/// The classic logo is already padded inside its canvas and wider than tall (about 242 px of 256
+/// wide), so it shrinks by 0.85 to land at the same visible width as the others.
+const CLASSIC_BODY: u32 = 218;
+
+/// `img` shrunk to `body` px square and centered on a transparent canvas of its own size.
+fn inset(img: &image::RgbaImage, body: u32) -> image::RgbaImage {
+    let (w, h) = img.dimensions();
+    let small = image::imageops::resize(img, body, body, image::imageops::FilterType::Lanczos3);
+    let mut canvas = image::RgbaImage::new(w, h);
+    image::imageops::replace(
+        &mut canvas,
+        &small,
+        i64::from((w - body) / 2),
+        i64::from((h - body) / 2),
+    );
+    canvas
 }
 
 /// (width, PNG bytes) of each entry. A width byte of 0 means 256.
@@ -517,8 +539,8 @@ mod shortcuts {
             let (user, common) = (dir.join("user"), dir.join("common"));
             let (exe, icon) = (std::env::current_exe().unwrap(), dir.join("wave.ico"));
             std::fs::write(&icon, b"icon").unwrap();
-            let shared = common.join("fastube").join("fastube.lnk");
-            let own = user.join("fastube").join("fastube.lnk");
+            let shared = common.join("ytm-rs").join("ytm-rs.lnk");
+            let own = user.join("ytm-rs").join("ytm-rs.lnk");
             make_link(&shared, &exe);
 
             let mut changed = Vec::new();
@@ -547,8 +569,8 @@ mod shortcuts {
             let other = dir.join("other.ico");
             std::fs::write(&icon, b"icon").unwrap();
             std::fs::write(&other, b"not this exe").unwrap();
-            let own = user.join("fastube").join("fastube.lnk");
-            make_link(&common.join("fastube").join("fastube.lnk"), &exe);
+            let own = user.join("ytm-rs").join("ytm-rs.lnk");
+            make_link(&common.join("ytm-rs").join("ytm-rs.lnk"), &exe);
             make_link(&own, &other);
 
             let mut changed = Vec::new();
@@ -566,7 +588,58 @@ mod shortcuts {
     pub use super::desktop::sync;
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
+/// macOS: once the app quits, the Dock shows the icon of its `.app` bundle, so the chosen
+/// icon goes on the bundle as a custom icon (Classic takes it away). An update puts a new
+/// bundle in place without it, so this also runs at launch.
+#[cfg(target_os = "macos")]
+mod shortcuts {
+    use std::path::Path;
+
+    use super::Variant;
+
+    /// Finder's file for a folder's custom icon; the bundle has it while one is set.
+    const CUSTOM_ICON: &str = "Icon\r";
+    /// In the data dir: the icon last put on the bundle, so a launch doesn't set it again.
+    const MARK: &str = "bundle_icon";
+
+    /// How many bundles were changed (0 or 1).
+    pub fn sync(v: &Variant, data_dir: &Path) -> anyhow::Result<usize> {
+        let exe = std::env::current_exe()?;
+        // Not from a bundle: a development build.
+        let Some(bundle) = crate::update::bundle_of(&exe) else {
+            return Ok(0);
+        };
+        let has_custom = bundle.join(CUSTOM_ICON).exists();
+        let mark = data_dir.join(MARK);
+        if v.id == super::CLASSIC {
+            if !has_custom {
+                return Ok(0);
+            }
+            anyhow::ensure!(
+                crate::dock_icon::set_bundle(None, bundle),
+                "macOS kept the custom icon of {}",
+                bundle.display()
+            );
+            let _ = std::fs::remove_file(&mark);
+            return Ok(1);
+        }
+        if has_custom && std::fs::read_to_string(&mark).is_ok_and(|m| m == v.id) {
+            return Ok(0);
+        }
+        let icon = v
+            .icon_data()
+            .ok_or_else(|| anyhow::anyhow!("no pixels for icon {}", v.id))?;
+        anyhow::ensure!(
+            crate::dock_icon::set_bundle(Some(&icon), bundle),
+            "macOS didn't set the icon of {}",
+            bundle.display()
+        );
+        std::fs::write(&mark, v.id)?;
+        Ok(1)
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 mod shortcuts {
     pub fn sync(_: &super::Variant, _: &std::path::Path) -> anyhow::Result<usize> {
         Ok(0)
@@ -576,18 +649,19 @@ mod shortcuts {
 /// Linux: GNOME and KDE show the icon of the app's .desktop file, not the window's
 /// (a Wayland window has none), so the chosen icon goes there (#146): into the user's
 /// own ytm-rs.desktop, install.sh's, or else a copy of the system's (the .deb's, the
-/// Arch package's) that goes again for Classic. Only an entry that launches this exe.
+/// .rpm's, the Arch package's) that goes again for Classic. Only an entry that launches
+/// this exe.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 mod desktop {
     use std::path::{Path, PathBuf};
 
     use super::Variant;
 
-    const FILE: &str = "fastube.desktop";
+    const FILE: &str = "ytm-rs.desktop";
     /// The icon the entry comes with: the theme's ytm-rs, the classic one.
-    const CLASSIC_ICON: &str = "fastube";
+    const CLASSIC_ICON: &str = "ytm-rs";
     /// Marks a copy of the system's entry as ours, so Classic removes it again.
-    const COPY: &str = "X-fastube-Icon-Copy=true";
+    const COPY: &str = "X-ytm-rs-Icon-Copy=true";
 
     /// How many entries were changed (0 or 1).
     pub fn sync(v: &Variant, data_dir: &Path) -> anyhow::Result<usize> {
@@ -615,7 +689,7 @@ mod desktop {
         let apps = data_home.join("applications");
         let changed = sync_at(icon.as_deref(), &apps, &system, &std::env::current_exe()?)?;
         if changed {
-            // GLib finds the `fastube://` handler in the MIME cache of the entry's own
+            // GLib finds the `ytm-rs://` handler in the MIME cache of the entry's own
             // folder, and a copy here hides the system's entry along with its cache line.
             let _ = std::process::Command::new("update-desktop-database")
                 .arg("-q")
@@ -761,7 +835,7 @@ mod desktop {
     mod tests {
         use super::*;
 
-        const ENTRY: &str = "[Desktop Entry]\nType=Application\nName=FasTUBE\nExec=EXE\nIcon=fastube\nStartupWMClass=fastube\nMimeType=x-scheme-handler/fastube;\n\n[Desktop Action x]\nIcon=other\n";
+        const ENTRY: &str = "[Desktop Entry]\nType=Application\nName=YT Music\nExec=EXE\nIcon=ytm-rs\nStartupWMClass=ytm-rs\nMimeType=x-scheme-handler/ytm-rs;\n\n[Desktop Action x]\nIcon=other\n";
 
         fn scratch(name: &str) -> PathBuf {
             let dir =
@@ -788,7 +862,7 @@ mod desktop {
             assert_eq!(icon_line(&f), "Icon=/d/icons/wave.png");
             assert!(is_copy(&f) && f.ends_with("[Desktop Action x]\nIcon=other\n"));
             // Back again: as it was.
-            assert_eq!(with_icon(&f, "fastube", false), ENTRY);
+            assert_eq!(with_icon(&f, "ytm-rs", false), ENTRY);
             assert_eq!(
                 icon_line(&with_icon("[Desktop Entry]\nName=x\n", "a.png", false)),
                 "Icon=a.png"
@@ -895,5 +969,77 @@ mod tests {
         assert_eq!(w(v.png(50)), 64);
         assert_eq!(w(v.png(300)), 256);
         assert_eq!(get("nonsense").id, CLASSIC);
+    }
+
+    /// Width of the part of `img` that isn't transparent.
+    fn visible_width(img: &image::RgbaImage) -> u32 {
+        let xs = || {
+            img.enumerate_pixels()
+                .filter(|(_, _, p)| p[3] > 8)
+                .map(|(x, _, _)| x)
+        };
+        xs().max().unwrap_or(0) + 1 - xs().min().unwrap_or(0)
+    }
+
+    #[test]
+    fn the_dock_inset_keeps_the_size_and_centers_the_art() {
+        let full = image::RgbaImage::from_pixel(256, 256, image::Rgba([200, 30, 30, 255]));
+        let out = inset(&full, DOCK_BODY);
+        assert_eq!(out.dimensions(), (256, 256));
+        for (x, y) in [(0, 0), (255, 0), (0, 255), (255, 255), (10, 128)] {
+            assert_eq!(out.get_pixel(x, y)[3], 0, "({x}, {y})");
+        }
+        assert_eq!(out.get_pixel(128, 128)[3], 255);
+        assert_eq!(visible_width(&out), DOCK_BODY);
+    }
+
+    #[test]
+    fn classic_and_the_others_are_about_as_wide_in_the_dock() {
+        let width = |id| visible_width(&inset(&get(id).rgba(256).unwrap(), get(id).dock_body()));
+        let (classic, official) = (width(CLASSIC), width("official"));
+        assert!(
+            classic.abs_diff(official) <= 8,
+            "classic {classic}, official {official}"
+        );
+    }
+
+    const MACOS_ICON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/icon/icon-macos.png");
+
+    fn macos_icon() -> image::RgbaImage {
+        inset(&get(CLASSIC).rgba(ICON_CANVAS).unwrap(), CLASSIC_BODY)
+    }
+
+    /// The app bundle's icon (macos/bundle.sh) is the classic icon shrunk for the Dock, drawn
+    /// ahead of time because `sips` can't be trusted to pad with transparency.
+    #[test]
+    fn the_bundle_icon_is_the_classic_icon_inset_for_the_dock() {
+        const REGENERATE: &str =
+            "run `cargo test --locked -- --ignored regenerate_the_bundle_icon`";
+        let made = image::open(MACOS_ICON)
+            .unwrap_or_else(|e| panic!("assets/icon/icon-macos.png: {e}; {REGENERATE}"))
+            .into_rgba8();
+        let want = macos_icon();
+        assert_eq!(
+            made.dimensions(),
+            want.dimensions(),
+            "assets/icon/icon-macos.png is out of date; {REGENERATE}"
+        );
+        // Off by one at most: the resize's sine comes from the platform's libm, which can differ by an ulp.
+        let off = made
+            .enumerate_pixels()
+            .zip(want.pixels())
+            .find(|((_, _, a), b)| a.0.iter().zip(b.0).any(|(a, b)| a.abs_diff(b) > 1));
+        if let Some(((x, y, a), b)) = off {
+            panic!(
+                "assets/icon/icon-macos.png is out of date at ({x}, {y}): {:?} against {:?}; {REGENERATE}",
+                a.0, b.0
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "rewrites assets/icon/icon-macos.png"]
+    fn regenerate_the_bundle_icon() {
+        macos_icon().save(MACOS_ICON).unwrap();
     }
 }

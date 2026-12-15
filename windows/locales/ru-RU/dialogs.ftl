@@ -9,6 +9,7 @@ dialog-delete-upload-title = Удалить загруженный трек?
 dialog-delete-upload = Удалить загруженный трек
 dialog-name = Название
 dialog-my-playlist = Мой плейлист
+dialog-search-playlists = Поиск по плейлистам
 dialog-private-desc = Приватный · виден только вам
 dialog-playlist-name = Название плейлиста
 dialog-description = Описание
@@ -31,9 +32,34 @@ dialog-invite-instructions = Отправьте ссылку тем, кого х
 dialog-invites-off = Новые участники не могут присоединиться. Чтобы получить ссылку, разрешите новых участников.
 dialog-collaborators = Участники
 dialog-no-collaborators = Пока никто не присоединился.
+dialog-no-credits = У YouTube Music нет сведений об авторах для этого. Они есть только у треков, не у видео.
+dialog-credits-failed = Не удалось загрузить сведения об авторах.
 dialog-delete-playlist-body = Плейлист «{ $title }» будет удалён из вашей медиатеки YouTube Music. Это действие нельзя отменить.
 dialog-delete-upload-body = Трек «{ $title }» будет удалён из ваших загрузок на YouTube Music. Это действие нельзя отменить.
 dialog-download-count = Скачать ({ $count })
 dialog-edit-playlist = Изменить плейлист
+dialog-picture = Изображение
+dialog-change-picture = Изменить изображение
+dialog-remove-picture = Удалить
 dialog-download-body = Осталось скачать: { $count }. Загрузка идёт в фоне, начиная с текущего трека.
 dialog-download-collection-body = Осталось скачать из «{ $title }»: { $count }. Загрузка идёт в фоне, начиная с текущего трека.
+dialog-add-duplicates-title = Уже в плейлисте
+dialog-add-duplicates-some = Часть этих треков уже есть в «{ $title }». Добавить всё равно?
+dialog-add-duplicates-body =
+    { $count ->
+        [one] «{ $songs }» уже есть в «{ $title }». Добавить всё равно?
+        [few] { $more ->
+            [0] Эти { $count } трека уже есть в «{ $title }»: { $songs }. Добавить всё равно?
+           *[other] Эти { $count } трека уже есть в «{ $title }»: { $songs } и ещё { $more }. Добавить всё равно?
+        }
+        [many] { $more ->
+            [0] Эти { $count } треков уже есть в «{ $title }»: { $songs }. Добавить всё равно?
+           *[other] Эти { $count } треков уже есть в «{ $title }»: { $songs } и ещё { $more }. Добавить всё равно?
+        }
+       *[other] { $more ->
+            [0] Эти { $count } трека уже есть в «{ $title }»: { $songs }. Добавить всё равно?
+           *[other] Эти { $count } трека уже есть в «{ $title }»: { $songs } и ещё { $more }. Добавить всё равно?
+        }
+    }
+dialog-add-anyway = Добавить всё равно
+dialog-skip-duplicates = Пропустить дубликаты

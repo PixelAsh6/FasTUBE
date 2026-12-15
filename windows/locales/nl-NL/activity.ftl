@@ -4,9 +4,16 @@ status-link-copied = Link gekopieerd
 status-starting-playback = Afspelen starten…
 status-playing-next = Speelt hierna
 status-added-queue = Toegevoegd aan wachtrij
+# In the system's list of what keeps the computer awake, while music plays.
+status-keeping-awake = Muziek afspelen
 status-removed-queue = Uit wachtrij verwijderd
 status-cleared-queue = Wachtrij gewist
 status-removed-playlist = Uit afspeellijst verwijderd
+status-not-added-duplicates =
+    { $count ->
+        [one] Niet toegevoegd: staat al in ‘{ $title }’
+       *[other] Niets toegevoegd: een deel van deze nummers staat al in ‘{ $title }’
+    }
 status-playlist-deleted = Afspeellijst verwijderd
 status-added-liked = Toegevoegd aan gelikete nummers
 status-sign-in-like = Log in om nummers te liken
@@ -21,6 +28,7 @@ status-uploading = Nummers uploaden: { $count }…
 status-liking = Nummers liken: { $count }…
 status-downloading = ‘{ $title }’ downloaden
 status-downloaded = ‘{ $title }’ gedownload
+status-deleted = ‘{ $title }’ verwijderd
 status-playlist-loading = Deze afspeellijst wordt nog geladen. Probeer het zo opnieuw.
 status-playlist-reload = YouTube Music gaf de posities van de nummers niet door. Herlaad de afspeellijst en probeer het opnieuw.
 status-queue-changed = De wachtrij is veranderd. Ongedaan maken kan niet meer.

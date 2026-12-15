@@ -110,6 +110,22 @@ pub struct Updater {
 /// nightly builds are made anymore; kept so a leftover one still updates onto stable.
 const NIGHTLY: &str = "-nightly.";
 
+/// The fork updates from its own stable releases only: upstream's nightly channel is
+/// answered with "not a nightly", so the shared settings UI compiles and stays stable.
+pub fn launch_nightly(
+    _saved: Option<&str>,
+    _last_version: Option<&str>,
+    _current_version: &str,
+    _flatpak: bool,
+) -> bool {
+    false
+}
+
+pub fn appimage() -> bool {
+    false
+}
+
+
 /// The version this was built as.
 pub fn build_version() -> String {
     env!("CARGO_PKG_VERSION").to_owned()
@@ -230,7 +246,7 @@ pub fn other_copy() -> Option<(&'static str, &'static str)> {
 }
 
 /// The `.app` bundle a binary is in (`X.app/Contents/MacOS/fastube`).
-fn bundle_of(exe: &Path) -> Option<&Path> {
+pub fn bundle_of(exe: &Path) -> Option<&Path> {
     exe.ancestors()
         .nth(3)
         .filter(|a| a.extension().is_some_and(|x| x == "app"))

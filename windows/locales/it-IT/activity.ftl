@@ -4,9 +4,16 @@ status-link-copied = Link copiato
 status-starting-playback = Avvio della riproduzione…
 status-playing-next = Sarà riprodotto dopo
 status-added-queue = Aggiunto alla coda
+# In the system's list of what keeps the computer awake, while music plays.
+status-keeping-awake = Riproduzione musicale
 status-removed-queue = Rimosso dalla coda
 status-cleared-queue = Coda svuotata
 status-removed-playlist = Rimosso dalla playlist
+status-not-added-duplicates =
+    { $count ->
+        [one] Non aggiunto: è già in «{ $title }»
+       *[other] Niente aggiunto: alcuni di questi brani sono già in «{ $title }»
+    }
 status-playlist-deleted = Playlist eliminata
 status-added-liked = Aggiunto ai brani che ti piacciono
 status-sign-in-like = Accedi per mettere «Mi piace»
@@ -21,6 +28,7 @@ status-uploading = Caricamento brani: { $count }…
 status-liking = Aggiunta di «Mi piace»: { $count }…
 status-downloading = Download di «{ $title }»
 status-downloaded = «{ $title }» scaricato
+status-deleted = “{ $title }” eliminato
 status-playlist-loading = La playlist si sta ancora caricando. Riprova tra poco.
 status-playlist-reload = YouTube Music non ha indicato la posizione dei brani. Ricarica la playlist e riprova.
 status-queue-changed = La coda è cambiata. L’operazione non si può annullare.

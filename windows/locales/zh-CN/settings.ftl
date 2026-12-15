@@ -15,14 +15,29 @@ settings-account = 账号
 settings-general = 常规
 settings-keyboard-shortcuts = 键盘快捷键
 settings-about = 关于
+settings-content-and-ratings = 内容与分级
+settings-advanced = 高级
+# The headings the categories are grouped under, down the side.
+settings-group-listening = 收听
+settings-group-look = 外观
+settings-group-accounts = 账号
+settings-group-app = 应用
+# Above the settings a search finds, where a category's name goes otherwise.
+settings-search-results = 搜索结果
+# Sections: what's shown (Content & ratings), and light or dark and the accent (Themes).
+settings-content = 内容
+settings-colours = 颜色
 settings-no-match = 没有与“{ $query }”匹配的设置
 settings-title = 设置
 settings-search-box = 搜索设置
 settings-clear = 清除
+# A button above the settings, there while one changed here waits for the next start.
+settings-restart-to-apply = 重启后应用
 
 ## Account
 
 settings-signed-in-desc = 使用 Google 登录。您的主页、图书馆和点赞都来自此帐户。在 Windows 凭证管理器中加密保存。
+settings-signed-in-desc-system = 使用 Google 登录。您的主页、图书馆和点赞都来自此帐户。保存在系统密钥环中；如果用不了，就保存在只有你能读取的文件里。
 settings-sign-out = 退出
 settings-channel = 频道
 settings-channel-desc = 您的 Google 帐户及其管理的每个 YouTube 频道都有自己的库、喜欢、历史记录和推荐。
@@ -39,6 +54,23 @@ settings-switching = 切换…
 
 settings-autoplay = 自动播放
 settings-autoplay-desc = 当队列结束时继续播放类似的歌曲。
+settings-pick-up-queue = 从其他设备接续队列
+settings-pick-up-queue-desc = 当此处没有播放时，将您在手机或其他地方上次播放的队列以暂停状态取回。需要 Premium。
+settings-resume-on-open = 打开应用时继续播放
+settings-resume-on-open-desc = 从上次停下的地方继续播放最后一首歌，应用在登录时从托盘启动时也一样。
+settings-smart-shuffle = 智能随机播放
+settings-smart-shuffle-desc = 随机播放时，会混入与当前歌曲相近的歌，每三首之后一首。关闭随机播放后，这些歌会去掉。
+settings-gapless-playback = 无缝播放
+settings-gapless-playback-desc = 连续播放歌曲，中间不停顿，适合本就连在一起的专辑和现场录音。
+settings-crossfade-songs = 淡入淡出歌曲
+settings-crossfade-songs-desc = 将每首歌曲的结尾融合到下一首歌曲的开头。
+settings-crossfade-length = 淡入淡出长度
+settings-crossfade-when-skipping = 跳过时交叉淡入淡出
+settings-crossfade-when-skipping-desc = 当您向前跳时，也会淡入下一首歌曲。返回或选择一首歌曲仍然会立即切换。
+settings-skip-silence = 跳过结尾的静音
+settings-skip-silence-desc = 歌曲在后半段安静几秒时，就接着放下一首。会跳过很长的静音结尾，以及后面的隐藏曲目。
+settings-keep-screen-on = 播放音乐时保持屏幕常亮
+settings-keep-screen-on-desc = 播放歌曲时，应用会像播放音乐视频一样请求系统保持屏幕常亮。无论是否开启，播放音乐都会请求电脑不要进入睡眠。
 settings-hide-explicit-songs = 隐藏露骨歌曲
 settings-hide-explicit-songs-desc = 将标记为 E 的歌曲保留在列表、搜索、队列和自动播放之外。那些已经玩完了。
 settings-show-podcasts = 显示播客
@@ -57,6 +89,8 @@ settings-ratings-list-icons = 歌曲列表中的评级图标
 settings-ratings-list-icons-desc = 在持续时间旁边显示评分。将鼠标悬停在未评级的歌曲上即可显示其“赞”按钮。
 settings-ratings-dim-disliked = 昏暗不喜欢的歌曲
 settings-ratings-dim-disliked-desc = 在歌曲列表中以柔和的颜色显示不喜欢的歌曲。
+settings-ratings-skip-disliked = 不喜欢跳到下一首
+settings-ratings-skip-disliked-desc = YouTube Music确认不喜欢后前进。 Listen中的嘉宾一起跟随主持人的播放。
 settings-ratings-dislike-notices = 不喜欢通知
 settings-ratings-dislike-notices-desc = 保存或删除不喜欢的内容时显示消息。
 settings-ratings-unlike-notices = 喜欢删除通知
@@ -71,15 +105,31 @@ settings-sound = 声音
 settings-volume-normalization = 音量标准化
 settings-logarithmic-volume = 对数体积
 settings-logarithmic-volume-desc = 将音量滑块放置在耳朵听到响度的位置，这样安静的水平就不会被挤压到前几个像素中。
+settings-fade-when-pausing = 暂停时淡出音量
+settings-fade-when-pausing-desc = 暂停时在 0.2 秒内逐渐降低音量，继续播放时恢复音量。关闭后会立即暂停和继续播放。
 settings-high-quality-audio = 高品质音频
 settings-high-quality-audio-desc = 对于 YouTube Premium 帐户，速度为 256 kbps，而不是 128 kbps。从下一首歌曲开始应用。
-settings-output-device = 输出设备
-settings-output-device-desc = 音乐播放的地方。未连接的选定设备将保留 Windows 的默认设置，直到它返回为止。
+settings-output-device = 播放到
+settings-output-device-desc = 音乐在哪里播放：这台电脑的扬声器或耳机，或你网络上的音箱（需打开 在你的网络上寻找音箱）。选中的不在时，在它回来之前使用 Windows 默认设备。
+settings-output-device-desc-system = 音乐在哪里播放：这台电脑的扬声器或耳机，或你网络上的音箱（需打开 在你的网络上寻找音箱）。选中的不在时，在它回来之前使用系统默认设备。
+settings-this-computer = 这台电脑
+settings-on-your-network = 在你的网络上
+settings-playing-on = 正在 { $name } 上播放
+# The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
+settings-play-on-picked = 播放设备：{ $name }
+settings-connecting-to = 正在连接到 { $name }…
+settings-couldnt-play-on = 无法在 { $name } 上播放：改在这台电脑上播放
 settings-windows-default = Windows 默认
+settings-system-default = 系统默认
 settings-not-connected = { $name }（未连接）
 settings-normalization-off-desc = 歌曲播放时的声音与制作时一样大声。 “正常”使它们全部达到同一水平，而“安静”则使它们达到相同的较低水平。
 settings-normalization-normal-desc = 歌曲以相同的音量播放：大声的歌曲被调低，如 YouTube Music，而安静的歌曲则调高 6 dB。
 settings-normalization-quiet-desc = 歌曲以相同的较低音量播放：大声的歌曲进一步降低，因此安静的歌曲很少需要调高。
+# After the level's description, while a song plays: what normalization does to it. { $db } is a number of decibels, such as 3.2.
+settings-normalization-song-no-figure = 此歌曲：YouTube 未提供响度数据，将按原样播放。
+settings-normalization-song-level = 此歌曲：已处于目标音量。
+settings-normalization-song-up = 此歌曲：已提高 { $db } dB。
+settings-normalization-song-down = 此歌曲：已降低 { $db } dB。
 settings-headphone-crossfeed = 耳机交叉馈送
 settings-headphone-crossfeed-desc = 让每只耳朵都能听到另一侧的一点低音，例如来自您前面的扬声器的低音，这样通过耳机将很难移至一侧的歌曲更容易被耳朵听到。
 settings-mono-audio = 单声道音频
@@ -95,17 +145,38 @@ settings-equalizer-desc = 将声音塑造为从深沉的低音到高音。只有
 settings-preset = 预设
 settings-custom = 自定义
 settings-equalizer-preset = 均衡器预设
+# The equalizer's presets.
+settings-eq-flat = 平直
+settings-eq-bass-boost = 低音增强
+settings-eq-treble-boost = 高音增强
+settings-eq-vocal = 人声
+settings-eq-rock = 摇滚
+settings-eq-pop = 流行
+settings-eq-electronic = 电子
+settings-eq-acoustic = 原声
+settings-eq-classical = 古典
+settings-eq-late-night = 深夜
 # Not shown: words a search in Settings finds the equalizer by.
 settings-equalizer-search-words = 均衡器频段低音中高音频率
 settings-prevent-clipping = 防止削波
 settings-prevent-clipping-desc = 将所有声音调低到乐队增强的程度，这样大声的歌曲就不太可能发出噼啪声。
 settings-0-db = 0 分贝
 
-## Playback speed
+## Speed and effects
 
-settings-playback-speed = 播放速度
-settings-playback-speed-desc = 也可以通过播放器栏中的按钮更快或更慢地播放歌曲。更快的声音更高，更慢的声音更低，就像唱片一样。歌词停留在时间上。每次FasTUBE启动时返回1×。
+settings-playback-speed = 速度与效果
+settings-playback-speed-desc = 加快、放慢、变调或加入混响播放歌曲，也可通过播放栏中的按钮调整。歌词保持同步。每次启动 FasTUBE 时恢复正常。
 settings-speed = 速度
+settings-keep-pitch = 保持音高
+settings-keep-pitch-desc = 加快或放慢，但不会变高或变低。关闭后，音高会随速度变化，像唱片一样。
+settings-transpose = 变调
+settings-transpose-desc = 在保持相同速度的情况下按半音升高或降低音调。12 为一个八度。
+settings-reverb = 混响
+settings-reverb-desc = 歌曲听起来像在房间或大厅中演奏。只有您能听到：下载文件不会包含该效果。
+settings-reverb-room-size = 空间大小
+settings-reverb-room = 房间
+settings-reverb-hall = 大厅
+settings-reverb-big-hall = 大礼堂
 settings-playback-speed-jam-note = 当你陷入困境时恢复正常，这样每个人都会听到同一首歌。
 
 ## Music videos
@@ -133,10 +204,23 @@ settings-romanization-desc = 日语、韩语、中文、西里尔字母和其他
 settings-translation = 翻译
 settings-translation-desc = 优先使用歌词自带的译文。否则由 Unison 翻译，失败时使用 Google。
 settings-translate-into = 翻译语言
+settings-lyrics-look = 歌词样式
+settings-lyrics-look-desc = 使用其他主题的歌词，例如 Spicy，应用的其余部分仍用你的主题。
 settings-text-size = 文字大小
 settings-text-size-desc = 放大或缩小歌词。在主题本身的大小之上工作。
 settings-larger = 更大
 settings-smaller = 较小
+settings-line-weight = 字重
+settings-line-weight-desc = 歌词有多粗，用来代替主题自己的字重。
+settings-theme-default = 主题默认
+settings-weight-light = 细
+settings-weight-regular = 常规
+settings-weight-medium = 中等
+settings-weight-semibold = 半粗
+settings-weight-bold = 粗体
+settings-weight-extra-bold = 特粗
+settings-translation-size = 译文大小
+settings-translation-size-desc = 把歌词旁边的译文和罗马音放大或缩小。100% 是主题自己的大小。
 settings-quick-line-changes = 快速切换歌词行
 settings-quick-line-changes-desc = 下一行快速卡入到位，Better Lyrics 方式。关闭后，每个主题都按照自己的节奏移动。
 settings-lyrics-full-frame-rate = 屏幕刷新率下的歌词
@@ -156,6 +240,7 @@ settings-earlier = 早些时候
 
 ## Lyrics sources
 
+settings-netease-source-desc = 按歌名、艺人和时长在网易云音乐上查找歌曲。对中文歌曲表现出色，通常还提供中文翻译和罗马音。
 settings-lyrics-sources = 歌词来源
 settings-lyrics-sources-note = 按此顺序尝试。关闭其中一项即可跳过它；歌词下方的工具栏会为单首歌曲选择不同的歌词。
 settings-lower = 降低
@@ -176,15 +261,33 @@ settings-accent-coloured-controls = 强调色控件
 settings-accent-coloured-controls-desc = 播放按钮和音量滑块采用强调色，就像进度线一样。
 settings-always-show-seek-knob = 始终显示搜索旋钮
 settings-always-show-seek-knob-desc = 进度线上的旋钮保持向上状态，不仅是当您指向它时，在有进度线上的主题中也是如此。
+settings-centered-search-bar = 居中搜索栏
+settings-centered-search-bar-desc = 将搜索框置于顶部栏中央，而不是导航按钮旁边。
 settings-animated-background = 动画背景
 settings-animated-background-desc = 专辑艺术在背景移动的主题中慢慢地漂移到一切后面。
+settings-background-speed = 背景速度
+settings-background-speed-desc = 在背景会动的主题里，背景漂移有多快。100% 是主题自己的速度。
+settings-faster = 更快
+settings-slower = 更慢
+settings-background-brightness = 背景亮度
+settings-background-brightness-desc = 让正在播放和各页面后面的封面更亮或更暗。100% 是主题自己的亮度。
+settings-brighter = 更亮
+settings-darker = 更暗
+settings-animation-speed = 动画速度
+settings-animation-speed-desc = 页面、菜单和面板移动及淡入的速度。歌词仍与歌曲保持同步。100% 为主题默认速度。
+settings-smooth-scrolling = 平滑滚动
+settings-smooth-scrolling-desc = 鼠标滚轮每一格平滑滑动。关闭后每格立即滚动。触控板在两种情况下滚动方式相同。
 settings-flat-background = 纯色背景
 settings-flat-background-desc = 页面和正在播放后面只用一种颜色，没有专辑封面，也没有渐变。
 settings-flat-background-colour = 背景颜色
 settings-frosted-glass = 磨砂玻璃
 settings-frosted-glass-desc = 在使用菜单和浮动栏的主题中，菜单和浮动栏会模糊其后面的内容。关闭，它们更坚固一些。
+settings-classic-title-bar = 经典标题栏
+settings-classic-title-bar-desc = 窗口按钮恢复成 2.0.2 之前的样子：方块排在右上角，而不是嵌在凹槽里。正在播放的按钮和账号按钮回到它们旁边。
 settings-pulse-with-the-music = 与音乐一起脉动
 settings-pulse-with-the-music-desc = 在背景移动的主题中，背景随着节拍而膨胀。
+settings-visualizer = 可视化
+settings-visualizer-desc = 正在播放底部的条形会随音乐起伏，使用强调色。
 settings-dim-bright-covers = 昏暗明亮的封面
 settings-dim-bright-covers-desc = 当专辑封面明亮时使背景变暗，以便其上的歌词和标题易于阅读。深色封面保持原样。
 settings-font = 字体
@@ -207,9 +310,20 @@ settings-pill-mini-player-desc = 实验性的。一个小药丸，当您指向�
 settings-pill-mini-player-desc-needs-opengl = 实验性的。一个小药丸，当您指向它时就会显示其控件。需要 OpenGL，而不是 Vulkan。
 settings-mini-player = 迷你播放器
 settings-pill-mini-player = 药丸迷你播放器
+settings-mini-autohide = 自动隐藏控件
+settings-mini-autohide-desc = 歌词模式下，顶栏和播放控件滑开，只留下歌词。指向迷你播放器时它们会回来。
+settings-mini-pill-extended = 歌词模式下保持药丸展开
+settings-mini-pill-extended-desc = 显示歌词时，迷你播放器保持悬停时的宽度，一行有更多空间。指向它仍会显示控件。
+settings-mini-cover-bg = 封面背景
+settings-mini-cover-bg-desc = 歌曲封面铺满迷你播放器卡片，在歌词和控件后面变暗。
+settings-mini-cover-blur = 封面模糊指数
+settings-mini-cover-opacity = 封面不透明度
 settings-keep-on-top = 保持领先
 settings-keep-on-top-desc = 迷你播放器位于其他窗口之上。
 settings-pill-mini-player-restart-desc = 迷你玩家从下一次开始就会改变风格。
+settings-keep-on-top-wayland = 在 Wayland 上保持在最前
+settings-keep-on-top-wayland-desc = Wayland 不允许应用把窗口保持在其他窗口之上，所以应用会通过 XWayland 打开。那里的触控板滚动不会惯性滑动，分数缩放时文字可能更糊。
+settings-keep-on-top-wayland-restart-desc = 窗口从下次启动起改变。
 
 ## App icon
 
@@ -219,6 +333,15 @@ settings-app-icon = 应用程序图标
 settings-preview = 预览
 settings-preview-desc = 它在任务栏和托盘中的外观。
 settings-app-icon-named = 应用程序图标：{ $name }
+# The app icons' names. "YT Music" and "Fluent" stay as they are.
+settings-app-icon-classic = 经典
+settings-app-icon-smile-ring = 微笑圆环
+settings-app-icon-rust-gear = Rust 齿轮
+settings-app-icon-waveform = 波形
+settings-app-icon-record = 唱片
+settings-app-icon-lit-line = 光轨
+settings-app-icon-duet = 二重奏
+settings-app-icon-warp = 跃迁
 
 ## Connections
 
@@ -226,14 +349,31 @@ settings-stream-deck = Stream Deck
 settings-stream-deck-desc = 让这台计算机上的 Stream Deck 插件控制播放。
 settings-lastfm-connected = 将您所玩的内容记录到 { $name } 的个人资料中。
 settings-lastfm-allow = 允许在浏览器中打开的 Last.fm 页面上使用 FasTUBE。
+# After "Last.fm: ", when signing in wasn't allowed on that page in time.
+settings-lastfm-not-allowed = Last.fm 未在规定时间内获得授权
 settings-lastfm-desc = 将您播放的内容记录到您的 Last.fm 个人资料中。
+# When this copy of ytm-rs was built without a Last.fm API key, as builds from source are.
+settings-lastfm-unavailable = 此 FasTUBE 构建中无法使用 Last.fm。
+# A notice when Last.fm no longer accepts the saved sign-in, for example after an update.
+settings-lastfm-signed-out = Last.fm 已将您退出登录。请在设置中重新连接以继续记录听歌记录。
 settings-disconnect = 断开连接
 settings-connect = 连接
 settings-listenbrainz-connected = 正在将您播放的内容发送到 { $name } 的个人资料。
+# When connected to a server other than listenbrainz.org. { $server } is its host name, such as "music.example.com".
+settings-listenbrainz-connected-server = 正在将您播放的内容发送到 { $server } 上 { $name } 的个人资料。
 settings-listenbrainz-desc = 将您玩的内容发送到您的 ListenBrainz 个人资料。
 settings-user-token = 用户令牌
 settings-listenbrainz-token-hint = 粘贴您的 ListenBrainz 用户令牌
 settings-listenbrainz-token-link = 在 Listenbrainz.org 上获取您的令牌
+# After "ListenBrainz: ", when Connect is pressed.
+settings-listenbrainz-token-missing = 请先粘贴您的用户令牌
+settings-listenbrainz-token-refused = ListenBrainz 未接受该令牌
+settings-listenbrainz-server = 服务器
+settings-listenbrainz-server-hint = ListenBrainz 可留空，或粘贴其他服务器的 API 地址
+# After "ListenBrainz: ", when the Server field isn't a web address.
+settings-listenbrainz-server-invalid = 服务器应为网址，例如 https://music.example.com/apis/listenbrainz/1
+# After "ListenBrainz: ", when the Server address answers, but not as a ListenBrainz API.
+settings-listenbrainz-not-a-server = 该服务器地址未按 ListenBrainz API 方式响应
 
 ## Language
 
@@ -241,9 +381,15 @@ settings-listenbrainz-token-link = 在 Listenbrainz.org 上获取您的令牌
 settings-language-system = 跟随系统（{ $language }）
 settings-language = 语言
 settings-language-desc = 应用界面的语言。歌曲标题、名称和 YouTube Music 内容分区使用下方选择的歌曲信息语言。
-settings-restart-to-apply = 重启后应用
 settings-language-restart-desc = 下次打开应用时将使用新的语言。
-settings-restart-now = 立即重启
+
+## Song info: the language and country YouTube Music answers in. Separate from Language above.
+
+settings-song-info = 歌曲信息
+settings-song-info-language = 歌曲信息语言
+settings-song-info-language-desc = 歌曲标题、歌手和专辑名称以及 YouTube Music 内容分区的语言，取决于是否有相应翻译。
+settings-song-info-country = 排行榜和推荐的国家/地区
+settings-song-info-country-desc = 排行榜和推荐内容所面向的国家/地区。
 
 ## Window
 
@@ -254,6 +400,18 @@ settings-home = 首页
 settings-close-to-tray-desc-linux = 在托盘中保留图标。单击 × 隐藏窗口并保持音乐播放。图标的菜单可以将其恢复、隐藏或退出。单击系统媒体控件中的歌曲也会将其恢复，然后按 Ctrl+Q 退出。
 settings-close-to-tray-desc = 在托盘中保留图标。单击 × 隐藏窗口并保持音乐播放。单击该图标可将其恢复，或右键单击该图标可隐藏、显示或退出。
 settings-close-to-tray = 关闭时隐藏到系统托盘
+settings-autostart = 登录时打开
+settings-autostart-desc = 登录电脑时启动应用。选择“在托盘中”会同时开启“关闭到托盘”。
+settings-autostart-off = 关闭
+settings-autostart-window = 在窗口中
+settings-autostart-minimized = 最小化
+settings-autostart-tray = 在托盘中
+settings-autostart-failed = 无法更改开机启动设置：{ $error }
+settings-tray-click-plays = 点击托盘图标播放或暂停
+settings-tray-click-plays-desc = 单击图标后稍候片刻即可播放或暂停，而不会还原窗口。双击可还原窗口，无播放内容时单击也可还原。
+# Under Close to tray on Linux, when the tray icon can't work there. { $error } is what GTK said.
+settings-tray-no-gtk = 托盘图标需要 GTK，但无法启动（{ $error }）。
+settings-tray-no-appindicator = 托盘图标需要未安装的 AppIndicator 库：Debian 和 Ubuntu 上为 libayatana-appindicator3-1，Fedora 上为 libayatana-appindicator-gtk3（在 Bazzite、Silverblue 等原子系统上：rpm-ostree install libayatana-appindicator-gtk3，然后重启电脑），Arch 上为 libayatana-appindicator。
 settings-song-notifications-desc = 当窗口最小化时在托盘中或其他窗口后面开始播放新歌曲时，会在通知中显示其标题、艺术家和封面。
 settings-song-notifications-unavailable = 需要安装的应用程序：Windows 仅在“开始”菜单中显示来自应用程序的通知。
 settings-song-notifications = 歌曲通知
@@ -265,6 +423,9 @@ settings-collapse-sidebar = 折叠侧边栏
 settings-collapse-sidebar-desc = 对于狭窄的窗口，仅在侧边栏中显示图标。顶部的菜单按钮具有相同的作用。
 settings-draw-with = 用{ $api }抽奖
 settings-renderer-restart-desc = 应用程序从下次开始时使用新的渲染器进行绘制。
+settings-disable-rtss = 禁用 RTSS 悬浮窗
+settings-disable-rtss-desc = 阻止 RivaTuner Statistics Server 在此窗口上显示 FPS 和硬件监控悬浮窗。
+settings-rtss-restart-desc = RTSS 悬浮窗设置将在下次启动时生效。
 
 ## Downloads
 
@@ -273,11 +434,44 @@ settings-downloads-note = 从他们的菜单下载歌曲，或从他们的页面
 settings-download-folder = 下载文件夹
 settings-change = 改变
 settings-open = 打开
+settings-download-liked = 下载喜欢的歌曲
+settings-download-liked-desc = 你喜欢的歌会马上下载。打开此项时，以及每次启动应用时，尚未下载的喜欢的歌也会下载。仅在已登录时；每首大约 4 MB。
+settings-folder-per-list = 为每个专辑和播放列表单独创建文件夹
+settings-folder-per-list-desc = 从专辑或播放列表的页面或菜单下载时，会将歌曲保存在以其命名的文件夹中。已下载的歌曲保留在原位置。
+settings-file-lyrics = 歌词写入文件
+settings-file-lyrics-desc = 下载的歌曲会带上你看到的歌词，方便其他播放器使用。带时间的歌词存为 LRC。
+settings-file-lyrics-synced = 带时间轴
+settings-file-lyrics-plain = 仅歌词
+settings-file-lyrics-off = 无
+settings-file-format = 文件格式
+settings-file-format-desc = 用于今后下载的歌曲。AAC 几乎在哪都能播放。Opus 在同样大小下音质稍好，但有些播放器和设备无法播放。
+settings-file-format-aac = AAC (.m4a)
+settings-file-format-opus = Opus (.opus)
+settings-no-opus = 歌曲没有 Opus 时
+settings-no-opus-desc = 少数歌曲只有 AAC。
+settings-no-opus-aac = 保存为 AAC
+settings-no-opus-skip = 跳过
 
 ## Network
 
 settings-network = 网络
+settings-backup-stream = 歌曲停止时使用备用流
+settings-backup-stream-desc = 登录后，如果 YouTube 为验证你是否为机器人而停止播放歌曲（使用 VPN 时可能发生），则使用包含视频的流播放。会消耗更多流量。
+settings-local-network = 在你的网络上寻找音箱
+settings-local-network-desc = 在您的网络中查找 AirPlay 和 Chromecast 扬声器以在其上播放音乐。防火墙可能会询问一次是否允许此应用。
+settings-local-network-hint = 防火墙可能会询问是否放行此应用
+settings-airplay-searching = 正在寻找音箱…
+settings-speakers-searching-more = 正在继续寻找…
+settings-speakers-none = 没有找到音箱
+settings-backup-stream-prompt-title = 播放已停止
+settings-backup-stream-prompt-body = YouTube 为验证你是否为机器人而停止了这首歌。使用 VPN 时可能发生。备用流可以继续播放，但它包含视频，因此会消耗更多流量。
+settings-backup-stream-prompt-enable = 启用并重试
+settings-backup-stream-prompt-settings = 设置
+settings-backup-stream-prompt-dismiss = 暂不
 settings-proxy = 代理
+settings-proxy-use-system = 使用 Windows 设置
+settings-proxy-use-system-system = 使用系统设置
+settings-proxy-off = 不使用代理
 settings-proxy-desc = 发送 FasTUBE 通过代理获取的所有内容：歌曲、歌词、登录并一起收听。
 settings-proxy-windows-uses = Windows 设置为使用 { $proxy }。
 settings-proxy-windows-none = Windows 未设置为使用代理，因此 FasTUBE 直接连接。
@@ -290,17 +484,32 @@ settings-address = 地址
 settings-saved = 已保存
 settings-save = 保存
 settings-proxy-password-note = 地址中的密码保存在 Windows 凭证管理器中。
+settings-proxy-password-note-system = 地址中的密码保存在系统密钥环中；如果用不了，就保存在只有你能读取的文件里。
 settings-checking = 正在检查……
 settings-proxy-test-desc = 检查 YouTube Music 是否通过此设置应答。
 settings-test-connection = 测试连接
 settings-test = 测试
 settings-test-working = 工作：YouTube Music 在 { $ms } 毫秒内应答。
 settings-test-failed = 未连接：{ $error }
+# Under the proxy address, when it isn't one.
+settings-proxy-not-an-address = 这不是代理地址，例如 http://127.0.0.1:8080
+settings-proxy-scheme = 请使用 http:// 或 socks5:// 地址
+settings-proxy-no-host = 地址缺少主机
+settings-proxy-no-port = 地址缺少端口，例如 :8080
+# After "Didn't connect: ", why the proxy didn't work. { $address } is its host and port.
+settings-proxy-not-answering = { $address } 无响应。代理正在运行吗？
+settings-proxy-timed-out = 代理未在规定时间内响应。
+settings-proxy-sign-in-refused = 代理未接受用户名或密码。
+settings-proxy-not-found = 找不到该代理的地址。
 settings-proxy-restart-desc = 下次启动时将使用新的代理设置。
 
 ## Storage
 
 settings-cache-cleared = 缓存已清除：{ $size } 已释放
+# How much the cache takes up, or a clear freed. { $size } is a number, such as 12 or 1.4.
+settings-size-mb = { $size } MB
+settings-size-gb = { $size } GB
+settings-size-under-mb = 小于 1 MB
 settings-storage = 存储
 settings-clearing = 正在清理……
 settings-measuring = 测量……
@@ -314,11 +523,13 @@ settings-space = 空间
 settings-next-previous-song = 下一首/上一首歌曲
 settings-ctrl = Ctrl
 settings-volume-up-down = 音量增大/减小
+settings-shortcut-seek = 在歌曲中后退 / 前进 5 秒
 settings-shortcut-command-palette = 命令选项板：页面、设置、播放列表和操作
 settings-search = 搜索
 settings-shortcut-find-in-list = 在歌曲列表中查找
 settings-shift = 转变
 settings-lyrics-and-now-playing = 歌词并正在播放
+settings-shortcut-queue = 显示 / 隐藏播放队列
 settings-shortcut-full-screen = 全屏正在播放：歌词或视频
 settings-shortcut-video-fill = 全屏视频：填满屏幕或适合屏幕
 settings-mini-player-on-off = 迷你播放器开/关
@@ -343,23 +554,36 @@ settings-update-downloading = 正在下载{ $version }…{ $percent }%
 settings-update-ready = { $version } 版本已准备就绪。它会在您关闭 FasTUBE 时安装。
 settings-update-available = 版本 { $version } 已发布。 { $step }
 settings-update-failed = 无法检查更新：{ $error }
+settings-update-rate-limited = GitHub 正在限制你所在网络的更新检查。请在 { $minutes } 分钟后再试。
 settings-version = 版本 { $version }。
 settings-automatic-updates-desc-packaged = 检查新版本并在新版本发布时通知您。
 settings-automatic-updates-desc = 在后台下载新版本，并在关闭应用程序时安装它们。
 settings-automatic-updates = 自动更新
+settings-update-channel = 更新频道
+settings-nightly = 每晚
+settings-stable = 稳定
 settings-status = 状态
 settings-restart-to-update = 重新启动以更新
 settings-download = 下载
 settings-check-now = 立即检查
 settings-another-copy = 另一份
 settings-another-copy-desc = FasTUBE 也是从 { $kind } 安装的。要删除该副本，请运行 { $cmd }
+# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
+settings-another-copy-deb = .deb 包
+settings-another-copy-arch = Arch 包
+settings-another-copy-rpm = .rpm 包
 settings-whats-new = 最新消息
 settings-whats-new-in = { $version } 的新功能
 
 ## About
 
 settings-about-tagline = 快速、本机 YouTube Music 客户端。
-settings-about-lyrics-sources = Better Lyrics API：Musixmatch、LRCLIB、QQ、酷狗和 Better Lyrics TTML
+settings-copy = 复制
+settings-copy-version-tip = 双击以复制版本
+settings-version-copied = 已复制版本
+settings-log-files = 日志文件
+settings-log-files-desc = 本次运行的 FasTUBE.log 和上次运行的 FasTUBE.prev.log，可用于附在错误报告中。
+settings-about-lyrics-sources = Better Lyrics API：LRCLIB、QQ、KuGou 和 Better Lyrics TTML
 settings-about-themes-credit = 改编自Better Lyrics主题商店；每张卡都归功于其创造者
 settings-background = 背景
 settings-about-background-credit = Kawarp 的端口，麻省理工学院 © Better Lyrics
@@ -368,19 +592,3 @@ settings-about-fonts-credit = Inter、DM Sans、Google Sans Flex、Figtree、Ins
 # { $shown } is { $count } written with its thousands separators.
 settings-downloads-and-counting = 截至目前已下载 { $shown } 次
 settings-counting-downloads = 正在计算下载量...
-settings-fade-when-pausing = 暂停时淡出音量
-settings-fade-when-pausing-desc = 暂停时在 0.2 秒内逐渐降低音量，继续播放时恢复音量。关闭后会立即暂停和继续播放。
-settings-song-info = 歌曲信息
-settings-song-info-language = 歌曲信息语言
-settings-song-info-language-desc = 歌曲标题、歌手和专辑名称以及 YouTube Music 内容分区的语言，取决于是否有相应翻译。
-settings-song-info-country = 排行榜和推荐的国家/地区
-settings-song-info-country-desc = 排行榜和推荐内容所面向的国家/地区。
-settings-folder-per-list = 为每个专辑和播放列表单独创建文件夹
-settings-folder-per-list-desc = 从专辑或播放列表的页面或菜单下载时，会将歌曲保存在以其命名的文件夹中。已下载的歌曲保留在原位置。
-settings-backup-stream = 歌曲停止时使用备用流
-settings-backup-stream-desc = 登录后，如果 YouTube 为验证你是否为机器人而停止播放歌曲（使用 VPN 时可能发生），则使用包含视频的流播放。会消耗更多流量。
-settings-backup-stream-prompt-title = 播放已停止
-settings-backup-stream-prompt-body = YouTube 为验证你是否为机器人而停止了这首歌。使用 VPN 时可能发生。备用流可以继续播放，但它包含视频，因此会消耗更多流量。
-settings-backup-stream-prompt-enable = 启用并重试
-settings-backup-stream-prompt-settings = 设置
-settings-backup-stream-prompt-dismiss = 暂不

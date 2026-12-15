@@ -12,6 +12,7 @@
 //! The menu shows the song and has play/pause, next and previous, which do what the
 //! media keys do, and Recognize song.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, Once};
 
 use tray_icon::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -19,7 +20,9 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cmd {
-    Show,
+    /// A left click on the icon: brings the window back, or plays/pauses if the setting says
+    /// so. A double-click is two of these (on Windows, its own event between them is ignored).
+    Click,
     /// The menu's "Show"/"Hide" item: whichever it says.
     Toggle,
     PlayPause,
@@ -30,6 +33,18 @@ pub enum Cmd {
 }
 
 static PENDING: Mutex<Vec<Cmd>> = Mutex::new(Vec::new());
+static INTERACTING: AtomicBool = AtomicBool::new(false);
+
+/// How soon a second click makes a double-click: the system's on Windows, macOS's default there.
+pub fn double_click_time() -> std::time::Duration {
+    #[cfg(windows)]
+    // SAFETY: no arguments; it only reads a setting.
+    return std::time::Duration::from_millis(
+        unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() }.into(),
+    );
+    #[cfg(not(windows))]
+    std::time::Duration::from_millis(500)
+}
 
 /// The tray can't work on this system (no AppIndicator library, or GTK won't start):
 /// the setting turns itself off and says why under it.
@@ -81,15 +96,16 @@ impl Tray {
         static HANDLERS: Once = Once::new();
         HANDLERS.call_once(|| {
             let w = wake.clone();
-            TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
-                if let TrayIconEvent::Click {
+            TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| match e {
+                TrayIconEvent::Click {
                     button: MouseButton::Left,
                     button_state: MouseButtonState::Up,
                     ..
-                } = e
-                {
-                    push(Cmd::Show, &w);
+                } => {
+                    push(Cmd::Click, &w);
                 }
+                TrayIconEvent::Click { .. } | TrayIconEvent::DoubleClick { .. } => interact(&w),
+                _ => {}
             }));
             MenuEvent::set_event_handler(Some(move |e: MenuEvent| match e.id.as_ref() {
                 "play" => push(Cmd::PlayPause, &wake),
@@ -121,7 +137,7 @@ impl Tray {
         }
     }
 
-    /// Say "Hide FasTUBE" while the window is on screen, else "Show FasTUBE".
+    /// Say "Hide YT Music" while the window is on screen, else "Show YT Music".
     pub fn set_shown(&mut self, shown: bool) {
         if shown == self.shown {
             return;
@@ -181,13 +197,13 @@ impl Icon {
     }
 }
 
-/// "FasTUBE", with the song under it. Windows cuts a tooltip off at 127 characters
+/// "YT Music", with the song under it. Windows cuts a tooltip off at 127 characters
 /// (UTF-16 ones), so a long one ends in "…" there instead.
 fn tooltip(song: Option<&str>) -> String {
     let Some(song) = song else {
-        return "FasTUBE".to_owned();
+        return "YT Music".to_owned();
     };
-    cut(&format!("FasTUBE\n{song}"), 127, |g| {
+    cut(&format!("YT Music\n{song}"), 127, |g| {
         g.encode_utf16().count()
     })
 }
@@ -248,7 +264,7 @@ fn build(png: image::RgbaImage) -> anyhow::Result<Icon> {
     #[allow(unused_mut)]
     let mut builder = TrayIconBuilder::new()
         .with_icon(tray_icon::Icon::from_rgba(png.into_raw(), w, h)?)
-        .with_tooltip("FasTUBE")
+        .with_tooltip("YT Music")
         .with_menu(Box::new(menu))
         .with_menu_on_left_click(false);
     #[cfg(target_os = "linux")]
@@ -329,12 +345,7 @@ mod gtk_thread {
                 rx.recv().map_err(|e| e.to_string())?
             })
             .clone()
-            .map_err(|e| {
-                Unsupported(format!(
-                    "The tray icon needs GTK, which couldn't start ({e})."
-                ))
-                .into()
-            })
+            .map_err(|e| Unsupported(crate::tr!("settings-tray-no-gtk", error = e)).into())
     }
 
     /// The names libappindicator-sys 0.9.0 loads the AppIndicator library by, in its
@@ -389,11 +400,7 @@ mod gtk_thread {
     pub fn show(png: image::RgbaImage) -> anyhow::Result<()> {
         if let Err(e) = load_appindicator() {
             log::warn!("tray: no AppIndicator library: {e}");
-            return Err(Unsupported(
-                "The tray icon needs the AppIndicator library, which isn't installed: libayatana-appindicator3-1 on Debian and Ubuntu, libayatana-appindicator-gtk3 on Fedora (on Bazzite, Silverblue and other atomic systems: rpm-ostree install libayatana-appindicator-gtk3, then restart the computer), libayatana-appindicator on Arch."
-                    .to_owned(),
-            )
-            .into());
+            return Err(Unsupported(crate::tr!("settings-tray-no-appindicator").to_owned()).into());
         }
         start()?;
         let (tx, rx) = std::sync::mpsc::channel();
@@ -436,13 +443,29 @@ mod gtk_thread {
 }
 
 fn push(cmd: Cmd, wake: &impl Fn()) {
+    INTERACTING.store(true, Ordering::Relaxed);
     PENDING.lock().unwrap().push(cmd);
+    wake();
+}
+
+fn interact(wake: &impl Fn()) {
+    INTERACTING.store(true, Ordering::Relaxed);
     wake();
 }
 
 /// Clicks since the last call.
 pub fn take() -> Vec<Cmd> {
     std::mem::take(&mut *PENDING.lock().unwrap())
+}
+
+/// The UI may be losing focus because a tray icon or menu is being used.
+pub fn interacting() -> bool {
+    INTERACTING.load(Ordering::Relaxed)
+}
+
+/// The frame that saw the tray interaction has now handled focus and tray commands.
+pub fn finish_interaction() {
+    INTERACTING.store(false, Ordering::Relaxed);
 }
 
 #[cfg(test)]
@@ -469,18 +492,18 @@ mod tests {
 
     #[test]
     fn tooltip_fits_windows() {
-        assert_eq!(tooltip(None), "FasTUBE");
-        assert_eq!(tooltip(Some("Song — Artist")), "FasTUBE\nSong — Artist");
+        assert_eq!(tooltip(None), "YT Music");
+        assert_eq!(tooltip(Some("Song — Artist")), "YT Music\nSong — Artist");
         // Just fits: left as it is.
-        let fits = "a".repeat(127 - 8);
-        assert_eq!(tooltip(Some(&fits)), format!("FasTUBE\n{fits}"));
+        let fits = "a".repeat(127 - 9);
+        assert_eq!(tooltip(Some(&fits)), format!("YT Music\n{fits}"));
         assert_eq!(
             tooltip(Some(&"a".repeat(200))),
-            format!("FasTUBE\n{}…", "a".repeat(118))
+            format!("YT Music\n{}…", "a".repeat(117))
         );
         // Cut between characters, never inside one (an emoji is two UTF-16 ones).
         let emoji = tooltip(Some(&"😀".repeat(100)));
-        assert_eq!(emoji, format!("FasTUBE\n{}…", "😀".repeat(59)));
+        assert_eq!(emoji, format!("YT Music\n{}…", "😀".repeat(58)));
         assert!(emoji.encode_utf16().count() <= 127);
     }
 

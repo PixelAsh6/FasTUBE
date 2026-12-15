@@ -14,7 +14,7 @@ use reqwest::Url;
 use serde_json::{Value, json};
 use sha1::{Digest, Sha1};
 
-use crate::innertube::Stream;
+use crate::innertube::{Stream, Want};
 use crate::jsc::Solver;
 use crate::locale::ENGLISH;
 
@@ -29,6 +29,10 @@ async fn checked(resp: reqwest::Response) -> anyhow::Result<reqwest::Response> {
         return Ok(resp);
     }
     let body = resp.text().await.unwrap_or_default();
+    Err(status_error(status, &body))
+}
+
+fn status_error(status: reqwest::StatusCode, body: &str) -> anyhow::Error {
     let said: String = body
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -36,7 +40,7 @@ async fn checked(resp: reqwest::Response) -> anyhow::Result<reqwest::Response> {
         .chars()
         .take(300)
         .collect();
-    anyhow::bail!(
+    anyhow::anyhow!(
         "HTTP {status}{}",
         if said.is_empty() {
             String::new()
@@ -44,6 +48,13 @@ async fn checked(resp: reqwest::Response) -> anyhow::Result<reqwest::Response> {
             format!(": {said}")
         }
     )
+}
+
+/// Whether an upload failed because the account already has that file: YouTube's upload
+/// server answers 409 Conflict to the same file a second time (#455).
+pub fn already_uploaded(e: &anyhow::Error) -> bool {
+    e.to_string()
+        .starts_with(&format!("HTTP {}", reqwest::StatusCode::CONFLICT))
 }
 
 /// The signed-in Google session: the youtube.com cookies the sign-in window captured,
@@ -55,6 +66,10 @@ pub struct Session {
     /// Brand channel to act as (X-Goog-PageId), when it isn't the account's own.
     #[serde(default)]
     page_id: Option<String>,
+    /// A local namespace for private playlist metadata. Cookie rotation keeps it;
+    /// a new sign-in gets its own even if it uses the same browser account slot.
+    #[serde(default)]
+    cache_id: String,
     /// The signed-in browser's visitor ID: signed-in requests carry it, as the site's do,
     /// not an anonymous visitor's.
     #[serde(default)]
@@ -101,9 +116,24 @@ impl Session {
             cookie,
             session_index,
             page_id,
+            cache_id: uuid::Uuid::new_v4().to_string(),
             visitor_data: None,
             replaced: Default::default(),
             login: new_login(),
+        }
+    }
+
+    pub fn cache_id(&self) -> &str {
+        &self.cache_id
+    }
+
+    /// Assign a persistent namespace to sessions saved before offline playlists.
+    fn add_cache_id(&mut self) -> bool {
+        if self.cache_id.is_empty() {
+            self.cache_id = uuid::Uuid::new_v4().to_string();
+            true
+        } else {
+            false
         }
     }
 
@@ -122,17 +152,21 @@ impl Session {
 
     /// `None` when signed out. A session saved by an older version is carried over.
     pub fn load(data_dir: &Path) -> Option<Self> {
-        if let Some(s) =
-            crate::vault::get(VAULT, data_dir).and_then(|b| serde_json::from_slice(&b).ok())
+        if let Some(mut s) =
+            crate::vault::get(VAULT, data_dir).and_then(|b| serde_json::from_slice::<Self>(&b).ok())
         {
+            if s.add_cache_id() {
+                s.save(data_dir);
+            }
             // No plain copy may outlive the move (an interrupted one, or an older version run since).
             Self::forget_plain(data_dir);
             return Some(s);
         }
-        if let Some(s) = std::fs::read(data_dir.join(FILE))
+        if let Some(mut s) = std::fs::read(data_dir.join(FILE))
             .ok()
             .and_then(|b| serde_json::from_slice::<Self>(&b).ok())
         {
+            s.add_cache_id();
             // Only delete the plain copies once the credential store has it.
             if s.save(data_dir) {
                 Self::forget_plain(data_dir);
@@ -200,6 +234,13 @@ impl Session {
         self.cookie
             .split(';')
             .find_map(|kv| kv.trim().strip_prefix(name)?.strip_prefix('='))
+    }
+
+    /// Whether the cookie header carries a first-party SAPISID cookie needed by music.youtube.com.
+    pub fn has_auth_cookie(&self) -> bool {
+        ["SAPISID", "__Secure-1PAPISID"]
+            .iter()
+            .any(|name| self.get(name).is_some_and(|v| !v.trim().is_empty()))
     }
 
     /// `SAPISIDHASH` authorization, as the web clients send it.
@@ -390,9 +431,8 @@ impl Session {
     }
 
     /// Upload an audio file to the account's library, like "Upload music" on
-    /// music.youtube.com: a resumable upload, started and then sent in one go.
+    /// music.youtube.com.
     pub async fn upload(&self, http: &reqwest::Client, path: &Path) -> anyhow::Result<()> {
-        const ORIGIN: &str = "https://music.youtube.com";
         let name = path
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
@@ -403,15 +443,67 @@ impl Session {
             bytes.len() <= 300 * 1024 * 1024,
             "{name} is larger than 300 MB"
         );
-        // On both requests: the web client's headers, the visitor ID, and the upload
-        // protocol and length.
+        let start = format!(
+            "https://upload.youtube.com/upload/usermusic/http?authuser={}",
+            self.session_index
+        );
+        self.resumable(
+            http,
+            &start,
+            "https://music.youtube.com/",
+            format!("filename={name}"),
+            bytes,
+            600,
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Upload a picture as a playlist's cover, as the pencil on its artwork does on
+    /// music.youtube.com: the id of the uploaded image, for `ytm::set_playlist_cover`.
+    pub async fn upload_playlist_cover(
+        &self,
+        http: &reqwest::Client,
+        playlist_id: &str,
+        jpeg: Vec<u8>,
+    ) -> anyhow::Result<String> {
+        let referer = format!("https://music.youtube.com/playlist?list={playlist_id}");
+        let done = self
+            .resumable(
+                http,
+                "https://music.youtube.com/playlist_image_upload/playlist_custom_thumbnail",
+                &referer,
+                String::new(),
+                jpeg,
+                60,
+            )
+            .await?;
+        let answer: Value = done.json().await?;
+        answer["encryptedBlobId"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow::anyhow!("YouTube Music didn't take the picture"))
+    }
+
+    /// A resumable upload, started at `start` and then sent in one go, with the web
+    /// client's headers and the visitor ID on both requests. The finishing response.
+    async fn resumable(
+        &self,
+        http: &reqwest::Client,
+        start: &str,
+        referer: &str,
+        start_body: String,
+        bytes: Vec<u8>,
+        send_secs: u64,
+    ) -> anyhow::Result<reqwest::Response> {
+        const ORIGIN: &str = "https://music.youtube.com";
         let req = |url: &str| -> anyhow::Result<reqwest::RequestBuilder> {
             let mut req = http
                 .post(url)
                 .header("User-Agent", UA)
                 .header("Origin", ORIGIN)
                 .header("X-Origin", ORIGIN)
-                .header("Referer", "https://music.youtube.com/")
+                .header("Referer", referer)
                 .header("X-YouTube-Client-Name", "67")
                 .header("X-YouTube-Client-Version", VERSION)
                 .header(
@@ -428,35 +520,34 @@ impl Session {
             }
             self.sign(req, ORIGIN)
         };
-        let start = checked(
-            req(&format!(
-                "https://upload.youtube.com/upload/usermusic/http?authuser={}",
-                self.session_index
-            ))?
+        // Said outright: an empty body goes without a length, which Google refuses (411).
+        let start = req(start)?
             .header("X-Goog-Upload-Command", "start")
-            .body(format!("filename={name}"))
-            .timeout(std::time::Duration::from_secs(20))
-            .send()
-            .await?,
+            .header(reqwest::header::CONTENT_LENGTH, start_body.len());
+        let started = checked(
+            start
+                .body(start_body)
+                .timeout(std::time::Duration::from_secs(20))
+                .send()
+                .await?,
         )
         .await?;
-        let url = start
+        let url = started
             .headers()
             .get("X-Goog-Upload-URL")
             .and_then(|v| v.to_str().ok())
             .ok_or_else(|| anyhow::anyhow!("YouTube Music didn't accept the upload"))?
             .to_owned();
+        let send = req(&url)?
+            .header("X-Goog-Upload-Command", "upload, finalize")
+            .header("X-Goog-Upload-Offset", "0")
+            .body(bytes);
         checked(
-            req(&url)?
-                .header("X-Goog-Upload-Command", "upload, finalize")
-                .header("X-Goog-Upload-Offset", "0")
-                .body(bytes)
-                .timeout(std::time::Duration::from_secs(600))
+            send.timeout(std::time::Duration::from_secs(send_secs))
                 .send()
                 .await?,
         )
-        .await?;
-        Ok(())
+        .await
     }
 
     /// Whether the account has YouTube Premium, read from the YouTube top bar logo
@@ -501,11 +592,14 @@ impl Session {
             .await?;
         let status = &resp["playabilityStatus"];
         if status["status"] != "OK" {
-            anyhow::bail!(
-                "{}: {}",
-                status["status"].as_str().unwrap_or("UNPLAYABLE"),
-                status["reason"].as_str().unwrap_or("no reason given")
-            );
+            return Err(crate::innertube::Refused {
+                status: status["status"].as_str().unwrap_or("UNPLAYABLE").to_owned(),
+                reason: status["reason"]
+                    .as_str()
+                    .unwrap_or("no reason given")
+                    .to_owned(),
+            }
+            .into());
         }
         Ok(resp)
     }
@@ -526,13 +620,13 @@ impl Session {
         feed_of(&self.player(http, video_id, player.sts).await?)
     }
 
-    /// `opus`: Premium's Opus (774) first; otherwise AAC, which downloads save as .m4a.
+    /// The stream `pick_format` takes for `want`.
     pub async fn audio_stream(
         &self,
         http: &reqwest::Client,
         solver: &Solver,
         video_id: &str,
-        opus: bool,
+        want: Want,
     ) -> anyhow::Result<Audio> {
         let player = solver.player(http).await?;
         let resp = self.player(http, video_id, player.sts).await?;
@@ -543,7 +637,7 @@ impl Session {
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let f = pick_format(formats, opus)
+        let f = pick_format(formats, want)
             .ok_or_else(|| anyhow::anyhow!("no audio stream in web player response"))?;
         log::info!(
             "web music: {video_id} itag {} ({} kbps)",
@@ -661,17 +755,17 @@ fn feed_of(resp: &Value) -> anyhow::Result<Option<Feed>> {
 
 /// The audio format to play, best first. Premium has 774 (Opus, ~256 kbps) and 141
 /// (AAC-LC, ~256 kbps); 251 and 140 are the ~128 kbps pair. Opus sounds better at the
-/// same bitrate, but 256 kbps of either beats 128 of the other. Without `opus` it's
-/// AAC only, which downloads save as a tagged .m4a.
-fn pick_format(formats: &[Value], opus: bool) -> Option<&Value> {
-    let itags: &[u64] = if opus {
-        &[774, 141, 251, 140, 139]
-    } else {
-        &[141, 140, 139]
+/// same bitrate, but 256 kbps of either beats 128 of the other, to play. A download
+/// takes the format it's saved in first: AAC only for an .m4a, Opus first for an .opus.
+fn pick_format(formats: &[Value], want: Want) -> Option<&Value> {
+    let itags: &[u64] = match want {
+        Want::Play => &[774, 141, 251, 140, 139],
+        Want::Aac => &[141, 140, 139],
+        Want::Opus => &[774, 251, 141, 140, 139],
     };
     itags
         .iter()
-        .find_map(|itag| formats.iter().find(|f| f["itag"] == *itag))
+        .find_map(|itag| crate::innertube::audio_format(formats, *itag))
 }
 
 /// Opus in WebM, the format the Opus decoder reads.
@@ -683,7 +777,29 @@ fn is_opus(format: &Value) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_conflict_reads_as_already_uploaded() {
+        assert!(already_uploaded(&status_error(
+            reqwest::StatusCode::CONFLICT,
+            ""
+        )));
+        assert!(!already_uploaded(&status_error(
+            reqwest::StatusCode::BAD_REQUEST,
+            ""
+        )));
+    }
+
     use super::*;
+
+    #[test]
+    fn a_session_needs_a_sapisid_with_a_value() {
+        let has = |cookie: &str| Session::new(cookie.into(), 0, None).has_auth_cookie();
+        assert!(has("SID=x; SAPISID=abc"));
+        assert!(has("__Secure-1PAPISID=abc"));
+        assert!(!has("SID=x; SAPISID="));
+        assert!(!has("SAPISID= ; __Secure-1PAPISID="));
+        assert!(!has("__Secure-3PAPISID=abc"));
+    }
 
     #[test]
     fn an_rss_episode_is_its_feeds_file() {
@@ -720,7 +836,7 @@ mod tests {
     }
 
     #[test]
-    fn premium_plays_opus_first_and_downloads_stay_aac() {
+    fn premium_plays_opus_first_and_downloads_take_their_format() {
         let f = |itag: u64, mime: &str| json!({"itag": itag, "mimeType": mime});
         let (aac, opus) = (
             "audio/mp4; codecs=\"mp4a.40.2\"",
@@ -734,19 +850,23 @@ mod tests {
             f(251, opus),
             f(774, opus),
         ];
-        let picked = |formats: &[Value], o: bool| {
-            pick_format(formats, o).map(|f| (f["itag"].as_u64().unwrap(), is_opus(f)))
+        let picked = |formats: &[Value], w: Want| {
+            pick_format(formats, w).map(|f| (f["itag"].as_u64().unwrap(), is_opus(f)))
         };
-        assert_eq!(picked(&all, true), Some((774, true)));
-        assert_eq!(picked(&all, false), Some((141, false)));
-        // An account without 774 still gets 256 kbps, as AAC.
-        assert_eq!(picked(&all[..5], true), Some((141, false)));
-        // Without either 256 kbps stream: Opus 251 to play, AAC 140 to download.
+        assert_eq!(picked(&all, Want::Play), Some((774, true)));
+        assert_eq!(picked(&all, Want::Aac), Some((141, false)));
+        assert_eq!(picked(&all, Want::Opus), Some((774, true)));
+        // An account without 774 still plays 256 kbps, as AAC; an Opus download takes 251.
+        assert_eq!(picked(&all[..5], Want::Play), Some((141, false)));
+        assert_eq!(picked(&all[..5], Want::Opus), Some((251, true)));
+        // Without either 256 kbps stream: Opus 251 to play, AAC 140 to download as .m4a.
         let standard = [f(140, aac), f(251, opus)];
-        assert_eq!(picked(&standard, true), Some((251, true)));
-        assert_eq!(picked(&standard, false), Some((140, false)));
-        // Downloads never take Opus, even when it's all there is.
-        assert_eq!(picked(&[f(251, opus)], false), None);
+        assert_eq!(picked(&standard, Want::Play), Some((251, true)));
+        assert_eq!(picked(&standard, Want::Aac), Some((140, false)));
+        // An .m4a download never takes Opus, even when it's all there is; an .opus one
+        // takes AAC when that's all there is.
+        assert_eq!(picked(&[f(251, opus)], Want::Aac), None);
+        assert_eq!(picked(&[f(141, aac)], Want::Opus), Some((141, false)));
     }
 
     #[test]

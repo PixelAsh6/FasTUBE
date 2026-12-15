@@ -9,14 +9,14 @@
 
 use std::path::Path;
 
-const SERVICE: &str = "fastube";
+const SERVICE: &str = "ytm-rs";
 
 /// The credential names for `name`, scoped to the data folder when it isn't the
 /// default one (`YTM_DATA_DIR` dev profiles, tests), so those never share or touch
 /// the real sign-ins.
 fn key(name: &str, data_dir: &Path) -> String {
     let default =
-        directories::ProjectDirs::from("", "", "fastube").map(|d| d.data_dir().to_path_buf());
+        directories::ProjectDirs::from("", "", "ytm-rs").map(|d| d.data_dir().to_path_buf());
     if default.as_deref() == Some(data_dir) {
         name.to_owned()
     } else {
@@ -133,20 +133,47 @@ mod file {
     pub fn set(key: &str, dir: &Path, secret: &[u8]) -> anyhow::Result<()> {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new()
+        // Beside it and renamed over it: the sign-in is saved again with every cookie
+        // Google sends, and a crash in the middle of writing it in place left an empty
+        // or half file, which loads as signed out.
+        let path = path(key, dir);
+        let tmp = path.with_extension("secret.tmp");
+        let _one = one_at_a_time();
+        let saved = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
-            .open(path(key, dir))?;
-        Ok(f.write_all(secret)?)
+            .open(&tmp)
+            .and_then(|mut f| {
+                f.write_all(secret)?;
+                f.sync_all()
+            })
+            .and_then(|()| std::fs::rename(&tmp, &path));
+        if saved.is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Ok(saved?)
     }
 
     pub fn delete(key: &str, dir: &Path) -> anyhow::Result<()> {
-        match std::fs::remove_file(path(key, dir)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        let _one = one_at_a_time();
+        // And one a crash left half saved beside it. Both go, whichever fails.
+        let gone = |p: PathBuf| match std::fs::remove_file(p) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
-        }
+        };
+        let file = gone(path(key, dir));
+        let half = gone(path(key, dir).with_extension("secret.tmp"));
+        Ok(file.and(half)?)
+    }
+
+    /// One save or delete at a time: two saves would write the same file beside it,
+    /// and a delete could take it from under a save.
+    fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
+        static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        ONE.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -164,6 +191,14 @@ mod either {
     }
 
     pub fn get(key: &str, dir: &Path) -> anyhow::Result<Option<Vec<u8>>> {
+        // The file first: `set` removes it whenever the store takes a save, so one that's
+        // there holds a save the store refused, newer than what the store kept (Google's
+        // rotated cookies, while the keyring had a hiccup). The next save that reaches the
+        // store moves it back there; doing that here could race a save and undo it.
+        let in_file = super::file::get(key, dir);
+        if let Ok(Some(s)) = in_file {
+            return Ok(Some(s));
+        }
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         if use_store() {
             match super::store::get(key) {
@@ -172,7 +207,7 @@ mod either {
                 Err(e) => log::debug!("credential store unavailable: {e:#}"),
             }
         }
-        super::file::get(key, dir)
+        in_file
     }
 
     pub fn set(key: &str, dir: &Path, secret: &[u8]) -> anyhow::Result<()> {
@@ -331,6 +366,84 @@ mod unix_tests {
                 "a file"
             }
         );
+        super::delete("test", &dir);
+        assert!(super::get("test", &dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Saving over a secret in a file replaces the file whole: what's there stays as it
+    /// was until the new one is complete, so a crash mid-save can't leave half of it.
+    #[test]
+    fn a_file_secret_is_replaced_whole() {
+        use std::io::Read;
+        use std::os::unix::fs::PermissionsExt;
+        let dir =
+            std::env::temp_dir().join(format!("ytm-rs-vault-file-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        super::file::set("test", &dir, b"old session").unwrap();
+        let file = std::fs::read_dir(&dir)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        // Open as a load would be when the save comes in.
+        let mut before = std::fs::File::open(&file).unwrap();
+        super::file::set("test", &dir, b"new session, longer").unwrap();
+        let mut seen = String::new();
+        before.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "old session", "the file was rewritten in place");
+        assert_eq!(
+            super::file::get("test", &dir).unwrap().unwrap(),
+            b"new session, longer"
+        );
+        let files: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(
+            files,
+            std::slice::from_ref(&file),
+            "only the secret's file is left"
+        );
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A save the keyring refused went to a file, and the keyring kept the one before.
+    /// The file's is the one that loads, and once the keyring takes a save again the file
+    /// goes. In the desktop's keyring, so only when asked: `YTM_TEST_KEYRING=1 cargo test vault`
+    #[test]
+    fn a_save_the_keyring_refused_wins_over_its_older_copy() {
+        if !super::either::use_store() {
+            eprintln!("YTM_TEST_KEYRING not set: skipped");
+            return;
+        }
+        let dir =
+            std::env::temp_dir().join(format!("ytm-rs-vault-refused-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let key = &super::key("test", &dir);
+        if super::store::set(key, b"old session").is_err() {
+            eprintln!("no credential store here, skipped");
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        super::file::set(key, &dir, b"rotated session").unwrap();
+        assert_eq!(
+            super::get("test", &dir).unwrap(),
+            b"rotated session",
+            "the keyring's older copy loaded"
+        );
+        super::set("test", &dir, b"next session").unwrap();
+        assert_eq!(super::store::get(key).unwrap().unwrap(), b"next session");
+        assert!(
+            super::file::get(key, &dir).unwrap().is_none(),
+            "the file stayed after the keyring took a save"
+        );
+        assert_eq!(super::get("test", &dir).unwrap(), b"next session");
         super::delete("test", &dir);
         assert!(super::get("test", &dir).is_none());
         let _ = std::fs::remove_dir_all(&dir);

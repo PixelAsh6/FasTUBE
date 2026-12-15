@@ -1,9 +1,9 @@
 ; Inno Setup script for FasTUBE.
 ; Build: cargo build --release, then
-;   iscc installerastube.iss
-; Output: installer\Outputastube-setup-<version>.exe
+;   iscc installer\fastube.iss
+; Output: installer\Output\fastube-setup-<version>.exe
 ; ARM64: cargo build --release --target aarch64-pc-windows-msvc, then
-;   iscc /DArm64 installerastube.iss  ->  fastube-setup-<version>-arm64.exe
+;   iscc /DArm64 installer\fastube.iss  ->  fastube-setup-<version>-arm64.exe
 
 #define AppName "FasTUBE"
 ; A nightly build passes its own: iscc /DAppVersion=0.2.34-nightly.20261110
@@ -68,10 +68,12 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 [Registry]
 ; fastube:// links (jam invites). HKA is HKCU for per-user installs, HKLM for all-users.
 ; The installed app also re-registers itself under HKCU on launch.
-Root: HKA; Subkey: "Software\Classesastube"; ValueType: string; ValueName: ""; ValueData: "URL:fastube Protocol"; Flags: uninsdeletekey
-Root: HKA; Subkey: "Software\Classesastube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\fastube"; ValueType: string; ValueName: ""; ValueData: "URL:fastube Protocol"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\fastube"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
 Root: HKA; Subkey: "Software\Classes\fastube\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"",0"
 Root: HKA; Subkey: "Software\Classes\fastube\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
+; Settings > General > Open when you sign in writes this value; it goes with the app.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "fastube"; Flags: uninsdeletevalue dontcreatekey
 
 [UninstallDelete]
 ; Installers downloaded by the in-app updater.

@@ -15,14 +15,29 @@ settings-account = Account
 settings-general = Algemeen
 settings-keyboard-shortcuts = Sneltoetsen
 settings-about = Over de app
+settings-content-and-ratings = Inhoud en classificaties
+settings-advanced = Geavanceerd
+# The headings the categories are grouped under, down the side.
+settings-group-listening = Luisteren
+settings-group-look = Uiterlijk
+settings-group-accounts = Accounts
+settings-group-app = App
+# Above the settings a search finds, where a category's name goes otherwise.
+settings-search-results = Zoekresultaten
+# Sections: what's shown (Content & ratings), and light or dark and the accent (Themes).
+settings-content = Inhoud
+settings-colours = Kleuren
 settings-no-match = Geen instellingen gevonden voor ‘{ $query }’
 settings-title = Instellingen
 settings-search-box = Zoeken
 settings-clear = Wissen
+# A button above the settings, there while one changed here waits for the next start.
+settings-restart-to-apply = Herstart om toe te passen
 
 ## Account
 
 settings-signed-in-desc = Ingelogd met Google. Je startfeed, bibliotheek en likes komen van dit account. Je aanmeldgegevens worden versleuteld opgeslagen in Windows Referentiebeheer.
+settings-signed-in-desc-system = Ingelogd met Google. Je startfeed, bibliotheek en likes komen van dit account. Je aanmeldgegevens staan in de sleutelbos van het systeem of, als die niet te gebruiken is, in een bestand dat alleen jij kunt lezen.
 settings-sign-out = Uitloggen
 settings-channel = Kanaal
 settings-channel-desc = Je Google-account en elk YouTube-kanaal dat het beheert, hebben een eigen bibliotheek, likes, geschiedenis en aanbevelingen.
@@ -39,6 +54,23 @@ settings-switching = Wisselen…
 
 settings-autoplay = Automatisch afspelen
 settings-autoplay-desc = Speelt vergelijkbare nummers af als de wachtrij klaar is.
+settings-pick-up-queue = Wachtrij van andere apparaten overnemen
+settings-pick-up-queue-desc = Als hier niets speelt, de wachtrij ophalen die je het laatst op je telefoon of ergens anders hebt afgespeeld, gepauzeerd. Vereist Premium.
+settings-resume-on-open = Afspelen hervatten wanneer de app opent
+settings-resume-on-open-desc = Speelt het laatste nummer verder waar je gebleven was, ook wanneer de app bij het aanmelden in het systeemvak start.
+settings-smart-shuffle = Slim willekeurig
+settings-smart-shuffle-desc = Bij willekeurig afspelen worden nummers zoals het huidige tussengevoegd, één na elke drie. Ze verdwijnen weer als willekeurig uitgaat.
+settings-gapless-playback = Naadloos afspelen
+settings-gapless-playback-desc = Speelt opeenvolgende nummers zonder pauze ertussen, voor albums en live-opnames die in elkaar overlopen.
+settings-crossfade-songs = Nummers laten overvloeien
+settings-crossfade-songs-desc = Laat het einde van elk nummer overvloeien in het begin van het volgende.
+settings-crossfade-length = Duur van de overgang
+settings-crossfade-when-skipping = Overvloeien bij overslaan
+settings-crossfade-when-skipping-desc = Laat nummers ook bij het overslaan overvloeien. Teruggaan en een nummer kiezen gebeurt meteen.
+settings-skip-silence = Stilte aan het einde overslaan
+settings-skip-silence-desc = Als een nummer in de tweede helft een paar seconden stil is, gaat het door naar het volgende. Slaat lange stille eindes en verborgen nummers erna over.
+settings-keep-screen-on = Scherm aan houden tijdens muziek afspelen
+settings-keep-screen-on-desc = Terwijl een nummer speelt, vraagt de app het systeem om het scherm aan te houden, net als bij een muziekvideo. Hoe dan ook vraagt muziek de computer om niet in slaapstand te gaan.
 settings-hide-explicit-songs = Expliciete nummers verbergen
 settings-hide-explicit-songs-desc = Sluit nummers met een E uit van lijsten, zoeken, de wachtrij en automatisch afspelen. Het huidige nummer speelt uit.
 settings-show-podcasts = Podcasts tonen
@@ -57,6 +89,8 @@ settings-ratings-list-icons = Beoordelingspictogrammen in lijsten
 settings-ratings-list-icons-desc = Toont beoordelingen naast de speelduur. Wijs een onbeoordeeld nummer aan om de likeknop te zien.
 settings-ratings-dim-disliked = Negatief beoordeelde nummers dimmen
 settings-ratings-dim-disliked-desc = Toont negatief beoordeelde nummers in lijsten met gedempte kleuren.
+settings-ratings-skip-disliked = Overslaan bij ‘Vind ik niet leuk’
+settings-ratings-skip-disliked-desc = Gaat verder zodra YouTube Music de beoordeling bevestigt. Gasten bij Samen luisteren volgen de weergave van de host.
 settings-ratings-dislike-notices = Meldingen voor ‘Vind ik niet leuk’
 settings-ratings-dislike-notices-desc = Toont een melding wanneer je ‘Vind ik niet leuk’ opslaat of intrekt.
 settings-ratings-unlike-notices = Meldingen bij het intrekken van een like
@@ -71,15 +105,31 @@ settings-sound = Geluid
 settings-volume-normalization = Volumenormalisatie
 settings-logarithmic-volume = Logaritmisch volume
 settings-logarithmic-volume-desc = Stemt de schuifregelaar af op het gehoor en geeft lage volumes meer ruimte.
+settings-fade-when-pausing = Geluid geleidelijk dempen bij pauzeren
+settings-fade-when-pausing-desc = Dempt de muziek bij pauzeren en herstelt het volume bij hervatten, in 0,2 seconden. Uitgeschakeld stopt en start de muziek meteen.
 settings-high-quality-audio = Audio van hoge kwaliteit
 settings-high-quality-audio-desc = 256 kbps in plaats van 128 kbps voor accounts met YouTube Premium. Geldt vanaf het volgende nummer.
-settings-output-device = Uitvoerapparaat
-settings-output-device-desc = Bepaalt waar je muziek afspeelt. Is het gekozen apparaat losgekoppeld, dan neemt het standaardapparaat van Windows het tijdelijk over.
+settings-output-device = Afspelen op
+settings-output-device-desc = Waar de muziek speelt: de speakers of koptelefoon van deze computer, of een speaker in je netwerk (met Speakers op je netwerk zoeken aan). Een gekozen apparaat dat er niet is laat het aan de Windows-standaard tot het terug is.
+settings-output-device-desc-system = Waar de muziek speelt: de speakers of koptelefoon van deze computer, of een speaker in je netwerk (met Speakers op je netwerk zoeken aan). Een gekozen apparaat dat er niet is laat het aan de systeemstandaard tot het terug is.
+settings-this-computer = Deze computer
+settings-on-your-network = Op je netwerk
+settings-playing-on = Afspelen op { $name }
+# The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
+settings-play-on-picked = Afspelen op: { $name }
+settings-connecting-to = Verbinden met { $name }…
+settings-couldnt-play-on = Afspelen op { $name } lukt niet: afspelen op deze computer
 settings-windows-default = Windows-standaard
+settings-system-default = Systeemstandaard
 settings-not-connected = { $name } (niet verbonden)
 settings-normalization-off-desc = Nummers behouden hun oorspronkelijke volume. Normaal maakt ze even luid, Stil doet dat op een lager volume.
 settings-normalization-normal-desc = Nummers klinken even luid. Luide nummers worden zachter zoals bij YouTube Music, zachte nummers tot 6 dB harder.
 settings-normalization-quiet-desc = Nummers klinken even luid op een lager niveau. Luide nummers worden verder gedempt, zodat zachte nummers zelden harder hoeven.
+# After the level's description, while a song plays: what normalization does to it. { $db } is a number of decibels, such as 3.2.
+settings-normalization-song-no-figure = Dit nummer: geen luidheidswaarde van YouTube, dus het speelt af zoals het is.
+settings-normalization-song-level = Dit nummer: al op het juiste niveau.
+settings-normalization-song-up = Dit nummer: { $db } dB harder gezet.
+settings-normalization-song-down = Dit nummer: { $db } dB zachter gezet.
 settings-headphone-crossfeed = Crossfeed voor hoofdtelefoons
 settings-headphone-crossfeed-desc = Laat elk oor wat lage tonen van het andere kanaal horen, zoals bij luidsprekers voor je. Dat klinkt prettiger bij nummers met veel geluid aan één kant.
 settings-mono-audio = Mono-audio
@@ -95,17 +145,38 @@ settings-equalizer-desc = Regelt het geluid van diepe bas tot hoge tonen. Je hoo
 settings-preset = Voorinstelling
 settings-custom = Aangepast
 settings-equalizer-preset = Equalizervoorinstelling
+# The equalizer's presets.
+settings-eq-flat = Vlak
+settings-eq-bass-boost = Basversterking
+settings-eq-treble-boost = Hoge tonen
+settings-eq-vocal = Vocaal
+settings-eq-rock = Rock
+settings-eq-pop = Pop
+settings-eq-electronic = Elektronisch
+settings-eq-acoustic = Akoestisch
+settings-eq-classical = Klassiek
+settings-eq-late-night = Late avond
 # Not shown: words a search in Settings finds the equalizer by.
 settings-equalizer-search-words = equalizer banden bas middentonen hoge tonen frequentie
 settings-prevent-clipping = Oversturing voorkomen
 settings-prevent-clipping-desc = Verlaagt het totale volume met de versterking van de banden, zodat luide nummers minder vervormen.
 settings-0-db = 0 dB
 
-## Playback speed
+## Speed and effects
 
-settings-playback-speed = Afspeelsnelheid
-settings-playback-speed-desc = Speel nummers sneller of trager af, ook via de spelerbalk. Net als bij een plaat klinkt sneller hoger en trager lager. Songteksten blijven gelijklopen. Bij het openen van FasTUBE wordt de snelheid 1×.
+settings-playback-speed = Snelheid en effecten
+settings-playback-speed-desc = Speel nummers sneller of langzamer af, in een andere toonsoort of met galm, ook via een knop in de spelersbalk. Songteksten blijven synchroon. Telkens wanneer FasTUBE start weer normaal.
 settings-speed = Snelheid
+settings-keep-pitch = Toonhoogte behouden
+settings-keep-pitch-desc = Sneller of langzamer zonder hoger of lager te klinken. Uit volgt de toonhoogte de snelheid, zoals bij een plaat.
+settings-transpose = Transponeren
+settings-transpose-desc = Hoger of lager in halve tonen, op dezelfde snelheid. 12 is een octaaf.
+settings-reverb = Galm
+settings-reverb-desc = Nummers klinken alsof ze in een kamer of zaal worden gespeeld. Alleen jij hoort het: downloads krijgen het niet.
+settings-reverb-room-size = Kamergrootte
+settings-reverb-room = Kamer
+settings-reverb-hall = Zaal
+settings-reverb-big-hall = Grote zaal
 settings-playback-speed-jam-note = Bij Samen luisteren geldt de normale snelheid, zodat iedereen hetzelfde nummer hoort.
 
 ## Music videos
@@ -133,10 +204,23 @@ settings-romanization-desc = Zet Japans, Koreaans, Chinees, Cyrillisch en andere
 settings-translation = Vertaling
 settings-translation-desc = Een vertaling van de bron krijgt voorrang. Anders vertaalt Unison, met Google als terugvaloptie.
 settings-translate-into = Vertalen naar
+settings-lyrics-look = Stijl van de songtekst
+settings-lyrics-look-desc = De songtekst van een ander thema, zoals die van Spicy, terwijl de rest van de app de jouwe houdt.
 settings-text-size = Tekstgrootte
 settings-text-size-desc = Maakt de songtekst groter of kleiner ten opzichte van het thema.
 settings-larger = Groter
 settings-smaller = Kleiner
+settings-line-weight = Lettergewicht
+settings-line-weight-desc = Hoe vet de songtekst is, in plaats van die van het thema.
+settings-theme-default = Standaard van het thema
+settings-weight-light = Licht
+settings-weight-regular = Normaal
+settings-weight-medium = Gemiddeld
+settings-weight-semibold = Halfvet
+settings-weight-bold = Vet
+settings-weight-extra-bold = Extra vet
+settings-translation-size = Grootte van de vertaling
+settings-translation-size-desc = Maakt vertaalde en geromaniseerde regels groter of kleiner naast de songtekst. 100% is die van het thema.
 settings-quick-line-changes = Snel naar de volgende regel
 settings-quick-line-changes-desc = De volgende regel springt snel op zijn plaats, zoals bij Better Lyrics. Uitgeschakeld bepaalt het thema het tempo.
 settings-lyrics-full-frame-rate = Songteksten op de vernieuwingsfrequentie van het scherm
@@ -156,6 +240,7 @@ settings-earlier = Eerder
 
 ## Lyrics sources
 
+settings-netease-source-desc = Zoekt het nummer op NetEase Cloud Music op titel, artiest en duur. Sterk voor Chinese nummers, vaak met Chinese vertaling en romanisatie.
 settings-lyrics-sources = Bronnen voor songteksten
 settings-lyrics-sources-note = Bronnen worden in deze volgorde geprobeerd. Schakel er een uit om die over te slaan. In de balk onder de tekst kun je per nummer een andere bron kiezen.
 settings-lower = Omlaag
@@ -176,15 +261,33 @@ settings-accent-coloured-controls = Bedieningselementen in de accentkleur
 settings-accent-coloured-controls-desc = Geeft de afspeelknop en volumeregelaar dezelfde accentkleur als de voortgangsbalk.
 settings-always-show-seek-knob = Positieknop altijd tonen
 settings-always-show-seek-knob-desc = In thema’s met een positieknop blijft die zichtbaar, ook als je de voortgangsbalk niet aanwijst.
+settings-centered-search-bar = Gecentreerde zoekbalk
+settings-centered-search-bar-desc = Plaats het zoekvak in het midden van de bovenste balk in plaats van naast de navigatieknoppen.
 settings-animated-background = Geanimeerde achtergrond
 settings-animated-background-desc = In thema’s met bewegende achtergronden schuift de albumhoes langzaam op de achtergrond.
+settings-background-speed = Achtergrondsnelheid
+settings-background-speed-desc = Hoe snel de achtergrond beweegt, bij thema’s waarvan de achtergrond beweegt. 100% is die van het thema.
+settings-faster = Sneller
+settings-slower = Langzamer
+settings-background-brightness = Helderheid van de achtergrond
+settings-background-brightness-desc = Maakt de hoes achter Speelt nu en de pagina’s lichter of donkerder. 100% is die van het thema.
+settings-brighter = Lichter
+settings-darker = Donkerder
+settings-animation-speed = Animatiesnelheid
+settings-animation-speed-desc = Hoe snel pagina’s, menu’s en panelen bewegen en invagen. Songteksten blijven in de maat van het nummer. 100% is de standaard van het thema.
+settings-smooth-scrolling = Vloeiend scrollen
+settings-smooth-scrolling-desc = De klikjes van het muiswiel glijden vloeiend. Uitgeschakeld scrollt elk klikje direct. Touchpads scrollen in beide gevallen hetzelfde.
 settings-flat-background = Egale achtergrond
 settings-flat-background-desc = Eén kleur achter de pagina's en Nu aan het afspelen, zonder albumhoes en zonder verloop.
 settings-flat-background-colour = Achtergrondkleur
 settings-frosted-glass = Matglas
 settings-frosted-glass-desc = Menu’s en zwevende balken vervagen hun achtergrond in thema’s die dat ondersteunen. Met het effect uit zijn ze wat minder doorzichtig.
+settings-classic-title-bar = Klassieke titelbalk
+settings-classic-title-bar-desc = De vensterknoppen zoals vóór 2.0.2: vierkant rechtsboven, in plaats van in een inkeping. De knoppen van Speelt nu en de accountknop komen weer ernaast.
 settings-pulse-with-the-music = Meebewegen op de muziek
 settings-pulse-with-the-music-desc = In thema’s met bewegende achtergronden zet de achtergrond uit op de maat.
+settings-visualizer = Visualizer
+settings-visualizer-desc = Balken onderaan Speelt nu bewegen met de muziek, in de accentkleur.
 settings-dim-bright-covers = Heldere hoezen dimmen
 settings-dim-bright-covers-desc = Maakt de achtergrond van lichte hoezen donkerder, zodat songteksten en titels leesbaar blijven. Donkere hoezen houden hun helderheid.
 settings-font = Lettertype
@@ -207,9 +310,20 @@ settings-pill-mini-player-desc = Experimenteel. De kleine pil toont de bediening
 settings-pill-mini-player-desc-needs-opengl = Experimenteel. De kleine pil toont de bediening als je hem aanwijst. Vereist OpenGL.
 settings-mini-player = Minispeler
 settings-pill-mini-player = Pilvormige minispeler
+settings-mini-autohide = Bediening automatisch verbergen
+settings-mini-autohide-desc = In de songtekstmodus schuiven de bovenbalk en de bediening weg, en blijven alleen de songteksten. Ze komen terug als je naar de minispeler wijst.
+settings-mini-pill-extended = De pil uitgeklapt houden in de songtekstmodus
+settings-mini-pill-extended-desc = De minispeler blijft op de breedte van het aanwijzen zolang de songtekst te zien is, zodat de regel meer ruimte heeft. Aanwijzen toont nog steeds de bediening.
+settings-mini-cover-bg = Achtergrond met de hoes
+settings-mini-cover-bg-desc = De hoes van het nummer vult de kaart van de minispeler, gedimd achter songtekst en bediening.
+settings-mini-cover-blur = Vervagingsindex van de hoes
+settings-mini-cover-opacity = Dekking van de hoes
 settings-keep-on-top = Altijd op de voorgrond
 settings-keep-on-top-desc = De minispeler blijft boven andere vensters.
 settings-pill-mini-player-restart-desc = De stijl van de minispeler verandert bij de volgende start.
+settings-keep-on-top-wayland = Altijd op de voorgrond op Wayland
+settings-keep-on-top-wayland-desc = Wayland laat apps hun venster niet boven andere houden, dus de app opent via XWayland. Scrollen met de touchpad loopt daar niet door, en tekst kan zachter ogen bij fractionele schaling.
+settings-keep-on-top-wayland-restart-desc = Het venster verandert bij de volgende start.
 
 ## App icon
 
@@ -219,6 +333,15 @@ settings-app-icon = App-pictogram
 settings-preview = Voorbeeld
 settings-preview-desc = Zo ziet het pictogram eruit op de taakbalk en in het systeemvak.
 settings-app-icon-named = App-pictogram: { $name }
+# The app icons' names. "YT Music" and "Fluent" stay as they are.
+settings-app-icon-classic = Klassiek
+settings-app-icon-smile-ring = Glimlachring
+settings-app-icon-rust-gear = Rust-tandwiel
+settings-app-icon-waveform = Golfvorm
+settings-app-icon-record = Plaat
+settings-app-icon-lit-line = Verlichte lijn
+settings-app-icon-duet = Duet
+settings-app-icon-warp = Warp
 
 ## Connections
 
@@ -226,14 +349,31 @@ settings-stream-deck = Stream Deck
 settings-stream-deck-desc = Laat een Stream Deck-plug-in op deze computer het afspelen bedienen.
 settings-lastfm-connected = Je afgespeelde nummers worden naar het profiel van { $name } gescrobbeld.
 settings-lastfm-allow = Geef FasTUBE toestemming op de Last.fm-pagina in je browser.
+# After "Last.fm: ", when signing in wasn't allowed on that page in time.
+settings-lastfm-not-allowed = Last.fm is niet op tijd toegestaan
 settings-lastfm-desc = Scrobble wat je afspeelt naar je Last.fm-profiel.
+# When this copy of ytm-rs was built without a Last.fm API key, as builds from source are.
+settings-lastfm-unavailable = Last.fm is niet beschikbaar in deze build van FasTUBE.
+# A notice when Last.fm no longer accepts the saved sign-in, for example after an update.
+settings-lastfm-signed-out = Last.fm heeft je afgemeld. Verbind het opnieuw in Instellingen om te blijven scrobblen.
 settings-disconnect = Verbinding verbreken
 settings-connect = Verbinden
 settings-listenbrainz-connected = Je afgespeelde nummers worden naar het profiel van { $name } gestuurd.
+# When connected to a server other than listenbrainz.org. { $server } is its host name, such as "music.example.com".
+settings-listenbrainz-connected-server = Wat je afspeelt wordt naar het profiel van { $name } op { $server } gestuurd.
 settings-listenbrainz-desc = Stuur wat je afspeelt naar je ListenBrainz-profiel.
 settings-user-token = Gebruikerstoken
 settings-listenbrainz-token-hint = Plak je ListenBrainz-gebruikerstoken
 settings-listenbrainz-token-link = Haal je token op bij listenbrainz.org
+# After "ListenBrainz: ", when Connect is pressed.
+settings-listenbrainz-token-missing = plak eerst je gebruikerstoken
+settings-listenbrainz-token-refused = ListenBrainz heeft dat token niet geaccepteerd
+settings-listenbrainz-server = Server
+settings-listenbrainz-server-hint = Laat leeg voor ListenBrainz, of plak het API-adres van een andere server
+# After "ListenBrainz: ", when the Server field isn't a web address.
+settings-listenbrainz-server-invalid = de server moet een webadres zijn, zoals https://music.example.com/apis/listenbrainz/1
+# After "ListenBrainz: ", when the Server address answers, but not as a ListenBrainz API.
+settings-listenbrainz-not-a-server = dat serveradres antwoordt niet als de ListenBrainz-API
 
 ## Language
 
@@ -241,9 +381,15 @@ settings-listenbrainz-token-link = Haal je token op bij listenbrainz.org
 settings-language-system = Systeem ({ $language })
 settings-language = Taal
 settings-language-desc = Taal van de app. Titels, namen en secties van YouTube Music gebruiken de hieronder gekozen taal voor nummerinformatie.
-settings-restart-to-apply = Herstart om toe te passen
 settings-language-restart-desc = De taal verandert de volgende keer dat je de app opent.
-settings-restart-now = Nu herstarten
+
+## Song info: the language and country YouTube Music answers in. Separate from Language above.
+
+settings-song-info = Nummerinformatie
+settings-song-info-language = Taal van de nummerinformatie
+settings-song-info-language-desc = Taal voor titels van nummers, namen van artiesten en albums en secties van YouTube Music, voor zover vertalingen beschikbaar zijn.
+settings-song-info-country = Land voor hitlijsten en aanbevelingen
+settings-song-info-country-desc = Het land waarop de hitlijsten en aanbevelingen zijn gebaseerd.
 
 ## Window
 
@@ -254,6 +400,18 @@ settings-home = Home
 settings-close-to-tray-desc-linux = Houdt een pictogram in het systeemvak. Met × verberg je het venster en speelt de muziek door. Via het pictogrammenu kun je het venster tonen of verbergen, of de app afsluiten. Klik op het nummer in de mediabediening om het venster terug te halen. Ctrl+Q sluit de app.
 settings-close-to-tray-desc = Houdt een pictogram in het systeemvak. Met × verberg je het venster en speelt de muziek door. Klik op het pictogram om het venster terug te halen of klik met rechts om te verbergen, te tonen of af te sluiten.
 settings-close-to-tray = Sluiten naar systeemvak
+settings-autostart = Openen bij aanmelden
+settings-autostart-desc = Start de app wanneer je je aanmeldt op je computer. ‘In het systeemvak’ schakelt ook ‘Sluiten naar systeemvak’ in.
+settings-autostart-off = Uit
+settings-autostart-window = In een venster
+settings-autostart-minimized = Geminimaliseerd
+settings-autostart-tray = In het systeemvak
+settings-autostart-failed = Kon automatisch starten niet wijzigen: { $error }
+settings-tray-click-plays = Klik op het systeemvakpictogram om af te spelen of te pauzeren
+settings-tray-click-plays-desc = Een klik op het pictogram speelt af of pauzeert even later, in plaats van het venster terug te halen. Dubbelklikken haalt het terug, net als klikken wanneer er niets af te spelen is.
+# Under Close to tray on Linux, when the tray icon can't work there. { $error } is what GTK said.
+settings-tray-no-gtk = Het systeemvakpictogram vereist GTK, maar dat kon niet starten ({ $error }).
+settings-tray-no-appindicator = Het systeemvakpictogram vereist de AppIndicator-bibliotheek, die niet is geïnstalleerd: libayatana-appindicator3-1 op Debian en Ubuntu, libayatana-appindicator-gtk3 op Fedora (op Bazzite, Silverblue en andere atomische systemen: rpm-ostree install libayatana-appindicator-gtk3 en herstart daarna de computer), libayatana-appindicator op Arch.
 settings-song-notifications-desc = Toont een melding met titel, artiest en hoes als er een nieuw nummer begint terwijl het venster geminimaliseerd is, in het systeemvak staat of achter andere vensters zit.
 settings-song-notifications-unavailable = Vereist de geïnstalleerde app. Windows toont alleen meldingen van apps in het startmenu.
 settings-song-notifications = Nummermeldingen
@@ -265,6 +423,9 @@ settings-collapse-sidebar = Zijbalk inklappen
 settings-collapse-sidebar-desc = Toont alleen pictogrammen in de zijbalk voor smalle vensters. De menuknop bovenaan doet hetzelfde.
 settings-draw-with = Weergeven met { $api }
 settings-renderer-restart-desc = De app gebruikt de nieuwe renderer bij de volgende start.
+settings-disable-rtss = RTSS-overlay uitschakelen
+settings-disable-rtss-desc = Vraag RivaTuner Statistics Server om zijn FPS- en hardware-overlay niet boven dit venster te tonen.
+settings-rtss-restart-desc = De instelling voor de RTSS-overlay wordt actief vanaf de volgende start.
 
 ## Downloads
 
@@ -273,11 +434,44 @@ settings-downloads-note = Download nummers via hun menu of hele albums en afspee
 settings-download-folder = Downloadmap
 settings-change = Wijzigen
 settings-open = Openen
+settings-download-liked = Gelikete nummers downloaden
+settings-download-liked-desc = Nummers die je leuk vindt worden meteen gedownload. Bij het aanzetten, en telkens als de app start, ook de gelikete nummers die er nog niet zijn. Alleen ingelogd; ongeveer 4 MB per nummer.
+settings-folder-per-list = Elk album en elke afspeellijst in een eigen map opslaan
+settings-folder-per-list-desc = Als je een album of afspeellijst via de pagina of het menu downloadt, worden de nummers in een map met die naam opgeslagen. Eerder gedownloade nummers blijven op hun plek.
+settings-file-lyrics = Songtekst in het bestand
+settings-file-lyrics-desc = Gedownloade nummers bevatten de songtekst die je ziet, voor andere spelers. Gesynchroniseerde tekst wordt als LRC opgeslagen.
+settings-file-lyrics-synced = Gesynchroniseerd
+settings-file-lyrics-plain = Alleen tekst
+settings-file-lyrics-off = Geen
+settings-file-format = Bestandsformaat
+settings-file-format-desc = Voor nummers die je vanaf nu downloadt. AAC speelt bijna overal af. Opus klinkt bij dezelfde grootte iets beter, maar sommige spelers en apparaten spelen het niet af.
+settings-file-format-aac = AAC (.m4a)
+settings-file-format-opus = Opus (.opus)
+settings-no-opus = Als een nummer geen Opus heeft
+settings-no-opus-desc = Een paar nummers zijn er alleen als AAC.
+settings-no-opus-aac = Opslaan als AAC
+settings-no-opus-skip = Overslaan
 
 ## Network
 
 settings-network = Netwerk
+settings-backup-stream = Reservestream als de muziek stopt
+settings-backup-stream-desc = Als je bent ingelogd en YouTube een nummer stopt voor een botcontrole (dit kan met een VPN gebeuren), wordt een stream met video gebruikt. Verbruikt meer data.
+settings-local-network = Speakers op je netwerk zoeken
+settings-local-network-desc = Zoek naar AirPlay- en Chromecast-luidsprekers op je netwerk om er muziek op af te spelen. Je firewall kan eenmalig om toestemming vragen.
+settings-local-network-hint = Je firewall kan vragen om de app toe te laten
+settings-airplay-searching = Speakers zoeken…
+settings-speakers-searching-more = Meer zoeken…
+settings-speakers-none = Geen speakers gevonden
+settings-backup-stream-prompt-title = Afspelen gestopt
+settings-backup-stream-prompt-body = YouTube heeft dit nummer gestopt voor een botcontrole. Dit kan met een VPN gebeuren. Je kunt het met een reservestream afspelen. Die bevat ook video en verbruikt meer data.
+settings-backup-stream-prompt-enable = Inschakelen en opnieuw proberen
+settings-backup-stream-prompt-settings = Instellingen
+settings-backup-stream-prompt-dismiss = Nu niet
 settings-proxy = Proxy
+settings-proxy-use-system = Windows-instellingen gebruiken
+settings-proxy-use-system-system = Systeeminstellingen gebruiken
+settings-proxy-off = Geen proxy
 settings-proxy-desc = Stuurt al het verkeer van FasTUBE via een proxy, inclusief nummers, songteksten, inloggen en Samen luisteren.
 settings-proxy-windows-uses = Windows is ingesteld om { $proxy } te gebruiken.
 settings-proxy-windows-none = Windows heeft geen proxy ingesteld. FasTUBE maakt rechtstreeks verbinding.
@@ -290,17 +484,32 @@ settings-address = Adres
 settings-saved = Opgeslagen
 settings-save = Opslaan
 settings-proxy-password-note = Een wachtwoord in het adres wordt opgeslagen in Windows Referentiebeheer.
+settings-proxy-password-note-system = Een wachtwoord in het adres wordt bewaard in de sleutelbos van het systeem of, als die niet te gebruiken is, in een bestand dat alleen jij kunt lezen.
 settings-checking = Controleren…
 settings-proxy-test-desc = Controleert of YouTube Music met deze instelling antwoordt.
 settings-test-connection = Verbinding testen
 settings-test = Testen
 settings-test-working = Verbinding gelukt. YouTube Music antwoordde binnen { $ms } ms.
 settings-test-failed = Verbinding mislukt: { $error }
+# Under the proxy address, when it isn't one.
+settings-proxy-not-an-address = dat is geen proxyadres, zoals http://127.0.0.1:8080
+settings-proxy-scheme = gebruik een http://- of socks5://-adres
+settings-proxy-no-host = het adres heeft een host nodig
+settings-proxy-no-port = het adres heeft een poort nodig, zoals :8080
+# After "Didn't connect: ", why the proxy didn't work. { $address } is its host and port.
+settings-proxy-not-answering = er antwoordt niets op { $address }. Draait de proxy?
+settings-proxy-timed-out = de proxy antwoordde niet op tijd.
+settings-proxy-sign-in-refused = de proxy accepteerde de gebruikersnaam of het wachtwoord niet.
+settings-proxy-not-found = kan het adres van die proxy niet vinden.
 settings-proxy-restart-desc = De nieuwe proxy-instelling geldt vanaf de volgende start.
 
 ## Storage
 
 settings-cache-cleared = Cache gewist. { $size } vrijgemaakt.
+# How much the cache takes up, or a clear freed. { $size } is a number, such as 12 or 1.4.
+settings-size-mb = { $size } MB
+settings-size-gb = { $size } GB
+settings-size-under-mb = Minder dan 1 MB
 settings-storage = Opslag
 settings-clearing = Wissen…
 settings-measuring = Berekenen…
@@ -314,11 +523,13 @@ settings-space = Spatie
 settings-next-previous-song = Volgend / vorig nummer
 settings-ctrl = Ctrl
 settings-volume-up-down = Volume hoger / lager
+settings-shortcut-seek = 5 seconden terug / vooruit in het nummer
 settings-shortcut-command-palette = Opdrachtenpalet (pagina’s, instellingen, afspeellijsten en acties)
 settings-search = Zoeken
 settings-shortcut-find-in-list = Zoeken in een nummerlijst
 settings-shift = Shift
 settings-lyrics-and-now-playing = Songteksten en Speelt nu
+settings-shortcut-queue = Wachtrij tonen / verbergen
 settings-shortcut-full-screen = Songtekst of video op volledig scherm
 settings-shortcut-video-fill = Volledig scherm vullen of video passend maken
 settings-mini-player-on-off = Minispeler aan / uit
@@ -343,23 +554,39 @@ settings-update-downloading = { $version } downloaden… { $percent }%
 settings-update-ready = Versie { $version } is klaar. De installatie begint als je FasTUBE sluit.
 settings-update-available = Versie { $version } is beschikbaar. { $step }
 settings-update-failed = Controleren op updates is mislukt: { $error }
+settings-update-rate-limited = { $minutes ->
+    [one] GitHub beperkt het zoeken naar updates vanaf je netwerk. Probeer het opnieuw over { $minutes } minuut.
+   *[other] GitHub beperkt het zoeken naar updates vanaf je netwerk. Probeer het opnieuw over { $minutes } minuten.
+}
 settings-version = Versie { $version }.
 settings-automatic-updates-desc-packaged = Zoekt naar nieuwe versies en meldt wanneer er een verschijnt.
 settings-automatic-updates-desc = Downloadt nieuwe versies op de achtergrond en installeert ze als je de app sluit.
 settings-automatic-updates = Automatische updates
+settings-update-channel = Updatekanaal
+settings-nightly = Nachtelijke builds
+settings-stable = Stabiel
 settings-status = Status
 settings-restart-to-update = Herstarten om bij te werken
 settings-download = Downloaden
 settings-check-now = Nu controleren
 settings-another-copy = Andere installatie
 settings-another-copy-desc = FasTUBE is ook geïnstalleerd via { $kind }. Verwijderopdracht: { $cmd }
+# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
+settings-another-copy-deb = het .deb-pakket
+settings-another-copy-arch = het Arch-pakket
+settings-another-copy-rpm = het .rpm-pakket
 settings-whats-new = Nieuw in deze versie
 settings-whats-new-in = Nieuw in { $version }
 
 ## About
 
 settings-about-tagline = Een snelle, native client voor YouTube Music.
-settings-about-lyrics-sources = Better Lyrics-API: Musixmatch, LRCLIB, QQ, KuGou en Better Lyrics TTML
+settings-copy = Kopiëren
+settings-copy-version-tip = Dubbelklik om de versie te kopiëren
+settings-version-copied = Versie gekopieerd
+settings-log-files = Logbestanden
+settings-log-files-desc = FasTUBE.log van deze sessie en FasTUBE.prev.log van de vorige sessie, om bij een bugrapport te voegen.
+settings-about-lyrics-sources = Better Lyrics API: LRCLIB, QQ, KuGou en Better Lyrics TTML
 settings-about-themes-credit = Aangepast uit de Better Lyrics-themawinkel. Op elke kaart staan de makers.
 settings-background = Achtergrond
 settings-about-background-credit = Een port van Kawarp, MIT © Better Lyrics
@@ -371,19 +598,3 @@ settings-downloads-and-counting = { $count ->
    *[other] Al { $shown } downloads
 }
 settings-counting-downloads = Downloads tellen…
-settings-fade-when-pausing = Geluid geleidelijk dempen bij pauzeren
-settings-fade-when-pausing-desc = Dempt de muziek bij pauzeren en herstelt het volume bij hervatten, in 0,2 seconden. Uitgeschakeld stopt en start de muziek meteen.
-settings-song-info = Nummerinformatie
-settings-song-info-language = Taal van de nummerinformatie
-settings-song-info-language-desc = Taal voor titels van nummers, namen van artiesten en albums en secties van YouTube Music, voor zover vertalingen beschikbaar zijn.
-settings-song-info-country = Land voor hitlijsten en aanbevelingen
-settings-song-info-country-desc = Het land waarop de hitlijsten en aanbevelingen zijn gebaseerd.
-settings-folder-per-list = Elk album en elke afspeellijst in een eigen map opslaan
-settings-folder-per-list-desc = Als je een album of afspeellijst via de pagina of het menu downloadt, worden de nummers in een map met die naam opgeslagen. Eerder gedownloade nummers blijven op hun plek.
-settings-backup-stream = Reservestream als de muziek stopt
-settings-backup-stream-desc = Als je bent ingelogd en YouTube een nummer stopt voor een botcontrole (dit kan met een VPN gebeuren), wordt een stream met video gebruikt. Verbruikt meer data.
-settings-backup-stream-prompt-title = Afspelen gestopt
-settings-backup-stream-prompt-body = YouTube heeft dit nummer gestopt voor een botcontrole. Dit kan met een VPN gebeuren. Je kunt het met een reservestream afspelen. Die bevat ook video en verbruikt meer data.
-settings-backup-stream-prompt-enable = Inschakelen en opnieuw proberen
-settings-backup-stream-prompt-settings = Instellingen
-settings-backup-stream-prompt-dismiss = Nu niet

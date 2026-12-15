@@ -41,17 +41,34 @@ jam-started = जाम शुरू: कोड या लिंक साझा
 jam-joined = जाम में शामिल हो गये
 jam-became-host = अब आप मेजबान हैं
 jam-host-only-playback = केवल होस्ट ही प्लेबैक को नियंत्रित कर सकता है
+jam-host-only = यह सिर्फ़ होस्ट कर सकता है
+jam-connection-lost = जैम से कनेक्शन टूट गया
+jam-not-found = उस कोड का कोई जैम नहीं। जाँचें और फिर कोशिश करें
+jam-code-taken = वह जैम कोड लिया जा चुका है, फिर कोशिश करें
+jam-full = वह जैम भरा है
+jam-slow-down = थोड़ा धीरे
+jam-host-ended = होस्ट ने जैम खत्म कर दिया
 jam-adding-off = मेज़बान ने गाने जोड़ना बंद कर दिया
 jam-added = जाम में जोड़ा गया
 jam-next = जाम में अगला खेल
 jam-add-one = जैम में, एक-एक करके गाने जोड़ें
 jam-host-only-queue = केवल मेजबान ही जाम की कतार को बदल सकता है
 jam-host-only-shuffle = केवल मेज़बान ही जाम को हिला सकता है
+jam-order-added = जोड़े गए क्रम में
+jam-order-added-desc = गाने अपने क्रम में रहते हैं, और नए गाने वहीं जुड़ते हैं जहाँ हमेशा जुड़ते हैं।
+jam-order-by-listener = श्रोता के अनुसार
+jam-order-by-listener-desc = सभी के गाने बारी-बारी से चलते हैं, हर किसी का एक। नए गाने जुड़ने पर बारी में शामिल हो जाते हैं।
+jam-shuffle-once = एक बार शफ़ल करें
 jam-queue-limit = आपकी कतार भरी हुई है ({ $count })। एक बार बजने पर दूसरा गाना जोड़ें।
 jam-explicit-skipped = जोड़ा गया एक स्पष्ट गाना { $name } छोड़ दिया गया
-jam-guest-added = { $name } ने "{ $title }" जोड़ा
-jam-guest-queued-next = { $name } अगली पंक्ति में "{ $title }" है
+jam-guest-added = { $name } ने “{ $title }” जोड़ा
+jam-guest-queued-next = { $name } अगली पंक्ति में “{ $title }” है
+
 jam-allow-audio = Guests hear the music
+
 jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+
 jam-follow-silent = Playing silently
+
 jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
+

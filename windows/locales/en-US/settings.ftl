@@ -15,10 +15,24 @@ settings-account = Account
 settings-general = General
 settings-keyboard-shortcuts = Keyboard shortcuts
 settings-about = About
+settings-content-and-ratings = Content & ratings
+settings-advanced = Advanced
+# The headings the categories are grouped under, down the side.
+settings-group-listening = Listening
+settings-group-look = Look
+settings-group-accounts = Accounts
+settings-group-app = App
+# Above the settings a search finds, where a category's name goes otherwise.
+settings-search-results = Search results
+# Sections: what's shown (Content & ratings), and light or dark and the accent (Themes).
+settings-content = Content
+settings-colours = Colors
 settings-no-match = No settings match "{ $query }"
 settings-title = Settings
 settings-search-box = Search settings
 settings-clear = Clear
+# A button above the settings, there while one changed here waits for the next start.
+settings-restart-to-apply = Restart to apply
 
 ## Account
 
@@ -31,6 +45,13 @@ settings-not-signed-in = Not signed in
 settings-not-signed-in-desc = Sign in to get your home feed, library and likes.
 settings-sign-in-with-google = Sign in with Google
 settings-sign-in-finish = Finish signing in in the window that opened.
+settings-sign-in-with-cookies = Sign in with cookies
+settings-sign-in-with-cookies-desc = Paste the Cookie header from youtube.com or music.youtube.com in your browser.
+settings-paste-cookies = Paste cookies
+settings-open-in-browser = Open in browser
+settings-cookie-instructions = Sign in at youtube.com or music.youtube.com in a private browser window and open the developer tools (F12, or ⌥⌘I on a Mac). Under Network, reload the page, click any request and copy its Cookie header. Then close the private window without signing out, so the browser stops using that sign-in.
+settings-cookie-hint = Cookie header (SAPISID=…; SID=…)
+settings-sign-in = Sign in
 settings-no-channel = { $name } (No channel)
 settings-another-channel = Another channel
 settings-channel-not-during-transfer = Not while a transfer runs
@@ -40,21 +61,30 @@ settings-switching = Switching…
 
 settings-autoplay = Autoplay
 settings-autoplay-desc = Keep playing similar songs when the queue ends.
+settings-pick-up-queue = Pick up the queue from other devices
+settings-pick-up-queue-desc = When nothing is playing here, bring in the queue you last played on your phone or elsewhere, paused. Needs Premium.
+settings-resume-on-open = Resume playback when the app opens
+settings-resume-on-open-desc = Play the last song on from where you left it, also when the app starts in the tray at sign-in.
+settings-shuffle-unplayed-albums = Shuffle only unplayed album tracks
+settings-shuffle-unplayed-albums-desc = When you turn on shuffle during an album, only tracks that haven't started playing in this queue are shuffled next.
 settings-smart-shuffle = Smart shuffle
 settings-smart-shuffle-desc = While shuffling, songs like the one playing are mixed in, one after every three. They go again when shuffle is switched off.
-settings-transition-style = Transition style
-settings-transition-style-desc = How one song gives way to the next. Normal and Gapless keep playing while the next song loads, so a skip never waits in silence.
-settings-transition-normal = Normal
-settings-transition-gapless = Gapless
-settings-transition-crossfade = Crossfade
-settings-transition-smartfade = Smart fade
-settings-transition-length = Fade length
-settings-transition-skips = Fade when skipping
-settings-transition-skips-desc = Also fade into the next song when you skip ahead. Without it, skips swap the keep-playing way instead.
-settings-transition-curve = Equal-power fades
-settings-transition-curve-desc = The two songs together hold the level instead of dipping half way through the fade.
+settings-gapless-playback = Gapless playback
+settings-gapless-playback-desc = Play consecutive songs without a pause between them, for albums and live sets that run together.
+settings-crossfade-songs = Crossfade songs
+settings-crossfade-songs-desc = Blend the end of each song into the start of the next.
+settings-crossfade-length = Crossfade length
+settings-crossfade-style = Crossfade style
+settings-crossfade-style-desc = Blend at a steady rate, ease into and out of the fade, or switch the bass near the middle.
+settings-crossfade-linear = Linear
+settings-crossfade-smooth = Smooth
+settings-crossfade-bass-swap = Bass swap
+settings-crossfade-when-skipping = Crossfade when skipping
+settings-crossfade-when-skipping-desc = Also fade into the next song when you skip ahead. Going back or picking a song still switches right away.
 settings-skip-silence = Skip silence at the end
 settings-skip-silence-desc = When a song goes quiet for a few seconds in its second half, go on to the next one. Skips long silent endings and the hidden tracks after them.
+settings-keep-screen-on = Keep the screen on while music plays
+settings-keep-screen-on-desc = While a song plays, the app asks the system to keep the display on, as it does for a music video. Either way, music asks the computer not to go to sleep.
 settings-hide-explicit-songs = Hide explicit songs
 settings-hide-explicit-songs-desc = Leave songs marked E out of lists, search, the queue and autoplay. Ones already playing finish.
 settings-show-podcasts = Show podcasts
@@ -73,6 +103,8 @@ settings-ratings-list-icons = Rating icons in song lists
 settings-ratings-list-icons-desc = Show ratings beside the duration. Hover over an unrated song to reveal its Like button.
 settings-ratings-dim-disliked = Dim disliked songs
 settings-ratings-dim-disliked-desc = Show disliked songs in muted colors in song lists.
+settings-ratings-skip-disliked = Dislike skips to the next track
+settings-ratings-skip-disliked-desc = Advance after YouTube Music confirms the dislike. Guests in Listen together follow the host’s playback.
 settings-ratings-dislike-notices = Dislike notifications
 settings-ratings-dislike-notices-desc = Show a message when a dislike is saved or removed.
 settings-ratings-unlike-notices = Like removal notifications
@@ -87,48 +119,81 @@ settings-sound = Sound
 settings-volume-normalization = Volume normalization
 settings-logarithmic-volume = Logarithmic volume
 settings-logarithmic-volume-desc = Space the volume slider out the way ears hear loudness, so quiet levels aren't squeezed into its first few pixels.
+settings-volume-step = Volume step
+settings-volume-step-desc = How far a notch of the mouse wheel, or Volume up / down, moves the volume.
 settings-fade-when-pausing = Fade when pausing
 settings-fade-when-pausing-desc = Turn the music down when you pause, and back up when you play again, over a fifth of a second. Off, it stops and starts right away.
 settings-high-quality-audio = High quality audio
 settings-high-quality-audio-desc = 256 kbps instead of 128 kbps, for accounts with YouTube Premium. Applies from the next song.
-settings-output-device = Output device
-settings-output-device-desc = Where the music plays: this computer's speakers or headphones, or an AirPlay speaker on your network (with Settings › Network › Allow local network scan on). A picked device that isn't connected leaves it to Windows' default until it's back.
-settings-output-device-desc-system = Where the music plays: this computer's speakers or headphones, or an AirPlay speaker on your network (with Settings › Network › Allow local network scan on). A picked device that isn't connected leaves it to the system's default until it's back.
+settings-output-device = Play on
+settings-output-device-desc = Where the music plays: this computer's speakers or headphones, or a speaker on your network (with Find speakers on your network on). One picked that isn't there leaves it to Windows' default until it's back.
+settings-output-device-desc-system = Where the music plays: this computer's speakers or headphones, or a speaker on your network (with Find speakers on your network on). One picked that isn't there leaves it to the system's default until it's back.
+settings-this-computer = This computer
+settings-on-your-network = On your network
+settings-playing-on = Playing on { $name }
+# The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
+settings-play-on-picked = Play on: { $name }
+settings-connecting-to = Connecting to { $name }…
+settings-couldnt-play-on = Couldn't play on { $name }: playing on this computer
 settings-windows-default = Windows default
 settings-system-default = System default
 settings-not-connected = { $name } (not connected)
 settings-normalization-off-desc = Songs play as loud as they were made. Normal brings them all to the same level, and Quiet to the same, lower one.
 settings-normalization-normal-desc = Songs play at the same level: loud ones turned down, as on YouTube Music, and quiet ones up by as much as 6 dB.
 settings-normalization-quiet-desc = Songs play at the same, lower level: loud ones turned down further, so quiet ones rarely need turning up.
+# After the level's description, while a song plays: what normalization does to it. { $db } is a number of decibels, such as 3.2.
+settings-normalization-song-no-figure = This song: no loudness figure from YouTube, so it plays as it is.
+settings-normalization-song-level = This song: already at the level.
+settings-normalization-song-up = This song: turned up { $db } dB.
+settings-normalization-song-down = This song: turned down { $db } dB.
 settings-headphone-crossfeed = Headphone crossfeed
 settings-headphone-crossfeed-desc = Let each ear hear a little of the other side's bass, as from speakers in front of you, so songs panned hard to one side are easier on the ears over headphones.
 settings-mono-audio = Mono audio
 settings-mono-audio-desc = Play both channels in each ear: for one earbud, or hearing in one ear.
 settings-balance = Balance
-settings-balance-desc = Move the sound towards the left or right ear. It stays as loud overall: the side it moves towards gets louder as the other gets quieter.
-settings-centre = Centre
+settings-balance-desc = Move the sound toward the left or right ear. It stays as loud overall: the side it moves toward gets louder as the other gets quieter.
+settings-centre = Center
 
 ## Equalizer
 
 settings-equalizer = Equalizer
-settings-equalizer-desc = Shape the sound from deep bass to treble. Only what you hear changes: not downloads, or what others in the group hear.
+settings-equalizer-desc = Shape the sound from deep bass to treble. Only what you hear changes: not downloads, or what others in a jam hear.
 settings-preset = Preset
 settings-custom = Custom
 settings-equalizer-preset = Equalizer preset
+# The equalizer's presets.
+settings-eq-flat = Flat
+settings-eq-bass-boost = Bass boost
+settings-eq-treble-boost = Treble boost
+settings-eq-vocal = Vocal
+settings-eq-rock = Rock
+settings-eq-pop = Pop
+settings-eq-electronic = Electronic
+settings-eq-acoustic = Acoustic
+settings-eq-classical = Classical
+settings-eq-late-night = Late night
 # Not shown: words a search in Settings finds the equalizer by.
 settings-equalizer-search-words = Equalizer bands bass mids treble frequency
 settings-prevent-clipping = Prevent clipping
 settings-prevent-clipping-desc = Turn everything down by as much as the bands boost, so loud songs are less likely to crackle.
 settings-0-db = 0 dB
 
-## Playback speed
+## Speed and effects
 
-settings-playback-speed = Playback speed
-settings-playback-speed-desc = Play songs faster or slower, also from a button in the player bar. Lyrics stay in time. Back to 1× each time FasTUBE starts.
+settings-playback-speed = Speed and effects
+settings-playback-speed-desc = Play songs faster or slower, in another key or with reverb, also from a button in the player bar. Lyrics stay in time. Back to normal each time FasTUBE starts.
 settings-speed = Speed
 settings-keep-pitch = Keep the pitch
 settings-keep-pitch-desc = Faster or slower without sounding higher or lower. Off, the pitch changes with the speed, like a record.
-settings-playback-speed-jam-note = Back to normal while you're in a group, so everyone hears the same song.
+settings-transpose = Transpose
+settings-transpose-desc = Higher or lower by semitones, at the same speed. 12 is an octave.
+settings-reverb = Reverb
+settings-reverb-desc = Songs sound as if played in a room or a hall. Only you hear it: downloads don't get it.
+settings-reverb-room-size = Room size
+settings-reverb-room = Room
+settings-reverb-hall = Hall
+settings-reverb-big-hall = Big hall
+settings-playback-speed-jam-note = Back to normal while you're in a jam, so everyone hears the same song.
 
 ## Music videos
 
@@ -140,7 +205,7 @@ settings-show-music-videos-desc = Music videos play as moving video, with their 
 settings-video-quality = Video quality
 settings-video-quality-desc = Music videos play this sharp, or as close below it as the video comes. 1080p takes about three times the work of 720p, which a slower computer may not keep up with.
 settings-ambient-light = Ambient light
-settings-ambient-light-desc = Now playing glows with the video's colours around it.
+settings-ambient-light-desc = Now playing glows with the video's colors around it.
 settings-animated-covers = Animated covers
 settings-animated-covers-desc = Some albums' covers move in Now playing, where Apple Music has a clip for them. Finding them sends each song's title and artist to Apple Music.
 settings-hide-videos-in-search = Hide videos in search
@@ -155,8 +220,6 @@ settings-romanization-desc = Japanese, Korean, Chinese, Cyrillic and other scrip
 settings-translation = Translation
 settings-translation-desc = Translated by Unison, or Google when it can't. Lyrics that ship their own translation use it.
 settings-translate-into = Translate into
-settings-no-translate = Don't translate these languages
-settings-no-translate-desc = Language codes, comma-separated (ro, hu, sr, ...). Songs in those languages stay as sung; everything else still translates.
 settings-lyrics-look = Lyrics style
 settings-lyrics-look-desc = Another theme's lyrics, such as Spicy's, while the rest of the app keeps yours.
 settings-text-size = Text size
@@ -193,6 +256,7 @@ settings-earlier = Earlier
 
 ## Lyrics sources
 
+settings-netease-source-desc = Finds the song on NetEase Cloud Music by its title, artist and length. Strong on Chinese songs, and often has a Chinese translation and romanization.
 settings-lyrics-sources = Lyrics sources
 settings-lyrics-sources-note = Tried in this order. Switch one off to skip it; the toolbar under the lyrics picks a different one for a single song.
 settings-lower = Lower
@@ -203,16 +267,18 @@ settings-higher = Higher
 settings-mode-desc-windows = Light or dark pages, in any theme. System follows Windows' app mode. Now playing stays dark, over the album art.
 settings-mode-desc = Light or dark pages, in any theme. System follows your system's setting. Now playing stays dark, over the album art.
 settings-mode = Mode
-settings-accent-desc-file = Follows the colours in theme.conf: the accent, the text and, if you like, the background. Save the file and the app follows in a couple of seconds. wallust or pywal can write it too.
-settings-accent-desc-windows = The theme's colour, your Windows accent colour, a colour file, or one you pick.
-settings-accent-desc = The theme's colour, a colour file, or one you pick.
-settings-accent-colour = Accent colour
+settings-accent-desc-file = Follows the colors in theme.conf: the accent, the text and, if you like, the background. Save the file and the app follows in a couple of seconds. wallust or pywal can write it too.
+settings-accent-desc-windows = The theme's color, your Windows accent color, a color file, or one you pick.
+settings-accent-desc = The theme's color, a color file, or one you pick.
+settings-accent-colour = Accent color
 settings-edit-file = Edit file
-settings-custom-accent-colour = Custom accent colour
-settings-accent-coloured-controls = Accent-coloured controls
-settings-accent-coloured-controls-desc = The play button and volume slider in the accent colour, like the progress line.
+settings-custom-accent-colour = Custom accent color
+settings-accent-coloured-controls = Accent-colored controls
+settings-accent-coloured-controls-desc = The play button and volume slider in the accent color, like the progress line.
 settings-always-show-seek-knob = Always show the seek knob
 settings-always-show-seek-knob-desc = The knob on the progress line stays up, not only when you point at it, in themes that have one.
+settings-centered-search-bar = Centered search bar
+settings-centered-search-bar-desc = Put the search box in the middle of the top bar, instead of beside the navigation buttons.
 settings-animated-background = Animated background
 settings-animated-background-desc = The album art slowly drifts behind everything, in themes whose background moves.
 settings-background-speed = Background speed
@@ -223,9 +289,15 @@ settings-background-brightness = Background brightness
 settings-background-brightness-desc = Make the album art behind Now playing and the pages brighter or darker. 100% is the theme's own.
 settings-brighter = Brighter
 settings-darker = Darker
+settings-animation-speed = Animation speed
+settings-animation-speed-desc = How fast pages, menus and panels move and fade in. Lyrics keep time with the song. 100% is the theme's own.
+settings-smooth-scrolling = Smooth scrolling
+settings-smooth-scrolling-desc = A mouse wheel's notches glide. Off, each one scrolls at once. Touchpads scroll the same either way.
+settings-rubber-band-scrolling = Rubber band scrolling
+settings-rubber-band-scrolling-desc = A page pulls past its top or bottom and springs back. Off, it stops at its ends.
 settings-flat-background = Flat background
-settings-flat-background-desc = One colour behind the pages and Now playing, with no album art and no gradient.
-settings-flat-background-colour = Background colour
+settings-flat-background-desc = One color behind the pages and Now playing, with no album art and no gradient.
+settings-flat-background-colour = Background color
 settings-frosted-glass = Frosted glass
 settings-frosted-glass-desc = Menus and floating bars blur what's behind them, in themes that use it. Off, they're a little more solid.
 settings-classic-title-bar = Classic title bar
@@ -233,7 +305,7 @@ settings-classic-title-bar-desc = The window buttons as they were before 2.0.2: 
 settings-pulse-with-the-music = Pulse with the music
 settings-pulse-with-the-music-desc = The background swells with the beat, in themes whose background moves.
 settings-visualizer = Visualizer
-settings-visualizer-desc = Thin bars behind the player bar move with the music, in two colours from the album art.
+settings-visualizer-desc = Bars along the bottom of Now playing move with the music, in the accent color.
 settings-dim-bright-covers = Dim bright covers
 settings-dim-bright-covers-desc = Darkens the background when the album art is bright, so the lyrics and titles over it stay easy to read. Dark covers are left as they are.
 settings-font = Font
@@ -255,9 +327,25 @@ settings-looking-for-fonts = Looking for fonts…
 settings-pill-mini-player-desc = Experimental. A small pill that shows its controls when you point at it. Double-click it for the full window.
 settings-pill-mini-player-desc-needs-opengl = Experimental. A small pill that shows its controls when you point at it. Needs OpenGL, not Vulkan.
 settings-mini-player = Mini player
+settings-auto-mini-player = Switch to mini player when unfocused
+settings-auto-mini-player-desc = When you switch to another app, the window becomes the mini player. Coming back to FasTUBE brings back the full window; clicking the mini player keeps it.
 settings-pill-mini-player = Pill mini player
+settings-mini-autohide = Auto-hide controls
+settings-mini-swipe = Swipe to a corner
+settings-mini-swipe-desc = A two-finger touchpad swipe over the mini player sends it to a screen corner, instead of changing the volume.
+settings-mini-autohide-desc = In lyrics mode, the top bar and player controls slide away, leaving only the lyrics. They come back while you point at the mini player.
+settings-mini-pill-extended = Keep the pill extended in lyrics mode
+settings-mini-pill-extended-desc = The mini player stays at its hovered width while lyrics are showing, giving the line more room. Pointing at it still shows the controls.
+settings-mini-cover-bg = Cover art background
+settings-mini-cover-bg-desc = The song's cover art fills the mini player card, dimmed behind the lyrics and controls.
+settings-mini-cover-blur = Cover blur index
+settings-mini-cover-opacity = Cover opacity
+settings-mini-pill-opacity = Pill opacity
+settings-mini-pill-opacity-desc = How solid the pill's background is, and the card's without cover art. The text, cover and buttons stay solid.
 settings-keep-on-top = Keep on top
 settings-keep-on-top-desc = The mini player stays above other windows.
+settings-mini-all-spaces = Show on all desktops
+settings-mini-all-spaces-desc = Turn this off to keep the pinned mini player on one desktop.
 settings-pill-mini-player-restart-desc = The mini player changes style from the next start.
 settings-keep-on-top-wayland = Keep on top on Wayland
 settings-keep-on-top-wayland-desc = Wayland doesn't let apps keep their window above others, so the app opens through XWayland instead. Touchpad scrolling doesn't coast there, and text can look softer with fractional scaling.
@@ -271,6 +359,15 @@ settings-app-icon = App icon
 settings-preview = Preview
 settings-preview-desc = How it looks on the taskbar and in the tray.
 settings-app-icon-named = App icon: { $name }
+# The app icons' names. "YT Music" and "Fluent" stay as they are.
+settings-app-icon-classic = Classic
+settings-app-icon-smile-ring = Smile ring
+settings-app-icon-rust-gear = Rust gear
+settings-app-icon-waveform = Waveform
+settings-app-icon-record = Record
+settings-app-icon-lit-line = Lit line
+settings-app-icon-duet = Duet
+settings-app-icon-warp = Warp
 
 ## Connections
 
@@ -278,14 +375,31 @@ settings-stream-deck = Stream Deck
 settings-stream-deck-desc = Let a Stream Deck plugin on this computer control playback.
 settings-lastfm-connected = Scrobbling what you play to { $name }'s profile.
 settings-lastfm-allow = Allow FasTUBE on the Last.fm page that opened in your browser.
+# After "Last.fm: ", when signing in wasn't allowed on that page in time.
+settings-lastfm-not-allowed = Last.fm wasn't allowed in time
 settings-lastfm-desc = Scrobble what you play to your Last.fm profile.
+# When this copy of ytm-rs was built without a Last.fm API key, as builds from source are.
+settings-lastfm-unavailable = Last.fm isn't available in this build of FasTUBE.
+# A notice when Last.fm no longer accepts the saved sign-in, for example after an update.
+settings-lastfm-signed-out = Last.fm signed you out. Connect it again in Settings to keep scrobbling.
 settings-disconnect = Disconnect
 settings-connect = Connect
 settings-listenbrainz-connected = Sending what you play to { $name }'s profile.
+# When connected to a server other than listenbrainz.org. { $server } is its host name, such as "music.example.com".
+settings-listenbrainz-connected-server = Sending what you play to { $name }'s profile on { $server }.
 settings-listenbrainz-desc = Send what you play to your ListenBrainz profile.
 settings-user-token = User token
 settings-listenbrainz-token-hint = Paste your ListenBrainz user token
 settings-listenbrainz-token-link = Get your token on listenbrainz.org
+# After "ListenBrainz: ", when Connect is pressed.
+settings-listenbrainz-token-missing = paste your user token first
+settings-listenbrainz-token-refused = ListenBrainz didn't accept that token
+settings-listenbrainz-server = Server
+settings-listenbrainz-server-hint = Leave empty for ListenBrainz, or paste another server's API address
+# After "ListenBrainz: ", when the Server field isn't a web address.
+settings-listenbrainz-server-invalid = the server should be a web address, such as https://music.example.com/apis/listenbrainz/1
+# After "ListenBrainz: ", when the Server address answers, but not as a ListenBrainz API.
+settings-listenbrainz-not-a-server = that server address doesn't answer like the ListenBrainz API
 
 ## Language
 
@@ -293,9 +407,7 @@ settings-listenbrainz-token-link = Get your token on listenbrainz.org
 settings-language-system = System ({ $language })
 settings-language = Language
 settings-language-desc = The app's own words. Song titles, names and YouTube Music's shelves come in the Song info language below.
-settings-restart-to-apply = Restart to apply
 settings-language-restart-desc = The app changes language from the next start.
-settings-restart-now = Restart now
 
 ## Song info: the language and country YouTube Music answers in. Separate from Language above.
 
@@ -304,6 +416,15 @@ settings-song-info-language = Song info language
 settings-song-info-language-desc = The language song titles, artist and album names and YouTube Music's shelves come in, where YouTube Music has them in it.
 settings-song-info-country = Song info country
 settings-song-info-country-desc = The country charts and recommendations are for.
+
+## Sharing: what Copy link and Share hand out.
+
+settings-sharing = Sharing
+settings-youtube-links = Copy as YouTube links
+settings-youtube-links-desc = Copied and shared links point at youtube.com instead of music.youtube.com.
+settings-hidden-home = Hidden on Home
+settings-hidden-home-none = Nothing is hidden. To hide a section on Home, use the ⋮ next to its title.
+settings-hidden-home-show = Show
 
 ## Window
 
@@ -314,9 +435,23 @@ settings-home = Home
 settings-close-to-tray-desc-linux = Keeps an icon in the tray. Clicking × hides the window there and keeps the music playing. The icon's menu brings it back, hides it or quits. Clicking the song in the system's media controls brings it back too, and Ctrl+Q quits.
 settings-close-to-tray-desc = Keeps an icon in the tray. Clicking × hides the window there and keeps the music playing. Click the icon to bring it back, or right-click it to hide, show or quit.
 settings-close-to-tray = Close to tray
+settings-autostart = Open when you sign in
+settings-autostart-desc = Starts the app when you sign in to your computer. In the tray turns on Close to tray as well.
+settings-autostart-off = Off
+settings-autostart-window = In a window
+settings-autostart-minimized = Minimized
+settings-autostart-tray = In the tray
+settings-autostart-failed = Couldn't change what starts with your computer: { $error }
+settings-tray-click-plays = Click the tray icon to play or pause
+settings-tray-click-plays-desc = A click on the icon plays or pauses, a moment later, instead of bringing the window back. A double-click brings it back, as does a click with nothing to play.
+# Under Close to tray on Linux, when the tray icon can't work there. { $error } is what GTK said.
+settings-tray-no-gtk = The tray icon needs GTK, which couldn't start ({ $error }).
+settings-tray-no-appindicator = The tray icon needs the AppIndicator library, which isn't installed: libayatana-appindicator3-1 on Debian and Ubuntu, libayatana-appindicator-gtk3 on Fedora (on Bazzite, Silverblue and other atomic systems: rpm-ostree install libayatana-appindicator-gtk3, then restart the computer), libayatana-appindicator on Arch.
 settings-song-notifications-desc = When a new song starts while the window is minimized, in the tray or behind other windows, show its title, artist and cover in a notification.
 settings-song-notifications-unavailable = Needs the installed app: Windows only shows notifications from apps in the Start menu.
 settings-song-notifications = Song notifications
+settings-media-controls = Media controls
+settings-media-controls-desc = Shows the song in the system's media controls, such as the overlay Windows shows for the media and volume keys. When off, the keyboard's media keys no longer reach the app.
 settings-close-to-tray-restart-desc = On Wayland the window can only hide in the tray and come back after a restart. Until then × minimizes it.
 settings-title-bar = Title bar
 settings-title-bar-desc = Who draws the window's title bar and buttons. Automatic uses FasTUBE's where the desktop draws none (GNOME on Wayland).
@@ -325,6 +460,15 @@ settings-collapse-sidebar = Collapse sidebar
 settings-collapse-sidebar-desc = Show only icons in the sidebar, for narrow windows. The menu button at its top does the same.
 settings-draw-with = Draw with { $api }
 settings-renderer-restart-desc = The app draws with the new renderer from the next start.
+settings-disable-rtss = Disable RTSS overlay
+settings-disable-rtss-desc = Ask RivaTuner Statistics Server not to show its FPS and hardware overlay over this window.
+settings-settings-file = Settings file
+settings-settings-file-desc = Save your preferences to a file, or bring them in from one, e.g. on another computer. Your sign-in and account aren't in it, nor this computer's window, audio device and download folder. Importing restarts the app.
+settings-export-settings = Export…
+settings-import-settings = Import…
+settings-export-settings-title = Export settings
+settings-import-settings-title = Import settings
+settings-rtss-restart-desc = The RTSS overlay setting takes effect from the next start.
 
 ## Downloads
 
@@ -335,6 +479,8 @@ settings-change = Change
 settings-open = Open
 settings-download-liked = Download liked songs
 settings-download-liked-desc = Songs you like are downloaded right away. When this is switched on, and each time the app starts, the liked songs not downloaded yet are too. Signed in only; about 4 MB a song.
+settings-kept-cleanup = Delete songs that leave kept playlists
+settings-kept-cleanup-desc = Deletes a song's file when it leaves a playlist kept downloaded, or is unliked with Download liked songs on. Songs you downloaded yourself or another kept playlist has stay, as do songs downloaded before this was on.
 settings-folder-per-list = Put albums and playlists in their own folder
 settings-folder-per-list-desc = Downloading an album or playlist from its page or menu saves its songs in a folder named after it. Songs downloaded already stay where they are.
 settings-file-lyrics = Lyrics in the file
@@ -342,19 +488,36 @@ settings-file-lyrics-desc = Downloaded songs carry the lyrics you see for them, 
 settings-file-lyrics-synced = Timed
 settings-file-lyrics-plain = Words only
 settings-file-lyrics-off = None
+settings-file-format = File format
+settings-file-format-desc = For songs downloaded from now on. AAC plays almost everywhere. Opus sounds a little better at the same size, but some players and devices don't play it.
+settings-file-format-aac = AAC (.m4a)
+settings-file-format-opus = Opus (.opus)
+settings-no-opus = When a song has no Opus
+settings-no-opus-desc = A few songs only come as AAC.
+settings-no-opus-aac = Save it as AAC
+settings-no-opus-skip = Skip it
 
 ## Network
 
 settings-network = Network
 settings-backup-stream = Backup stream when songs stop
 settings-backup-stream-desc = Signed in, when YouTube stops a song with a bot check (this can happen on a VPN), play it from a stream that comes with the video. Uses more data.
+settings-local-network = Find speakers on your network
+settings-local-network-desc = Look for AirPlay and Chromecast speakers on your network, so the music can play on them. Your firewall may ask once to let the app through.
+settings-local-network-hint = Your firewall may ask to let the app through
+settings-airplay-searching = Looking for speakers…
+settings-speakers-searching-more = Looking for more…
+settings-speakers-none = No speakers found
 settings-backup-stream-prompt-title = Playback stopped
 settings-backup-stream-prompt-body = YouTube stopped this song with a bot check, which can happen on a VPN. A backup stream can play it instead. It comes with the video, so it uses more data.
 settings-backup-stream-prompt-enable = Turn on and retry
 settings-backup-stream-prompt-settings = Settings
 settings-backup-stream-prompt-dismiss = Not now
 settings-proxy = Proxy
-settings-proxy-desc = Send everything FasTUBE fetches through a proxy: songs, lyrics, sign-in and Group Listening.
+settings-proxy-use-system = Use Windows settings
+settings-proxy-use-system-system = Use system settings
+settings-proxy-off = No proxy
+settings-proxy-desc = Send everything FasTUBE fetches through a proxy: songs, lyrics, sign-in and Listen together.
 settings-proxy-windows-uses = Windows is set to use { $proxy }.
 settings-proxy-windows-none = Windows isn't set to use a proxy, so FasTUBE connects directly.
 settings-proxy-environment-sets = The environment sets { $proxy }.
@@ -373,11 +536,25 @@ settings-test-connection = Test connection
 settings-test = Test
 settings-test-working = Working: YouTube Music answered in { $ms } ms.
 settings-test-failed = Didn't connect: { $error }
+# Under the proxy address, when it isn't one.
+settings-proxy-not-an-address = that isn't a proxy address, like http://127.0.0.1:8080
+settings-proxy-scheme = use an http:// or socks5:// address
+settings-proxy-no-host = the address needs a host
+settings-proxy-no-port = the address needs a port, like :8080
+# After "Didn't connect: ", why the proxy didn't work. { $address } is its host and port.
+settings-proxy-not-answering = nothing is answering at { $address }. Is the proxy running?
+settings-proxy-timed-out = the proxy didn't answer in time.
+settings-proxy-sign-in-refused = the proxy didn't accept the username or password.
+settings-proxy-not-found = couldn't find that proxy's address.
 settings-proxy-restart-desc = The new proxy setting is used from the next start.
 
 ## Storage
 
 settings-cache-cleared = Cache cleared: { $size } freed
+# How much the cache takes up, or a clear freed. { $size } is a number, such as 12 or 1.4.
+settings-size-mb = { $size } MB
+settings-size-gb = { $size } GB
+settings-size-under-mb = Less than 1 MB
 settings-storage = Storage
 settings-clearing = Clearing…
 settings-measuring = Measuring…
@@ -392,11 +569,16 @@ settings-next-previous-song = Next / previous song
 settings-ctrl = Ctrl
 settings-volume-up-down = Volume up / down
 settings-shortcut-seek = Back / forward 5 seconds in the song
+settings-shortcut-like = Like the song playing, or remove its like
 settings-shortcut-command-palette = Command palette: pages, settings, playlists and actions
+settings-shortcut-open-settings = Open Settings
+settings-shortcut-toggle-window = Show or hide the window
+settings-other-keyboard-shortcuts = Other in-app keyboard shortcuts
 settings-search = Search
 settings-shortcut-find-in-list = Find in a song list
 settings-shift = Shift
 settings-lyrics-and-now-playing = Lyrics and now playing
+settings-shortcut-queue = Show / hide the queue
 settings-shortcut-full-screen = Full screen in now playing: the lyrics, or a video
 settings-shortcut-video-fill = A full screen video: fill the screen, or fit it
 settings-mini-player-on-off = Mini player on / off
@@ -409,6 +591,8 @@ settings-f5-ctrl-r = F5 / Ctrl + R
 settings-zoom-in-out = Zoom in / out
 settings-shortcut-zoom-reset = Zoom back to 100%
 settings-shortcut-leave = Leave full screen, now playing or selecting
+settings-shortcut-undo = Undo what the last message offers to undo
+settings-shortcut-quit = Quit, even with Close to tray on
 settings-esc = Esc
 
 ## Updates
@@ -429,20 +613,31 @@ settings-version = Version { $version }.
 settings-automatic-updates-desc-packaged = Check for new versions and tell you when one is out.
 settings-automatic-updates-desc = Download new versions in the background and install them when you close the app.
 settings-automatic-updates = Automatic updates
+settings-update-channel = Update channel
+settings-nightly = Nightly
+settings-stable = Stable
 settings-status = Status
 settings-restart-to-update = Restart to update
 settings-download = Download
 settings-check-now = Check now
 settings-another-copy = Another copy
 settings-another-copy-desc = FasTUBE is also installed from { $kind }. To remove that copy, run { $cmd }
+# { $kind } above, for the copy from the .deb, the .rpm or the Arch package (install.sh stays as it is).
+settings-another-copy-deb = the .deb
+settings-another-copy-arch = the Arch package
+settings-another-copy-rpm = the .rpm
 settings-whats-new = What's new
 settings-whats-new-in = What's new in { $version }
 
 ## About
 
 settings-about-tagline = A fast, native YouTube Music client.
-settings-about-ytm-rs = FasTUBE is a fork of grapedjuice/ytm-rs (GPL-3.0): its backend and design, with FasTUBE's own features and changes on top. Thank you.
-settings-about-lyrics-sources = Better Lyrics API: Musixmatch, LRCLIB, QQ, KuGou and Better Lyrics TTML
+settings-copy = Copy
+settings-copy-version-tip = Double-click to copy the version
+settings-version-copied = Version copied
+settings-log-files = Log files
+settings-log-files-desc = This run's FasTUBE.log and the last run's FasTUBE.prev.log, to attach to a bug report.
+settings-about-lyrics-sources = Better Lyrics API: LRCLIB, QQ, KuGou and Better Lyrics TTML
 settings-about-themes-credit = Adapted from the Better Lyrics theme store; each card credits its creators
 settings-background = Background
 settings-about-background-credit = A port of Kawarp, MIT © Better Lyrics
@@ -454,39 +649,64 @@ settings-downloads-and-counting = { $count ->
    *[other] { $shown } downloads and counting
 }
 settings-counting-downloads = Counting downloads…
-relay-title = Cloudflare Relay for Group Control and Devices
-relay-desc = Group Control runs through a relay server on your own Cloudflare account, free of charge. FasTUBE ships with none: everyone brings their own.
-relay-row-none = No relay set
-relay-row-none-desc = Deploy yours below; Group Control waits until you do.
-relay-row-set = Your relay
-relay-setup = Set up
-relay-edit = Redeploy
-relay-remove = Remove
-relay-instructions-1 = 1. Create a free account at dash.cloudflare.com.
-relay-instructions-2 = 2. In the dashboard, open My Profile, then API Tokens, then Create Token. Pick the "Edit Cloudflare Workers" template: it already grants Workers Scripts: Edit and stays out of your DNS. Under Account & Billing make sure Account Settings: Read is ticked, leave expiration at No expiration, and create it.
-relay-instructions-3 = 3. Paste the token below and deploy. FasTUBE does the rest.
-relay-token-hint = Paste your Cloudflare API token
-relay-deploy = Deploy
-relay-cancel = Cancel
-relay-deploy-title = Deploy your own relay
-relay-token-label = API token
-relay-token-link = Get a token in the Cloudflare dashboard
-relay-pick-account = Your token sees several accounts; pick the one to deploy into.
-relay-working-listing = Checking your account…
-relay-working-deploying = Deploying the relay…
-relay-live-toast = Your relay is live and in use.
-relay-removed = The relay is forgotten here. The worker stays in your Cloudflare dashboard; delete it there if you want it gone.
-relay-remove-card-title = Remove your relay
-relay-remove-instructions = Paste the same API token that deployed the relay. The worker and its address are deleted from your Cloudflare account, and FasTUBE goes back to the built-in relay.
-relay-working-removing = Deleting the relay from your Cloudflare account…
-relay-gone-toast = Your relay is deleted. Set up another in Settings > Account to use Group Control.
-relay-remove-no-account = FasTUBE doesn't know which account this relay lives in. Delete the worker in your Cloudflare dashboard instead.
+
+settings-about-ytm-rs = FasTUBE is a fork of grapedjuice/ytm-rs (GPL-3.0): its backend and design, with FasTUBE's own features and changes on top. Thank you.
+
 settings-jam-name = Group Control username
+
 settings-jam-name-hint = The name others in the group see
-audio-device-missing = The picked output device isn't available. FasTUBE keeps trying it; check the connection or pick another in the devices menu.
-settings-pinned-devices = Pinned devices
-settings-pinned-devices-desc = Shift+Down jumps playback between pin A and pin B.
-settings-pin-a = Pin A
-settings-pin-b = Pin B
-settings-pin-none = Nothing pinned
-settings-pinned-switched = Playing on { $name }
+
+relay-title = Cloudflare Relay for Group Control and Devices
+
+relay-desc = Group Control runs through a relay server on your own Cloudflare account, free of charge. FasTUBE ships with none: everyone brings their own.
+
+relay-row-none = No relay set
+
+relay-row-none-desc = Deploy yours below; Group Control waits until you do.
+
+relay-row-set = Your relay
+
+relay-setup = Set up
+
+relay-edit = Redeploy
+
+relay-remove = Remove
+
+relay-instructions-1 = 1. Create a free account at dash.cloudflare.com.
+
+relay-instructions-2 = 2. In the dashboard, open My Profile, then API Tokens, then Create Token. Pick the "Edit Cloudflare Workers" template: it already grants Workers Scripts: Edit and stays out of your DNS. Under Account & Billing make sure Account Settings: Read is ticked, leave expiration at No expiration, and create it.
+
+relay-instructions-3 = 3. Paste the token below and deploy. FasTUBE does the rest.
+
+relay-token-hint = Paste your Cloudflare API token
+
+relay-deploy = Deploy
+
+relay-cancel = Cancel
+
+relay-deploy-title = Deploy your own relay
+
+relay-token-label = API token
+
+relay-token-link = Get a token in the Cloudflare dashboard
+
+relay-pick-account = Your token sees several accounts; pick the one to deploy into.
+
+relay-working-listing = Checking your account…
+
+relay-working-deploying = Deploying the relay…
+
+relay-live-toast = Your relay is live and in use.
+
+relay-removed = The relay is forgotten here. The worker stays in your Cloudflare dashboard; delete it there if you want it gone.
+
+relay-remove-card-title = Remove your relay
+
+relay-remove-instructions = Paste the same API token that deployed the relay. The worker and its address are deleted from your Cloudflare account, and FasTUBE goes back to the built-in relay.
+
+relay-working-removing = Deleting the relay from your Cloudflare account…
+
+relay-gone-toast = Your relay is deleted. Set up another in Settings > Account to use Group Control.
+
+relay-remove-no-account = FasTUBE doesn't know which account this relay lives in. Delete the worker in your Cloudflare dashboard instead.
+

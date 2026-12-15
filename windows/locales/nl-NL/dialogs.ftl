@@ -9,6 +9,7 @@ dialog-delete-upload-title = Upload verwijderen?
 dialog-delete-upload = Upload verwijderen
 dialog-name = Naam
 dialog-my-playlist = Mijn afspeellijst
+dialog-search-playlists = Zoek in je afspeellijsten
 dialog-private-desc = Privé · alleen zichtbaar voor jou
 dialog-playlist-name = Naam afspeellijst
 dialog-description = Beschrijving
@@ -31,9 +32,26 @@ dialog-invite-instructions = Stuur de link naar wie je wilt uitnodigen. Ze doen 
 dialog-invites-off = Nieuwe medewerkers kunnen niet meedoen. Sta nieuwe medewerkers toe voor een uitnodigingslink.
 dialog-collaborators = Medewerkers
 dialog-no-collaborators = Er doet nog niemand mee.
+dialog-no-credits = YouTube Music heeft hier geen credits voor. Alleen nummers hebben ze, geen video’s.
+dialog-credits-failed = Kan de credits niet laden.
 dialog-delete-playlist-body = ‘{ $title }’ wordt uit je YouTube Music-bibliotheek verwijderd. Dit kan niet ongedaan worden gemaakt.
 dialog-delete-upload-body = ‘{ $title }’ wordt uit je YouTube Music-uploads verwijderd. Dit kan niet ongedaan worden gemaakt.
 dialog-download-count = Downloaden ({ $count })
 dialog-edit-playlist = Afspeellijst bewerken
+dialog-picture = Afbeelding
+dialog-change-picture = Afbeelding wijzigen
+dialog-remove-picture = Verwijderen
 dialog-download-body = Nog te downloaden: { $count }. Downloads lopen op de achtergrond, te beginnen met het huidige nummer.
 dialog-download-collection-body = Nog te downloaden uit ‘{ $title }’: { $count }. Downloads lopen op de achtergrond, te beginnen met het huidige nummer.
+dialog-add-duplicates-title = Staat al in de afspeellijst
+dialog-add-duplicates-some = Een deel van deze nummers staat al in ‘{ $title }’. Toch toevoegen?
+dialog-add-duplicates-body =
+    { $count ->
+        [one] ‘{ $songs }’ staat al in ‘{ $title }’. Toch toevoegen?
+       *[other] { $more ->
+            [0] Deze { $count } nummers staan al in ‘{ $title }’: { $songs }. Toch toevoegen?
+           *[other] Deze { $count } nummers staan al in ‘{ $title }’: { $songs } en nog { $more }. Toch toevoegen?
+        }
+    }
+dialog-add-anyway = Toch toevoegen
+dialog-skip-duplicates = Duplicaten overslaan

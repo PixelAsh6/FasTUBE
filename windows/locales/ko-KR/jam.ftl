@@ -41,17 +41,34 @@ jam-started = Jam 시작됨: 코드 또는 링크 공유
 jam-joined = 잼에 참여했습니다
 jam-became-host = 이제 귀하가 호스트입니다
 jam-host-only-playback = 호스트만 재생을 제어할 수 있습니다.
+jam-host-only = 그것은 호스트만 할 수 있습니다
+jam-connection-lost = 잼 연결이 끊겼습니다
+jam-not-found = 그 코드의 잼이 없습니다. 확인하고 다시 시도하세요
+jam-code-taken = 그 잼 코드는 사용 중입니다. 다시 시도하세요
+jam-full = 그 잼은 가득 찼습니다
+jam-slow-down = 조금 천천히
+jam-host-ended = 호스트가 잼을 끝냈습니다
 jam-adding-off = 진행자가 노래 추가를 껐습니다.
 jam-added = 잼에 추가되었습니다
 jam-next = 잼에서 다음 재생 중
 jam-add-one = Jam에서 한 번에 하나씩 노래 추가
 jam-host-only-queue = 호스트만 Jam 대기열을 변경할 수 있습니다.
 jam-host-only-shuffle = 호스트만 잼을 섞을 수 있습니다.
+jam-order-added = 추가된 순서
+jam-order-added-desc = 곡 순서를 유지하며 새 곡은 기존과 같은 위치에 추가됩니다.
+jam-order-by-listener = 청취자별
+jam-order-by-listener-desc = 모든 사람의 곡이 한 곡씩 번갈아 재생됩니다. 새 곡은 추가되는 대로 차례에 합류합니다.
+jam-shuffle-once = 한 번 셔플
 jam-queue-limit = 대기열이 꽉 찼습니다({ $count }). 한 곡이 재생되면 다른 곡을 추가하세요.
 jam-explicit-skipped = 노골적인 노래 건너뛰기 { $name } 추가됨
-jam-guest-added = { $name }에 "{ $title }"가 추가되었습니다.
-jam-guest-queued-next = { $name }가 다음 대기열에 "{ $title }"를 추가했습니다.
+jam-guest-added = { $name }에 “{ $title }”가 추가되었습니다.
+jam-guest-queued-next = { $name }가 다음 대기열에 “{ $title }”를 추가했습니다.
+
 jam-allow-audio = Guests hear the music
+
 jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+
 jam-follow-silent = Playing silently
+
 jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
+

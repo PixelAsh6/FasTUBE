@@ -1340,7 +1340,7 @@ impl Default for Chrome {
             glass: 1.0,
             radius: 18.0,
             player_bar: PlayerBar::Docked,
-            bar_height: 80.0,
+            bar_height: 72.0,
             bar_radius: 18.0,
             bar_color: String::new(),
             bar_margin: [14.0, 14.0],
@@ -1980,7 +1980,9 @@ pub struct MenuLook {
     pub icon_right: bool,
     /// `[px down, blur, alpha]`.
     pub shadow: Option<[f32; 3]>,
-    pub row_radius: f32,
+    /// A hovered row's corner radius; left out, the menu's less its inset, so the two
+    /// curves nest.
+    pub row_radius: Option<f32>,
     /// Opens from this scale, over this many seconds: `[scale, secs]`.
     pub pop: Option<[f32; 2]>,
     /// Rows slide this far in as the menu opens.
@@ -2003,7 +2005,7 @@ impl Default for MenuLook {
             alpha: 1.0,
             icon_right: false,
             shadow: None,
-            row_radius: 7.0,
+            row_radius: None,
             pop: None,
             item_slide: 0.0,
             separator: 0.0,

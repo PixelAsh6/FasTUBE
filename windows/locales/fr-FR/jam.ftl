@@ -41,17 +41,34 @@ jam-started = Session démarrée. Partagez le code ou le lien
 jam-joined = Vous avez rejoint la session
 jam-became-host = Vous êtes maintenant l’hôte
 jam-host-only-playback = Seul l’hôte peut contrôler la lecture
+jam-host-only = Seul l’hôte peut faire cela
+jam-connection-lost = Connexion au jam perdue
+jam-not-found = Aucun jam avec ce code. Vérifiez-le et réessayez
+jam-code-taken = Ce code de jam est déjà pris, réessayez
+jam-full = Ce jam est complet
+jam-slow-down = Ralentissez un peu
+jam-host-ended = L’hôte a mis fin au jam
 jam-adding-off = L’hôte a désactivé l’ajout de titres
 jam-added = Ajouté à la session
 jam-next = Sera lu ensuite dans la session
 jam-add-one = Ajoutez les titres un par un dans la session
 jam-host-only-queue = Seul l’hôte peut modifier la file de la session
 jam-host-only-shuffle = Seul l’hôte peut mélanger la file
+jam-order-added = Tel qu’ajouté
+jam-order-added-desc = Les titres gardent leur ordre et les nouveaux vont là où ils ont toujours été.
+jam-order-by-listener = Par auditeur
+jam-order-by-listener-desc = Les titres de chacun passent à tour de rôle, un par personne. Les nouveaux titres rejoignent les tours dès leur ajout.
+jam-shuffle-once = Mélanger une fois
 jam-queue-limit = Votre file est pleine ({ $count }). Ajoutez un titre après le passage du suivant.
 jam-explicit-skipped = Un titre explicite ajouté par { $name } a été ignoré
-jam-guest-added = { $name } a ajouté « { $title } »
-jam-guest-queued-next = { $name } a mis « { $title } » en suivant
+jam-guest-added = { $name } a ajouté « { $title } »
+jam-guest-queued-next = { $name } a mis « { $title } » en suivant
+
 jam-allow-audio = Guests hear the music
+
 jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+
 jam-follow-silent = Playing silently
+
 jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
+

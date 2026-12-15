@@ -107,7 +107,7 @@ fn picker(ui: &mut Ui, id: Id, c: &mut Color32) {
         from_hsv([x, 1.0, 1.0])
     });
     egui::Image::from_texture(&hue_tex)
-        .corner_radius(7.0)
+        .corner_radius(theme::menu_item_radius())
         .paint_at(ui, hue_rect);
     knob(
         ui,

@@ -1,6 +1,6 @@
-//! Settings › Network › Proxy. Everything FasTUBE fetches goes through one setting:
+//! Settings › Network › Proxy. Everything ytm-rs fetches goes through one setting:
 //! the API and song streams, lyrics, translation, updates, the Spotify transfer,
-//! yt-dlp, the sign-in windows and Group Control.
+//! yt-dlp, the sign-in windows and Listen together.
 //!
 //! - System: whatever Windows is set to (Settings › Network › Proxy), else the
 //!   `HTTPS_PROXY`/`ALL_PROXY`/`HTTP_PROXY` environment variables, else direct. On
@@ -32,10 +32,10 @@ pub enum Setting {
 impl Setting {
     pub fn label(&self) -> &'static str {
         match self {
-            Setting::System if cfg!(windows) => "Use Windows settings",
-            Setting::System => "Use system settings",
-            Setting::Off => "No proxy",
-            Setting::Custom(_) => "Custom",
+            Setting::System if cfg!(windows) => crate::tr!("settings-proxy-use-system"),
+            Setting::System => crate::tr!("settings-proxy-use-system-system"),
+            Setting::Off => crate::tr!("settings-proxy-off"),
+            Setting::Custom(_) => crate::tr!("settings-custom"),
         }
     }
 
@@ -64,7 +64,14 @@ pub fn init(data_dir: &Path) {
         Err(_) => load(data_dir),
     };
     if let Some(p) = s.resolve() {
-        log::info!("proxy: {} ({})", s.label(), redact(&p));
+        // Not `label`: the language isn't picked yet, and a message looked up now would
+        // pick English for the whole run.
+        let mode = if matches!(s, Setting::Custom(_)) {
+            "custom"
+        } else {
+            "system"
+        };
+        log::info!("proxy: {mode} ({})", redact(&p));
     }
     let _ = ACTIVE.set(s);
 }
@@ -122,22 +129,42 @@ pub fn parse(s: &str) -> anyhow::Result<url::Url> {
     } else {
         format!("http://{s}")
     };
-    let u = url::Url::parse(&full)
-        .map_err(|_| anyhow::anyhow!("that isn't a proxy address, like http://127.0.0.1:8080"))?;
+    let u = url::Url::parse(&full).map_err(|_| BadAddress::NotOne)?;
     anyhow::ensure!(
         matches!(u.scheme(), "http" | "https" | "socks5" | "socks5h"),
-        "use an http:// or socks5:// address"
+        BadAddress::Scheme
     );
     anyhow::ensure!(
         u.host_str().is_some_and(|h| !h.is_empty()),
-        "the address needs a host"
+        BadAddress::NoHost
     );
-    anyhow::ensure!(
-        u.port_or_known_default().is_some(),
-        "the address needs a port, like :8080"
-    );
+    anyhow::ensure!(u.port_or_known_default().is_some(), BadAddress::NoPort);
     Ok(u)
 }
+
+/// Why an address isn't a proxy's, said in the app's language only once it's shown:
+/// `parse` also runs at launch (`init`, and the environment's proxy), before the language
+/// is picked, and a message looked up then would pick English for the whole run.
+#[derive(Debug, PartialEq)]
+pub enum BadAddress {
+    NotOne,
+    Scheme,
+    NoHost,
+    NoPort,
+}
+
+impl std::fmt::Display for BadAddress {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::NotOne => crate::tr!("settings-proxy-not-an-address"),
+            Self::Scheme => crate::tr!("settings-proxy-scheme"),
+            Self::NoHost => crate::tr!("settings-proxy-no-host"),
+            Self::NoPort => crate::tr!("settings-proxy-no-port"),
+        })
+    }
+}
+
+impl std::error::Error for BadAddress {}
 
 /// The URL with any password hidden, for logs and the settings page.
 pub fn redact(u: &url::Url) -> String {
@@ -176,6 +203,18 @@ pub fn http() -> reqwest::Client {
         .clone()
 }
 
+/// How long finding and reaching YouTube's servers may take, proxy or not. On a slow
+/// line the first contact alone takes about 5 s, the name lookup included (#777).
+pub const CONNECT: Duration = Duration::from_secs(15);
+
+/// How long the client for YouTube Music waits.
+fn waits(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+    b.connect_timeout(CONNECT)
+        .pool_idle_timeout(Duration::from_secs(30))
+        // A server that stops sending mid-response; streams have their own, tighter check.
+        .read_timeout(Duration::from_secs(30))
+}
+
 fn build_for(n: u32) -> reqwest::Client {
     let b = match (n, active().resolve()) {
         (1.., Some(mut p)) => {
@@ -188,10 +227,7 @@ fn build_for(n: u32) -> reqwest::Client {
         }
         _ => apply(reqwest::Client::builder()),
     };
-    b.connect_timeout(Duration::from_secs(if active().resolve().is_some() { 15 } else { 5 }))
-        .pool_idle_timeout(Duration::from_secs(30))
-        // A server that stops sending mid-response; streams have their own, tighter check.
-        .read_timeout(Duration::from_secs(30))
+    waits(b)
         .user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36")
         .build()
         .unwrap_or_default()
@@ -448,7 +484,7 @@ fn has_login(p: &url::Url) -> bool {
 }
 
 /// A TCP connection to `host:port`, through the active proxy when there is one.
-/// Used for group listening's WebSocket, which reqwest doesn't carry.
+/// Used for Listen together's WebSocket, which reqwest doesn't carry.
 pub async fn connect(host: &str, port: u16) -> anyhow::Result<TcpStream> {
     let Some(p) = active().resolve().or_else(env_proxy) else {
         return Ok(TcpStream::connect((host, port)).await?);
@@ -523,12 +559,9 @@ async fn socks5(s: &mut TcpStream, p: &url::Url, host: &str, port: u16) -> anyho
                 "the SOCKS proxy rejected the username or password"
             );
         }
-        _ => anyhow::bail!("the SOCKS proxy wants a sign-in FasTUBE doesn't support"),
+        _ => anyhow::bail!("the SOCKS proxy wants a sign-in ytm-rs doesn't support"),
     }
-    let mut req = vec![5, 1, 0, 3, host.len() as u8];
-    req.extend(host.as_bytes());
-    req.extend(port.to_be_bytes());
-    s.write_all(&req).await?;
+    s.write_all(&socks5_connect(host, port)).await?;
     let mut head = [0u8; 4];
     s.read_exact(&mut head).await?;
     anyhow::ensure!(
@@ -548,6 +581,28 @@ async fn socks5(s: &mut TcpStream, p: &url::Url, host: &str, port: u16) -> anyho
     Ok(())
 }
 
+/// The SOCKS5 CONNECT request for `host:port`: an IP address as one (IPv4 or IPv6, with or
+/// without its brackets), anything else as a name for the proxy to resolve.
+fn socks5_connect(host: &str, port: u16) -> Vec<u8> {
+    let mut req = vec![5, 1, 0];
+    match host.trim_start_matches('[').trim_end_matches(']').parse() {
+        Ok(std::net::IpAddr::V4(ip)) => {
+            req.push(1);
+            req.extend(ip.octets());
+        }
+        Ok(std::net::IpAddr::V6(ip)) => {
+            req.push(4);
+            req.extend(ip.octets());
+        }
+        Err(_) => {
+            req.extend([3, host.len() as u8]);
+            req.extend(host.as_bytes());
+        }
+    }
+    req.extend(port.to_be_bytes());
+    req
+}
+
 fn percent(s: &str) -> String {
     url::form_urlencoded::parse(format!("x={s}").as_bytes())
         .next()
@@ -555,7 +610,7 @@ fn percent(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `HTTPS_PROXY`/`HTTP_PROXY`, which reqwest honours by itself; group listening reads them here.
+/// `HTTPS_PROXY`/`HTTP_PROXY`, which reqwest honours by itself; Listen together reads them here.
 fn env_proxy() -> Option<url::Url> {
     if matches!(active(), Setting::Off) {
         return None;
@@ -651,10 +706,11 @@ pub async fn test(s: &Setting) -> anyhow::Result<Duration> {
     if let Setting::Custom(u) = s {
         parse(u)?;
     }
+    // As long as the app itself would wait, so a slow line that works isn't failed here.
     let http = apply_with(
         reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(8))
-            .timeout(Duration::from_secs(12)),
+            .connect_timeout(CONNECT)
+            .timeout(CONNECT + Duration::from_secs(5)),
         s,
     )
     .build()?;
@@ -703,13 +759,13 @@ fn plain(e: reqwest::Error, proxy: Option<&url::Url>) -> String {
         })
         .unwrap_or_default();
     if chain.contains("10061") || chain.contains("refused") {
-        format!("nothing is answering at {at}. Is the proxy running?")
+        crate::tr!("settings-proxy-not-answering", address = at)
     } else if e.is_timeout() || chain.contains("timed out") {
-        "the proxy didn't answer in time.".to_owned()
+        crate::tr!("settings-proxy-timed-out").to_owned()
     } else if chain.contains("407") || chain.contains("authentication") || chain.contains("auth") {
-        "the proxy didn't accept the username or password.".to_owned()
+        crate::tr!("settings-proxy-sign-in-refused").to_owned()
     } else if chain.contains("dns") || chain.contains("resolve") || chain.contains("11001") {
-        "couldn't find that proxy's address.".to_owned()
+        crate::tr!("settings-proxy-not-found").to_owned()
     } else {
         e.to_string()
     }
@@ -719,6 +775,35 @@ fn plain(e: reqwest::Error, proxy: Option<&url::Url>) -> String {
 mod tests {
     use super::*;
 
+    /// A line where finding YouTube's servers takes 6 s (#777): the client waits for it
+    /// rather than give up on the first contact. Time is paused, so the wait is instant.
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_first_contact_is_waited_for() {
+        struct Slow;
+        impl reqwest::dns::Resolve for Slow {
+            fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+                Box::pin(async {
+                    tokio::time::sleep(Duration::from_secs(6)).await;
+                    Err("looked up".into())
+                })
+            }
+        }
+        let http = waits(
+            reqwest::Client::builder()
+                .no_proxy()
+                .dns_resolver(std::sync::Arc::new(Slow)),
+        )
+        .build()
+        .unwrap();
+        let e = http
+            .get("http://music.youtube.test/")
+            .send()
+            .await
+            .unwrap_err();
+        let chain = format!("{:?}", anyhow::Error::new(e));
+        assert!(chain.contains("looked up"), "{chain}");
+    }
+
     #[test]
     fn parses_proxy_addresses() {
         assert_eq!(
@@ -726,10 +811,29 @@ mod tests {
             "http://127.0.0.1:8080/"
         );
         assert_eq!(parse("socks5://u:p@10.0.0.2:1080").unwrap().username(), "u");
-        assert!(parse("ftp://x:1").is_err());
-        assert!(parse("http://").is_err());
-        assert!(parse("not a url at all").is_err());
+        let why = |s: &str| parse(s).unwrap_err().downcast::<BadAddress>().unwrap();
+        assert_eq!(why("ftp://x:1"), BadAddress::Scheme);
+        assert_eq!(why("http://"), BadAddress::NotOne);
+        assert_eq!(why("not a url at all"), BadAddress::NotOne);
+        assert_eq!(why("socks5://"), BadAddress::NoHost);
         let u = parse("http://me:secret@host:3128").unwrap();
         assert_eq!(redact(&u), "http://me:•••@host:3128");
+    }
+
+    #[test]
+    fn socks5_sends_ip_addresses_as_addresses() {
+        assert_eq!(
+            socks5_connect("10.0.0.2", 443),
+            [5, 1, 0, 1, 10, 0, 0, 2, 1, 187]
+        );
+        let v6 = [
+            5, 1, 0, 4, 0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 187,
+        ];
+        assert_eq!(socks5_connect("2001:db8::1", 443), v6);
+        assert_eq!(socks5_connect("[2001:db8::1]", 443), v6);
+        let mut name = vec![5, 1, 0, 3, 11];
+        name.extend(b"example.com");
+        name.extend([1, 187]);
+        assert_eq!(socks5_connect("example.com", 443), name);
     }
 }

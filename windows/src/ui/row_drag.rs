@@ -5,6 +5,7 @@
 
 use egui::{Id, Pos2, Rect, Sense, Ui, Vec2, pos2, vec2};
 
+use super::queue::Entry;
 use super::widgets::{paint_cover, row_height, text_at};
 use crate::model::Track;
 use crate::theme;
@@ -15,15 +16,13 @@ const SCROLL_EDGE: f32 = 56.0;
 const SCROLL_SPEED: f32 = 900.0;
 /// How far left or right of the list a drop still counts.
 const SIDE_MARGIN: f32 = 40.0;
-/// How far above or below the rows one does: small, so a section's reach
-/// doesn't cover the header of the one under it.
-const DROP_MARGIN_Y: f32 = 10.0;
 
 pub struct RowDrag {
     list: Id,
     /// The row picked up.
     from: usize,
     track: Track,
+    entry: Option<String>,
     /// The frame its list last showed it: a list that went away ended the drag.
     seen: u64,
 }
@@ -35,6 +34,7 @@ pub struct Dropped {
     pub from: usize,
     pub gap: usize,
     pub id: String,
+    pub entry: Option<String>,
 }
 
 /// Where a list's rows are. Rows are counted the list's own way, and only part of the
@@ -85,6 +85,21 @@ impl Rows {
 /// stay on top and clicks still reach them; only a real drag lands here. Not for a
 /// finger, where dragging scrolls (see `finger`).
 pub fn grip(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, i: usize, t: &Track) {
+    grip_track(ui, drag, list, i, t, None);
+}
+
+pub fn grip_entry(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, i: usize, entry: &Entry) {
+    grip_track(ui, drag, list, i, &entry.track, entry.jam_id());
+}
+
+fn grip_track(
+    ui: &mut Ui,
+    drag: &mut Option<RowDrag>,
+    list: Id,
+    i: usize,
+    t: &Track,
+    entry: Option<&str>,
+) {
     let id = list.with(("grip", i));
     let finger = finger(ui);
     let rect = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), row_height(ui)));
@@ -106,6 +121,7 @@ pub fn grip(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, i: usize, t: &Tra
                 list,
                 from: i,
                 track: t.clone(),
+                entry: entry.map(str::to_owned),
                 seen: ui.ctx().cumulative_frame_nr(),
             });
         }
@@ -157,26 +173,17 @@ pub fn feedback(ui: &mut Ui, drag: &mut Option<RowDrag>, list: Id, rows: Rows) -
     let clip = ui.clip_rect();
     let h = row_height(ui);
     let width = ui.max_rect().x_range();
-    // This list's rows only: the queue's sections sit one under another, and a
-    // drag held over the next one belongs to THAT one (it receives the song).
-    // Reacting past our own bounds would draw a second line where the song
-    // isn't going, and on a release, move it here as well as there.
-    let bottom = rows.top + (rows.end.saturating_sub(rows.first)) as f32 * h;
-    let over = pos.filter(|p| {
-        p.x >= width.min - SIDE_MARGIN
-            && p.x <= width.max + SIDE_MARGIN
-            && p.y >= rows.top - DROP_MARGIN_Y
-            && p.y <= bottom + DROP_MARGIN_Y
-    });
+    let over = pos.filter(|p| p.x >= width.min - SIDE_MARGIN && p.x <= width.max + SIDE_MARGIN);
     let gap = over.map(|p| rows.gap_at(p.y, h));
     let moves = gap.filter(|&g| g != from && g != from + 1);
     if !down {
-        // Let go outside these rows: another section's receive (one rendered
-        // after this) may still want the drag, so it stays for that frame -
-        // `end_frame` clears it once every list has had its say.
-        over?;
-        *drag = None;
-        return moves.map(|gap| Dropped { from, gap, id });
+        let entry = drag.take().and_then(|d| d.entry);
+        return moves.map(|gap| Dropped {
+            from,
+            gap,
+            id,
+            entry,
+        });
     }
     if let Some(g) = moves {
         line(
@@ -217,18 +224,8 @@ pub fn receive(
         )
     });
     let clip = ui.clip_rect();
+    let p = pos.filter(|p| clip.contains(*p))?;
     let h = row_height(ui);
-    // Only over these rows: the queue's sections sit one under another, and the
-    // gap math clamps to whatever list asks, so a song held at the top of the
-    // next section must not land at this one's end.
-    let bottom = rows.top + rows.end.saturating_sub(rows.first) as f32 * h;
-    let p = pos.filter(|p| {
-        clip.contains(*p)
-            && p.x >= ui.max_rect().x_range().min - SIDE_MARGIN
-            && p.x <= ui.max_rect().x_range().max + SIDE_MARGIN
-            && p.y >= rows.top - DROP_MARGIN_Y
-            && p.y <= bottom + DROP_MARGIN_Y
-    })?;
     let gap = rows.gap_at(p.y, h);
     if !down {
         return drag.take().map(|d| (gap, d.track));
@@ -324,15 +321,6 @@ fn live(ui: &Ui, drag: &Option<RowDrag>) -> bool {
         .is_some_and(|d| d.seen + 1 >= ui.ctx().cumulative_frame_nr())
 }
 
-/// End of the frame: a let-go drag nobody took goes. The lists let it live one
-/// frame so a section rendered later can still catch it (a drag from In queue
-/// let go over Next up); here every list has had its say.
-pub fn end_frame(drag: &mut Option<RowDrag>, ctx: &egui::Context) {
-    if drag.is_some() && !ctx.input(|i| i.pointer.primary_down()) {
-        *drag = None;
-    }
-}
-
 /// The row and song of the drag in `list`, marked as seen this frame. A drag whose list
 /// wasn't shown last frame is over.
 fn keep(ui: &Ui, drag: &mut Option<RowDrag>, list: Id) -> Option<(usize, String)> {
@@ -363,7 +351,8 @@ fn ghost(ui: &Ui, d: &RowDrag, pointer: Pos2, width: f32) {
         .fixed_pos(pointer + vec2(-28.0, -28.0))
         .show(ui.ctx(), |ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(width, 56.0), Sense::hover());
-            ui.painter().rect_filled(rect, 8.0, theme::panel(0.92));
+            ui.painter()
+                .rect_filled(rect, theme::corner(8.0), theme::panel(0.92));
             let img = Rect::from_min_size(rect.min + vec2(8.0, 8.0), Vec2::splat(40.0));
             paint_cover(ui, img, &d.track.thumbs, theme::thumb_radius(), 1.0);
             let (x, w) = (img.right() + 10.0, rect.right() - img.right() - 18.0);
@@ -401,8 +390,7 @@ fn edge_speed(y: f32, top: f32, bottom: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        Dropped, Over, RowDrag, Rows, carry, end_frame, feedback, grip, note_pointer, receive,
-        target,
+        Dropped, Over, RowDrag, Rows, carry, feedback, grip, note_pointer, receive, target,
     };
     use super::{SCROLL_EDGE, SCROLL_SPEED, edge_speed, gap_at};
     use crate::model::Track;
@@ -545,12 +533,12 @@ mod tests {
                                 time: 0.0,
                                 liked: false,
                                 added: None,
-                                added_avatar: None,
                                 pick: false,
                                 selected: None,
-                                batch: None,
                                 remove: None,
                                 queue_remove: None,
+                                album_artists: false,
+                                replays: false,
                             };
                             if track_row(ui, &songs[i], &o, &mut acts).clicked() {
                                 clicked.push(i);
@@ -576,8 +564,6 @@ mod tests {
                 }
             });
             output.textures_delta.clear();
-            // As the app does at the end of its frame.
-            end_frame(&mut self.drag, &self.ctx);
         }
 
         /// The middle of row `i` where it is now, `x` from the left.
@@ -705,6 +691,7 @@ mod tests {
             list: egui::Id::unique("gone"),
             from: 0,
             track: song(0),
+            entry: None,
             seen: 0,
         });
         l.pick_up(1, 300.0);

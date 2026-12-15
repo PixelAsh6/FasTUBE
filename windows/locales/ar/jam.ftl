@@ -41,17 +41,34 @@ jam-started = بدأت الجلسة: شارك الرمز أو الرابط
 jam-joined = تم الانضمام إلى الجلسة
 jam-became-host = أصبحت المضيف الآن
 jam-host-only-playback = يمكن للمضيف فقط التحكم في التشغيل
+jam-host-only = يمكن للمضيف فقط أن يفعل ذلك
+jam-connection-lost = فُقد الاتصال بالجلسة
+jam-not-found = لا توجد جلسة بهذا الرمز. تحقق منه وحاول مرة أخرى
+jam-code-taken = رمز الجلسة هذا مستخدم، حاول مرة أخرى
+jam-full = هذه الجلسة ممتلئة
+jam-slow-down = تمهّل قليلاً
+jam-host-ended = أنهى المضيف الجلسة
 jam-adding-off = أوقف المضيف إضافة الأغاني
 jam-added = تمت الإضافة إلى الجلسة
 jam-next = ستُشغَّل تالياً في الجلسة
 jam-add-one = في الجلسة الجماعية، أضف الأغاني واحدة تلو الأخرى
 jam-host-only-queue = يمكن للمضيف فقط تغيير قائمة انتظار الجلسة
 jam-host-only-shuffle = يمكن للمضيف فقط تفعيل التشغيل العشوائي للجلسة
+jam-order-added = حسب الإضافة
+jam-order-added-desc = تحافظ الأغاني على ترتيبها، وتضاف الأغاني الجديدة كما اعتادت دائماً.
+jam-order-by-listener = حسب المستمع
+jam-order-by-listener-desc = تتناوب أغاني الجميع، أغنية لكل شخص. وتنضم الأغاني الجديدة إلى الأدوار عند إضافتها.
+jam-shuffle-once = خلط مرة واحدة
 jam-queue-limit = قائمة الانتظار ممتلئة ({ $count }). أضف أغنية أخرى بمجرد تشغيل إحداهما.
 jam-explicit-skipped = تم تخطي أغنية ذات محتوى صريح أضافها { $name }
-jam-guest-added = أضاف { $name } “{ $title }”
-jam-guest-queued-next = أضاف { $name } “{ $title }” لتُشغَّل تالياً
+jam-guest-added = أضاف { $name } «{ $title }»
+jam-guest-queued-next = أضاف { $name } «{ $title }» لتُشغَّل تالياً
+
 jam-allow-audio = Guests hear the music
+
 jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+
 jam-follow-silent = Playing silently
+
 jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
+

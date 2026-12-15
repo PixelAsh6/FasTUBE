@@ -153,7 +153,7 @@ pub struct Shared {
     pub duration_ms: u64,
     /// YouTube's loudness for this stream, in dB above its -14 LUFS target.
     pub loudness_db: Option<f32>,
-    /// Opus in WebM; otherwise AAC in MP4, or ADTS in HLS segments.
+    /// Opus in WebM (or Ogg, a saved .opus); otherwise AAC in MP4, or ADTS in HLS segments.
     pub opus: bool,
     /// A podcast feed's file (`Media::Feed`): MP3 mostly, which seeks by estimate,
     /// since an exact seek in MP3 reads every frame before the spot.
@@ -166,6 +166,11 @@ pub struct Shared {
     changed: tokio::sync::Notify,
     /// Set when the download fails, for lock-free checks on the audio callback thread.
     failed: Arc<std::sync::atomic::AtomicBool>,
+    /// Told once when the download fails on HTTP 403s that fresh URLs didn't get past. Held
+    /// while it runs: no other worker's failure is heard before it's done.
+    on_refused: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    /// `on_refused` was told.
+    refusal_told: std::sync::atomic::AtomicBool,
 }
 
 impl Shared {
@@ -268,6 +273,8 @@ impl Shared {
             done: tokio::sync::watch::Sender::new(false),
             changed: tokio::sync::Notify::new(),
             failed: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            on_refused: Mutex::new(None),
+            refusal_told: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -275,8 +282,9 @@ impl Shared {
     pub fn from_bytes(data: Vec<u8>, duration_ms: u64, loudness_db: Option<f32>) -> Arc<Self> {
         let total = data.len() as u64;
         let data = Bytes::from(data);
-        // Saved songs are AAC (downloads take that stream).
-        let shared = Self::new(total, duration_ms, loudness_db, false, false);
+        // A saved song is AAC in an .m4a, or Opus: an .opus (Ogg), or WebM as YouTube sent it.
+        let opus = data.starts_with(b"OggS") || data.starts_with(&[0x1a, 0x45, 0xdf, 0xa3]);
+        let shared = Self::new(total, duration_ms, loudness_db, opus, false);
         let n = shared.inner.lock().unwrap().blocks.len();
         let blocks: Vec<Option<Bytes>> = (0..n)
             .map(|i| {
@@ -314,6 +322,21 @@ impl Shared {
             .all(Option::is_some)
     }
 
+    /// How much of the song's start is in memory, unbroken: reading that far won't wait
+    /// on the download. (Estimated from its bytes, outside HLS.)
+    pub fn head_in_memory(&self) -> Duration {
+        let inner = self.inner.lock().unwrap();
+        let n = inner.blocks.iter().take_while(|b| b.is_some()).count();
+        let secs = match &self.segments {
+            _ if n == inner.blocks.len() => self.duration_ms as f64 / 1000.0,
+            Some(starts) => starts.get(n).copied().unwrap_or(0.0),
+            None => {
+                block_start(n) as f64 / self.total.max(1) as f64 * self.duration_ms as f64 / 1000.0
+            }
+        };
+        Duration::from_secs_f64(secs.max(0.0))
+    }
+
     /// Wait up to `max_wait` for the first `HEAD_BLOCKS` (~320 KB / ~10 s at 256 kbps, or
     /// two HLS segments) to land in memory, so a staged gapless track doesn't stall the
     /// audio callback on the network right after handoff.
@@ -349,6 +372,17 @@ impl Shared {
     /// The download failed on HTTP 403s that fresh URLs didn't get past.
     pub fn refused(&self) -> bool {
         self.inner.lock().unwrap().refused
+    }
+
+    /// Runs `f` when the download fails on HTTP 403s that fresh URLs didn't get past, as
+    /// it fails: before a reader hears of it.
+    pub fn on_refused(&self, f: impl FnOnce() + Send + 'static) {
+        *self.on_refused.lock().unwrap() = Some(Box::new(f));
+    }
+
+    /// `on_refused` was told: this download's refusal is on record.
+    pub fn refusal_told(&self) -> bool {
+        self.refusal_told.load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub fn mark_after_bot_check(&self) {
@@ -447,8 +481,18 @@ impl Shared {
         self.failed.clone()
     }
 
-    fn fail(&self, err: String, refused: bool) {
+    /// `for_good`: refused on every fresh URL too, which `on_refused` hears of.
+    fn fail(&self, err: String, refused: bool, for_good: bool) {
         log::error!("download failed: {err}");
+        // Told first, and any other worker's failure waits for it: the song may be reopened
+        // as soon as its reader hears.
+        let mut hook = self.on_refused.lock().unwrap();
+        if for_good && let Some(tell) = hook.take() {
+            tell();
+            self.refusal_told
+                .store(true, std::sync::atomic::Ordering::Release);
+        }
+        drop(hook);
         FAIL_FROM.store(usize::MAX, std::sync::atomic::Ordering::Relaxed);
         self.failed
             .store(true, std::sync::atomic::Ordering::Release);
@@ -458,6 +502,12 @@ impl Shared {
         drop(inner);
         self.ready.notify_all();
         self.changed.notify_waiters();
+    }
+
+    /// `fail`, for other modules' tests.
+    #[cfg(test)]
+    pub fn fail_for_test(&self, err: &str, refused: bool, for_good: bool) {
+        self.fail(err.into(), refused, for_good);
     }
 
     fn range(&self, idx: usize) -> (u64, u64) {
@@ -552,7 +602,7 @@ fn host_of(url: &str) -> Option<&str> {
 /// player falls back to: `mn` lists the server cluster of the host the URL is on and a
 /// second one, `fvip` which server of that second one ("rr{fvip}---{mn[1]}"). `None` for
 /// any other URL, and for one already there.
-fn second_host(url: &str) -> Option<String> {
+pub(crate) fn second_host(url: &str) -> Option<String> {
     let host = host_of(url)?;
     if !host.ends_with(".googlevideo.com") {
         return None;
@@ -753,7 +803,13 @@ pub async fn download_behind(
                             } else {
                                 String::new()
                             };
-                            shared.fail(format!("{what}: {e:#}{tail}"), refused);
+                            // Only a source whose every fresh URL was refused too goes on record:
+                            // a refresh that failed or came back different says nothing of it.
+                            shared.fail(
+                                format!("{what}: {e:#}{tail}"),
+                                refused,
+                                refused && refreshed >= MAX_REFRESHES,
+                            );
                             return;
                         }
                     }
@@ -1205,8 +1261,24 @@ fn mp4_elst_entry(body: &[u8]) -> Option<(u64, u64)> {
     (crate::video::be32(body, rate_off)? == 0x0001_0000 && mt >= 0).then_some((dur, mt as u64))
 }
 
+/// The boxes of `b`, the last one as much of it as there is: a box cut off by the end of
+/// block 0 still has its first children.
+fn mp4_children_clipped(mut b: &[u8]) -> impl Iterator<Item = (&[u8], &[u8])> {
+    std::iter::from_fn(move || {
+        let size = crate::video::be32(b, 0)? as usize;
+        let kind = b.get(4..8)?;
+        if size < 8 {
+            return None;
+        }
+        let body = &b[8..size.min(b.len())];
+        b = b.get(size..).unwrap_or_default();
+        Some((kind, body))
+    })
+}
+
 /// Extracts `elst` from block 0's MP4 header, tolerating `moov` cut off after `trak`
-/// (e.g. when embedded cover art in `udta` runs past the first 64 KB).
+/// (e.g. when embedded cover art in `udta` runs past the first 64 KB), or in `trak`,
+/// after its `edts` and `mdhd` (a plain file's sample table runs past it for a long song).
 fn parse_mp4_elst(mut head: &[u8]) -> Option<Mp4Elst> {
     let moov = loop {
         let raw = crate::video::be32(head, 0)? as u64;
@@ -1226,12 +1298,17 @@ fn parse_mp4_elst(mut head: &[u8]) -> Option<Mp4Elst> {
         head = head.get(usize::try_from(size).ok()?..)?;
     };
     let movie_timescale = mp4_timescale(crate::video::find(moov, &["mvhd"])?)?;
-    crate::video::boxes(moov)
+    fn child<'a>(b: &'a [u8], kind: &[u8]) -> Option<&'a [u8]> {
+        mp4_children_clipped(b)
+            .find(|(k, _)| *k == kind)
+            .map(|(_, body)| body)
+    }
+    mp4_children_clipped(moov)
         .filter(|(k, _)| *k == b"trak")
         .find_map(|(_, trak)| {
             let (segment_duration, media_time) =
                 mp4_elst_entry(crate::video::find(trak, &["edts", "elst"])?)?;
-            let media_timescale = mp4_timescale(crate::video::find(trak, &["mdia", "mdhd"])?)?;
+            let media_timescale = mp4_timescale(child(child(trak, b"mdia")?, b"mdhd")?)?;
             Some(Mp4Elst {
                 movie_timescale,
                 media_timescale,
@@ -1422,7 +1499,10 @@ mod tests {
 
     /// A host that takes the request and sends nothing (a broken cache): after `STALL`,
     /// the download goes on from the second host, rather than waiting it out again there.
+    /// Not on macOS: its loopback has no 127.0.0.2, and on ::1 instead paused time runs
+    /// out the stall before the socket answers. The fallback is the same code everywhere.
     #[tokio::test(start_paused = true)]
+    #[cfg_attr(target_os = "macos", ignore)]
     async fn a_host_that_sends_nothing_falls_back_to_the_second_one() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1661,7 +1741,7 @@ mod tests {
                 .await
                 .is_err()
         );
-        shared.fail("test download failed".into(), true);
+        shared.fail("test download failed".into(), true, true);
         tokio::time::timeout(Duration::from_secs(1), download)
             .await
             .expect("workers slept through failure")
@@ -1672,13 +1752,98 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_download_refused_past_its_url_refreshes_tells_once() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        // Every request refused, fresh URLs too.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/audio?test=1", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                tokio::spawn(async move {
+                    let mut request = Vec::new();
+                    while !request.ends_with(b"\r\n\r\n") {
+                        let mut chunk = [0; 1024];
+                        match socket.read(&mut chunk).await {
+                            Ok(0) | Err(_) => return,
+                            Ok(n) => request.extend_from_slice(&chunk[..n]),
+                        }
+                    }
+                    let _ = socket.write_all(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+                });
+            }
+        });
+        let refreshes = Arc::new(AtomicUsize::new(0));
+        let refresh: super::Refresh = Arc::new({
+            let (refreshes, url) = (refreshes.clone(), url.clone());
+            move || {
+                refreshes.fetch_add(1, Ordering::Relaxed);
+                let url = url.clone();
+                Box::pin(async move { Ok(super::Media::File(url)) })
+            }
+        });
+        let told = Arc::new(AtomicUsize::new(0));
+        let shared = super::Shared::new(1, 0, None, false, false);
+        shared.on_refused({
+            let told = told.clone();
+            move || {
+                told.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let download = super::download(
+            client.clone(),
+            super::Media::File(url.clone()),
+            String::new(),
+            shared.clone(),
+            Some(refresh),
+        );
+        tokio::time::timeout(Duration::from_secs(10), download)
+            .await
+            .expect("the refused download didn't stop");
+        assert!(shared.refused() && shared.refusal_told());
+        assert_eq!(
+            refreshes.load(Ordering::Relaxed),
+            super::MAX_REFRESHES as usize
+        );
+        assert_eq!(told.load(Ordering::Relaxed), 1);
+
+        // A refresh that fails says nothing of the source: refused, but not on record.
+        let failing: super::Refresh =
+            Arc::new(|| Box::pin(async { Err(anyhow::anyhow!("resolver timed out")) }));
+        let shared = super::Shared::new(1, 0, None, false, false);
+        shared.on_refused({
+            let told = told.clone();
+            move || {
+                told.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        let download = super::download(
+            client,
+            super::Media::File(url),
+            String::new(),
+            shared.clone(),
+            Some(failing),
+        );
+        tokio::time::timeout(Duration::from_secs(10), download)
+            .await
+            .expect("the refused download didn't stop");
+        server.abort();
+        assert!(shared.refused() && !shared.refusal_told());
+        assert_eq!(told.load(Ordering::Relaxed), 1);
+    }
+
+    #[tokio::test]
     async fn stopping_before_download_starts_is_not_missed() {
         let playing = super::Shared::new(1, 0, None, false, false);
         let ahead: super::Ahead = std::sync::Arc::new(move || Some(playing.clone()));
         for fail in [false, true] {
             let shared = super::Shared::new(1, 0, None, false, true);
             if fail {
-                shared.fail("test download failed".into(), false);
+                shared.fail("test download failed".into(), false, false);
             } else {
                 shared.cancel();
             }
@@ -1760,18 +1925,18 @@ mod tests {
     fn backup_offer_requires_both_a_bot_check_and_a_refused_stream() {
         let shared = || super::Shared::new(1, 0, None, false, false);
         let ordinary = shared();
-        ordinary.fail("403".into(), true);
+        ordinary.fail("403".into(), true, true);
         assert!(!ordinary.failure().unwrap().offer_backup);
 
         let interrupted = shared();
         interrupted.mark_after_bot_check();
         assert!(interrupted.failure().is_none());
-        interrupted.fail("connection lost".into(), false);
+        interrupted.fail("connection lost".into(), false, false);
         assert!(!interrupted.failure().unwrap().offer_backup);
 
         let refused = shared();
         refused.mark_after_bot_check();
-        refused.fail("403".into(), true);
+        refused.fail("403".into(), true, true);
         assert!(refused.failure().unwrap().offer_backup);
     }
 
@@ -1820,6 +1985,26 @@ mod tests {
         let mut big_mp4 = box_bytes(b"ftyp", b"dash\0\0\0\0");
         big_mp4.extend_from_slice(&box_bytes(b"moov", &big_moov_body));
         assert_eq!(super::parse_mp4_elst(&big_mp4[..65_536]), Some(parsed));
+
+        // So does a long song laid out plain, its sample table in `trak` past the first block.
+        let mdia = box_bytes(
+            b"mdia",
+            &[
+                box_bytes(b"mdhd", &mdhd),
+                box_bytes(b"minf", &box_bytes(b"stbl", &vec![0u8; 80_000])),
+            ]
+            .concat(),
+        );
+        let trak = box_bytes(
+            b"trak",
+            &[box_bytes(b"edts", &box_bytes(b"elst", &elst)), mdia].concat(),
+        );
+        let long_mp4 = [
+            box_bytes(b"ftyp", b"M4A \0\0\0\0"),
+            box_bytes(b"moov", &[box_bytes(b"mvhd", &mvhd), trak].concat()),
+        ]
+        .concat();
+        assert_eq!(super::parse_mp4_elst(&long_mp4[..65_536]), Some(parsed));
 
         // Stereo stream of 140 frames: 16 leading zeros, 100 ones, 24 trailing zeros.
         let mut samples = vec![0.0f32; 16 * 2];

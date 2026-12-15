@@ -1,5 +1,5 @@
-//! System-wide media shortcuts: they work while another app has the keyboard, or the
-//! window is minimized or in the tray.
+//! Configurable shortcuts, including system-wide media shortcuts that work while
+//! another app has the keyboard or the window is minimized or in the tray.
 //!
 //! The combinations live in `hotkeys.json` in the app data folder, one readable string
 //! each (`"shift+alt+KeyP"`).
@@ -14,11 +14,8 @@ use serde::{Deserialize, Serialize};
 
 const FILE: &str = "hotkeys.json";
 
-fn combo(key: &str) -> String {
-    format!("shift+alt+{key}")
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Cmd {
     TogglePlay,
     Next,
@@ -26,20 +23,24 @@ pub enum Cmd {
     VolumeUp,
     VolumeDown,
     Recognize,
-    /// Jump between the two pinned output devices.
-    Device,
+    ToggleWindow,
+    OpenSettings,
 }
 
 impl Cmd {
-    pub const ALL: [Cmd; 7] = [
+    pub const GLOBAL: [Cmd; 7] = [
         Self::TogglePlay,
         Self::Next,
         Self::Prev,
         Self::VolumeUp,
         Self::VolumeDown,
         Self::Recognize,
-        Self::Device,
+        Self::ToggleWindow,
     ];
+
+    fn all() -> impl Iterator<Item = Cmd> {
+        Self::GLOBAL.into_iter().chain([Self::OpenSettings])
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -49,7 +50,8 @@ impl Cmd {
             Self::VolumeUp => crate::tr!("window-keyboard-volume-up"),
             Self::VolumeDown => crate::tr!("window-keyboard-volume-down"),
             Self::Recognize => crate::tr!("recognize-song"),
-            Self::Device => crate::tr!("extra-shortcut-device"),
+            Self::ToggleWindow => crate::tr!("settings-shortcut-toggle-window"),
+            Self::OpenSettings => crate::tr!("settings-shortcut-open-settings"),
         }
     }
 }
@@ -64,7 +66,19 @@ pub struct Bindings {
     volume_up: String,
     volume_down: String,
     recognize: String,
-    device: String,
+    toggle_window: String,
+    open_settings: String,
+    /// Off: none of them is registered, and each keeps its combination.
+    pub enabled: bool,
+    /// On: they're let go while another app is in front, so it gets the keys. Show or
+    /// hide the window stays, or nothing could bring the window back.
+    pub focused_only: bool,
+    /// The commands switched off one by one.
+    off: Vec<Cmd>,
+}
+
+fn combo(key: &str) -> String {
+    format!("shift+alt+{key}")
 }
 
 impl Default for Bindings {
@@ -77,8 +91,16 @@ impl Default for Bindings {
             volume_down: combo("Minus"),
             // None until it's set: a combination taken from every app on upgrade isn't asked for.
             recognize: String::new(),
-            // The two pinned output devices jump on it (Settings > Playback pins them).
-            device: "shift+ArrowDown".to_owned(),
+            toggle_window: String::new(),
+            // The Mac app menu already has Settings… on ⌘,.
+            open_settings: if cfg!(target_os = "macos") {
+                String::new()
+            } else {
+                "control+Comma".to_owned()
+            },
+            enabled: true,
+            focused_only: false,
+            off: Vec::new(),
         }
     }
 }
@@ -92,7 +114,8 @@ impl Bindings {
             Cmd::VolumeUp => &self.volume_up,
             Cmd::VolumeDown => &self.volume_down,
             Cmd::Recognize => &self.recognize,
-            Cmd::Device => &self.device,
+            Cmd::ToggleWindow => &self.toggle_window,
+            Cmd::OpenSettings => &self.open_settings,
         }
     }
 
@@ -104,14 +127,27 @@ impl Bindings {
             Cmd::VolumeUp => &mut self.volume_up,
             Cmd::VolumeDown => &mut self.volume_down,
             Cmd::Recognize => &mut self.recognize,
-            Cmd::Device => &mut self.device,
+            Cmd::ToggleWindow => &mut self.toggle_window,
+            Cmd::OpenSettings => &mut self.open_settings,
         };
         *slot = combo;
     }
 
+    /// Its own switch, whatever the one for all of them says.
+    pub fn is_on(&self, cmd: Cmd) -> bool {
+        !self.off.contains(&cmd)
+    }
+
+    pub fn set_on(&mut self, cmd: Cmd, on: bool) {
+        self.off.retain(|c| *c != cmd);
+        if !on {
+            self.off.push(cmd);
+        }
+    }
+
     /// The other command already on `hotkey`, if any.
     pub fn used_by(&self, hotkey: HotKey, except: Cmd) -> Option<Cmd> {
-        Cmd::ALL.into_iter().find(|c| {
+        Cmd::all().find(|c| {
             *c != except
                 && self
                     .get(*c)
@@ -126,23 +162,10 @@ impl Bindings {
         let Ok(text) = fs::read_to_string(&path) else {
             return Self::default();
         };
-        // A file from before the device shortcut has no `device` key: its other
-        // combinations are the old defaults' too, so the new ones win wholesale.
-        let fresh = serde_json::from_str::<serde_json::Value>(&text)
-            .map(|v| v.get("device").is_none())
-            .unwrap_or(true);
-        if fresh {
-            return Self::default();
-        }
         let mut me: Self = serde_json::from_str(&text).unwrap_or_else(|e| {
             log::warn!("ignoring unreadable {}: {e}", path.display());
             Self::default()
         });
-        // The device jump first shipped taking Alt as well; the user asked for plain
-        // Shift+Down, so an untouched combination moves to it (a changed one stays).
-        if me.device == combo("ArrowDown") {
-            me.device = Self::default().device;
-        }
         me
     }
 
@@ -161,6 +184,15 @@ impl Bindings {
 /// capital letter away from every app.
 pub fn safe_to_grab(mods: Modifiers) -> bool {
     mods.intersects(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META)
+}
+
+/// F13 to F24 type nothing, so they can be a shortcut on their own.
+pub fn safe_alone(key: Code) -> bool {
+    use Code::*;
+    matches!(
+        key,
+        F13 | F14 | F15 | F16 | F17 | F18 | F19 | F20 | F21 | F22 | F23 | F24
+    )
 }
 
 /// The keycaps for a saved combination (`["Alt", "Shift", "P"]`). One that doesn't
@@ -196,6 +228,10 @@ pub fn keycaps(combo: &str) -> Vec<String> {
 }
 
 fn key_name(key: Code) -> String {
+    #[cfg(windows)]
+    if let Some(symbol) = layout::symbol(key, layout::active()) {
+        return symbol;
+    }
     let symbol = match key {
         Code::Equal => "=",
         Code::Minus => "-",
@@ -207,6 +243,7 @@ fn key_name(key: Code) -> String {
         Code::BracketLeft => "[",
         Code::BracketRight => "]",
         Code::Backquote => "`",
+        Code::Quote => "'",
         Code::ArrowUp => "↑",
         Code::ArrowDown => "↓",
         Code::ArrowLeft => "←",
@@ -221,6 +258,67 @@ fn key_name(key: Code) -> String {
         .or_else(|| name.strip_prefix("Digit"))
         .unwrap_or(&name)
         .to_owned()
+}
+
+/// On Windows a shortcut is registered by virtual key, and which key has which one depends
+/// on the keyboard layout: on Spanish (Latin America) the key right of 0 types `'` and has
+/// the one `[` has on US. So keys are picked by the virtual key they have in the layout in
+/// use, and punctuation is shown as that layout types it.
+#[cfg(windows)]
+pub mod layout {
+    use global_hotkey::hotkey::Code;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetKeyboardLayout, HKL, MAPVK_VK_TO_CHAR, MAPVK_VSC_TO_VK, MapVirtualKeyExW,
+    };
+
+    /// What global-hotkey registers each punctuation code as (its virtual key).
+    const OEM: [(Code, u32); 12] = [
+        (Code::Semicolon, 0xBA),
+        (Code::Equal, 0xBB),
+        (Code::Comma, 0xBC),
+        (Code::Minus, 0xBD),
+        (Code::Period, 0xBE),
+        (Code::Slash, 0xBF),
+        (Code::Backquote, 0xC0),
+        (Code::BracketLeft, 0xDB),
+        (Code::Backslash, 0xDC),
+        (Code::BracketRight, 0xDD),
+        (Code::Quote, 0xDE),
+        (Code::IntlBackslash, 0xE2),
+    ];
+
+    /// The layout in use for this thread's windows.
+    pub fn active() -> HKL {
+        unsafe { GetKeyboardLayout(0) }
+    }
+
+    /// The code that registers the key at `scan` (a set-1 scan code) under `hkl`. None
+    /// for a key whose virtual key no code stands for (`VK_OEM_8`, the UK grave key).
+    pub fn code_at(scan: u32, hkl: HKL) -> Option<Code> {
+        let vk = unsafe { MapVirtualKeyExW(scan, MAPVK_VSC_TO_VK, Some(hkl)) };
+        match char::from_u32(vk)? {
+            d @ '0'..='9' => format!("Digit{d}").parse().ok(),
+            c @ 'A'..='Z' => format!("Key{c}").parse().ok(),
+            _ => OEM.iter().find(|(_, v)| *v == vk).map(|(code, _)| *code),
+        }
+    }
+
+    /// What the punctuation key `code` stands for types under `hkl`, without Shift.
+    pub fn symbol(code: Code, hkl: HKL) -> Option<String> {
+        let (_, vk) = OEM.iter().find(|(c, _)| *c == code)?;
+        // A dead key (´ on Spanish) comes with the top bit set.
+        let ch =
+            char::from_u32(unsafe { MapVirtualKeyExW(*vk, MAPVK_VK_TO_CHAR, Some(hkl)) } & 0xFFFF)?;
+        // Upper case unless that's more than one letter (ß, not SS).
+        let upper: String = ch.to_uppercase().collect();
+        (!ch.is_control()).then(|| {
+            if upper.chars().count() == 1 {
+                upper
+            } else {
+                ch.to_string()
+            }
+        })
+    }
 }
 
 pub struct GlobalHotkeys {
@@ -248,16 +346,16 @@ impl GlobalHotkeys {
         })
     }
 
-    /// Replaces what's registered with `bindings`. Another app holding a combination is
-    /// common: the others still register, and [`Self::failed`] says which didn't.
-    pub fn register(&mut self, bindings: &Bindings) {
+    /// Replaces what's registered with `bindings`; `away`, another app is in front with
+    /// [`Bindings::focused_only`] on. Another app holding a combination is common: the
+    /// others still register, and [`Self::failed`] says which didn't.
+    pub fn register(&mut self, bindings: &Bindings, away: bool) {
         self.unregister_all();
-        for cmd in Cmd::ALL {
-            let combo = bindings.get(cmd);
-            // Not set: nothing to take.
-            if combo.is_empty() {
+        for cmd in Cmd::GLOBAL {
+            if !wanted(bindings, cmd, away) {
                 continue;
             }
+            let combo = bindings.get(cmd);
             let result = combo
                 .parse::<HotKey>()
                 .map_err(|e| e.to_string())
@@ -307,6 +405,13 @@ impl GlobalHotkeys {
     }
 }
 
+/// Whether `cmd` is to be registered: not when it's unset or switched off, nor while
+/// `away`, apart from Show or hide the window.
+fn wanted(bindings: &Bindings, cmd: Cmd, away: bool) -> bool {
+    let set = !bindings.get(cmd).is_empty() && bindings.enabled && bindings.is_on(cmd);
+    set && (!away || cmd == Cmd::ToggleWindow)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,42 +443,25 @@ mod tests {
         let bindings: Bindings = serde_json::from_str(r#"{ "next": "control+alt+KeyJ" }"#).unwrap();
         assert_eq!(bindings.get(Cmd::Next), "control+alt+KeyJ");
         assert_eq!(bindings.get(Cmd::Prev), Bindings::default().get(Cmd::Prev));
-    }
-
-    #[test]
-    fn an_untouched_device_shortcut_moves_to_the_new_default() {
-        let dir =
-            std::env::temp_dir().join(format!("ytm-rs-hotkeys-device-move-{}", std::process::id()));
-        // The first release of the shortcut took Alt with it.
-        let old = Bindings {
-            device: "shift+alt+ArrowDown".to_owned(),
-            ..Bindings::default()
-        };
-        old.save(&dir).unwrap();
-        let loaded = Bindings::load(&dir);
-        assert_eq!(loaded.get(Cmd::Device), "shift+ArrowDown");
-        // One picked by hand stays as it was saved.
-        let mine = Bindings {
-            device: "control+alt+KeyD".to_owned(),
-            ..Bindings::default()
-        };
-        mine.save(&dir).unwrap();
-        assert_eq!(Bindings::load(&dir).get(Cmd::Device), "control+alt+KeyD");
-        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(
+            bindings.get(Cmd::OpenSettings),
+            Bindings::default().get(Cmd::OpenSettings)
+        );
     }
 
     #[test]
     fn every_default_is_a_distinct_valid_combination() {
         let d = Bindings::default();
-        // Recognize song starts unset.
-        assert_eq!(d.get(Cmd::Recognize), "");
-        assert!(keycaps(d.get(Cmd::Recognize)).is_empty());
-        for cmd in Cmd::ALL.into_iter().filter(|c| *c != Cmd::Recognize) {
+        // Recognize song and showing or hiding the window start unset.
+        for cmd in [Cmd::Recognize, Cmd::ToggleWindow] {
+            assert_eq!(d.get(cmd), "");
+            assert!(keycaps(d.get(cmd)).is_empty());
+        }
+        for cmd in Cmd::all().filter(|c| !d.get(*c).is_empty()) {
             let hotkey: HotKey = d.get(cmd).parse().unwrap();
             // The Shift+arrows take those keys from every app on purpose: the user
             // chose them over text selection elsewhere.
-            if cmd != Cmd::Device && cmd != Cmd::TogglePlay && cmd != Cmd::Next && cmd != Cmd::Prev
-            {
+            if cmd != Cmd::TogglePlay && cmd != Cmd::Next && cmd != Cmd::Prev {
                 assert!(safe_to_grab(hotkey.mods));
             }
             assert_eq!(d.used_by(hotkey, cmd), None);
@@ -403,6 +491,57 @@ mod tests {
         assert!(!safe_to_grab(Modifiers::SHIFT));
         assert!(safe_to_grab(Modifiers::SHIFT | Modifiers::ALT));
         assert!(safe_to_grab(Modifiers::CONTROL));
+        assert!(safe_alone(Code::F13) && safe_alone(Code::F24));
+        assert!(!safe_alone(Code::F12) && !safe_alone(Code::KeyP));
+    }
+
+    #[test]
+    fn away_keeps_only_show_or_hide_the_window() {
+        let mut b = Bindings {
+            focused_only: true,
+            ..Bindings::default()
+        };
+        b.set(Cmd::ToggleWindow, "shift+alt+KeyY".to_owned());
+        assert!(
+            Cmd::GLOBAL
+                .iter()
+                .all(|&c| wanted(&b, c, false) == !b.get(c).is_empty())
+        );
+        let away: Vec<Cmd> = Cmd::GLOBAL
+            .into_iter()
+            .filter(|&c| wanted(&b, c, true))
+            .collect();
+        assert_eq!(away, [Cmd::ToggleWindow]);
+        // Unset or switched off, it isn't kept either.
+        b.set_on(Cmd::ToggleWindow, false);
+        assert!(!wanted(&b, Cmd::ToggleWindow, true));
+        b.set_on(Cmd::ToggleWindow, true);
+        b.enabled = false;
+        assert!(
+            Cmd::GLOBAL
+                .iter()
+                .all(|&c| !wanted(&b, c, false) && !wanted(&b, c, true))
+        );
+        b.enabled = true;
+        b.set(Cmd::ToggleWindow, String::new());
+        assert!(!wanted(&b, Cmd::ToggleWindow, true));
+    }
+
+    #[test]
+    fn switches_round_trip_and_an_old_file_has_them_on() {
+        let old: Bindings = serde_json::from_str(r#"{ "next": "control+alt+KeyJ" }"#).unwrap();
+        assert!(old.enabled && !old.focused_only && Cmd::all().all(|c| old.is_on(c)));
+        let mut b = Bindings {
+            enabled: false,
+            focused_only: true,
+            ..Bindings::default()
+        };
+        b.set_on(Cmd::Next, false);
+        b.set_on(Cmd::Prev, false);
+        b.set_on(Cmd::Prev, true);
+        let back: Bindings = serde_json::from_str(&serde_json::to_string(&b).unwrap()).unwrap();
+        assert_eq!(back, b);
+        assert!(!back.is_on(Cmd::Next) && back.is_on(Cmd::Prev));
     }
 
     #[test]
@@ -414,8 +553,76 @@ mod tests {
         };
         assert_eq!(keycaps("shift+alt+KeyP"), [alt, "Shift", "P"]);
         assert_eq!(keycaps("control+Digit7"), ["Ctrl", "7"]);
-        assert_eq!(keycaps("alt+Equal"), [alt, "="]);
+        // On Windows that one reads as the layout in use has it (see `layout`).
+        if !cfg!(windows) {
+            assert_eq!(keycaps("alt+Equal"), [alt, "="]);
+        }
         assert_eq!(keycaps("alt+F9"), [alt, "F9"]);
+        assert_eq!(keycaps("F16"), ["F16"]);
         assert_eq!(keycaps("not a key"), ["not a key"]);
+    }
+
+    /// Picked by scan code on a few layouts, keys read and register as that layout has them:
+    /// right of 0 on Spanish (Latin America) is `'` and `¿`, not US `-` and `=`; German keeps
+    /// `ß` and has `<` beside left Shift; the French digit row stays digits. Ignored: it loads those layouts into this
+    /// Windows session for a moment, each one unless it's there already.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "loads keyboard layouts"]
+    fn keys_follow_the_layout() {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetKeyboardLayoutList, KLF_NOTELLSHELL, LoadKeyboardLayoutW, UnloadKeyboardLayout,
+        };
+        use windows::core::HSTRING;
+        let mut had = [Default::default(); 64];
+        let n = unsafe { GetKeyboardLayoutList(Some(&mut had)) } as usize;
+        let had = &had[..n];
+        let read = |id: &str, scans: &[u32]| {
+            let hkl = unsafe { LoadKeyboardLayoutW(&HSTRING::from(id), KLF_NOTELLSHELL) }.unwrap();
+            let keys: Vec<_> = scans
+                .iter()
+                .map(|scan| {
+                    layout::code_at(*scan, hkl).map(|code| (code, layout::symbol(code, hkl)))
+                })
+                .collect();
+            if !had.contains(&hkl) {
+                unsafe { UnloadKeyboardLayout(hkl) }
+                    .expect("the layout loaded for the test stays loaded");
+            }
+            keys
+        };
+        let symbols = |keys: &[Option<(Code, Option<String>)>]| {
+            keys.iter()
+                .map(|k| k.as_ref().and_then(|(_, s)| s.clone()))
+                .collect::<Vec<_>>()
+        };
+        let latam = read("0000080A", &[0x0C, 0x0D]);
+        assert_eq!(
+            symbols(&latam),
+            [Some("'".to_owned()), Some("¿".to_owned())]
+        );
+        assert!(
+            latam
+                .iter()
+                .all(|k| !matches!(k, Some((Code::Minus | Code::Equal, _)))),
+            "{latam:?}"
+        );
+        let german = read("00000407", &[0x0C, 0x56]);
+        assert_eq!(
+            symbols(&german),
+            [Some("ß".to_owned()), Some("<".to_owned())]
+        );
+        assert!(
+            matches!(german[1], Some((Code::IntlBackslash, _))),
+            "{german:?}"
+        );
+        let french = read("0000040C", &[0x05, 0x10]);
+        assert_eq!(
+            french
+                .iter()
+                .map(|k| k.as_ref().map(|(code, _)| *code))
+                .collect::<Vec<_>>(),
+            [Some(Code::Digit4), Some(Code::KeyA)]
+        );
     }
 }

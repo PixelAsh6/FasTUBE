@@ -106,14 +106,14 @@ impl ThumbBar {
 
     fn buttons(&self) -> [THUMBBUTTON; 3] {
         let (toggle, tip) = if self.playing {
-            (self.pause, "Pause")
+            (self.pause, crate::tr!("ui-pause"))
         } else {
-            (self.play, "Play")
+            (self.play, crate::tr!("ui-play"))
         };
         [
-            button(PREV, self.prev, "Previous"),
+            button(PREV, self.prev, crate::tr!("ui-previous")),
             button(TOGGLE, toggle, tip),
-            button(NEXT, self.next, "Next"),
+            button(NEXT, self.next, crate::tr!("ui-next")),
         ]
     }
 

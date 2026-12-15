@@ -19,10 +19,16 @@ window-system-titlebar = System's
 window-app-titlebar = FasTUBE's
 window-minimize = Minimize
 window-maximize = Maximize
+# macOS menu bar: the app menu's item that opens Settings, the Window menu and its Close.
+window-mac-settings = Settings…
+window-mac-window = Window
+window-mac-close = Close
 window-restore = Restore
 window-tray-hide = Hide YT Music
 window-tray-show = Show YT Music
 window-quit = Quit
+window-startup-error-title = YT Music couldn't open
+window-startup-error-log = Details were written to { $path }.
 window-update-available = Update available
 window-release-available = FasTUBE { $version } is out
 window-update-to = Restart to update to FasTUBE { $version }
@@ -32,6 +38,11 @@ window-loading-notes = Loading release notes…
 window-later = Later
 window-updated = Updated to { $version }
 window-what-changed = Here's what changed.
+# Last in the card shown after updating, for the changes it leaves out.
+window-more-changes = { $count ->
+    [one] + { $count } more change
+   *[other] + { $count } more changes
+}
 window-dismiss = Dismiss
 window-all-notes = See all notes
 window-got-it = Got it
@@ -39,12 +50,19 @@ window-installed-when-closed = Version { $version } is ready. It installs when y
 window-notes-status = You’re on { $version }. { $step }
 window-package-instructions = Download the new package and install it with sudo pacman -U.
 window-package-download = Download the new .deb and open it to install it over this one.
+window-package-rpm = Download the new .rpm and install it over this one, with sudo dnf install on Fedora or sudo zypper install --oldpackage --allow-unsigned-rpm on openSUSE.
+window-package-appimage = Download the new AppImage and use it in place of this one.
 window-package-flatpak = This copy updates through Flatpak: run flatpak update, or check your software store.
 window-keyboard-volume-up = Volume up
 window-keyboard-volume-down = Volume down
 widget-pin-playlist = Pin playlist
 widget-unpin-playlist = Unpin playlist
+widget-hide-from-sidebar = Hide from sidebar
+widget-show-in-sidebar = Show in sidebar
+widget-pin-speed-dial = Pin to Listen again
+widget-unpin-speed-dial = Unpin from Listen again
 widget-show-in-folder = Show in folder
+widget-delete-download = Delete from downloads folder
 palette-pages = Pages
 palette-actions = Actions
 palette-title = Command palette

@@ -9,6 +9,7 @@ dialog-delete-upload-title = Eliminare il caricamento?
 dialog-delete-upload = Elimina caricamento
 dialog-name = Nome
 dialog-my-playlist = La mia playlist
+dialog-search-playlists = Cerca nelle tue playlist
 dialog-private-desc = Privata · visibile solo a te
 dialog-playlist-name = Nome della playlist
 dialog-description = Descrizione
@@ -31,9 +32,26 @@ dialog-invite-instructions = Invia il link alle persone da invitare. Si uniranno
 dialog-invites-off = I nuovi collaboratori non possono unirsi. Consenti nuovi collaboratori per ottenere un link.
 dialog-collaborators = Collaboratori
 dialog-no-collaborators = Non si è ancora unito nessuno.
+dialog-no-credits = YouTube Music non ha crediti per questo. Solo i brani li hanno, non i video.
+dialog-credits-failed = Impossibile caricare i crediti.
 dialog-delete-playlist-body = «{ $title }» verrà rimossa dalla tua raccolta di YouTube Music. L’operazione non può essere annullata.
 dialog-delete-upload-body = «{ $title }» verrà eliminato dai tuoi caricamenti su YouTube Music. L’operazione non può essere annullata.
 dialog-download-count = Scarica ({ $count })
 dialog-edit-playlist = Modifica playlist
+dialog-picture = Immagine
+dialog-change-picture = Cambia immagine
+dialog-remove-picture = Rimuovi
 dialog-download-body = Brani da scaricare: { $count }. Il download avviene in background, a partire dal brano in riproduzione.
 dialog-download-collection-body = Brani da scaricare da «{ $title }»: { $count }. Il download avviene in background, a partire dal brano in riproduzione.
+dialog-add-duplicates-title = Già nella playlist
+dialog-add-duplicates-some = Alcuni di questi brani sono già in «{ $title }». Aggiungerli comunque?
+dialog-add-duplicates-body =
+    { $count ->
+        [one] «{ $songs }» è già in «{ $title }». Aggiungerlo comunque?
+       *[other] { $more ->
+            [0] Questi { $count } brani sono già in «{ $title }»: { $songs }. Aggiungerli comunque?
+           *[other] Questi { $count } brani sono già in «{ $title }»: { $songs } e altri { $more }. Aggiungerli comunque?
+        }
+    }
+dialog-add-anyway = Aggiungi comunque
+dialog-skip-duplicates = Salta i duplicati

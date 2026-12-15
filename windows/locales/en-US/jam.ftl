@@ -1,22 +1,22 @@
 ### App interface.
 
-jam-start = Start a group
-jam-end = End the group
-jam-leave = Leave the group
-jam-intro = Start a group and friends hear what you play, at the same moment. Everyone listens on their own FasTUBE, and anyone can add songs.
+jam-start = Start a jam
+jam-end = End the jam
+jam-leave = Leave the jam
+jam-intro = Start a jam and friends hear what you play, at the same moment. Everyone listens on their own FasTUBE, and anyone can add songs.
 jam-guest = Guest
 jam-name = Your name
-jam-name-desc = What others in the group see.
-jam-host-session = Host a group
+jam-name-desc = What others in the jam see.
+jam-host-session = Host a jam
 jam-host-desc = You get a code and a link to share. You control playback.
-jam-start-button = Create Group
-jam-join-session = Join a group
+jam-start-button = Start
+jam-join-session = Join a jam
 jam-join-desc = Type the code from the host, or open the link they shared.
 jam-join-button = Join
 jam-connecting = Connecting…
 jam-reconnecting = Connection lost, reconnecting…
 jam-share-code = Share this code or link with friends
-jam-you-joined = You're in the group
+jam-you-joined = You're in the jam
 jam-copy-code = Copy code
 jam-code-copied = Code copied
 jam-code-length = Codes are 6 letters and numbers
@@ -31,37 +31,59 @@ jam-host-controls = The host controls the queue and playback.
 jam-follow-host = Following the host
 jam-end-desc = Everyone leaves; your music keeps playing.
 jam-leave-desc = The music keeps playing here, on your own.
-jam-end-button = End group
+jam-end-button = End jam
 jam-leave-button = Leave
 jam-people = People
-# { $count } people in the room, as the joined row's centre reads.
-jam-people-count = { $count ->
-    [one] { $count } Person
-   *[other] { $count } People
-}
 jam-host = Host
 jam-listening-count = Listening: { $count }
-jam-play-here = Play here
-jam-paste-invite = Type a code or paste an invite
-jam-scan-title = Scan to join this group
-jam-scan-exit = Exit
-jam-leave-before-joining = Leave this group to join the one in the link
-jam-started = Group started: share the code or link
-jam-joined = Joined the group
+jam-leave-before-joining = Leave this jam to join the one in the link
+jam-started = Jam started: share the code or link
+jam-joined = Joined the jam
 jam-became-host = You're the host now
 jam-host-only-playback = Only the host can control playback
+jam-host-only = Only the host can do that
+jam-connection-lost = Lost the connection to the jam
+jam-not-found = No jam with that code. Check it and try again
+jam-code-taken = That jam code is taken, try again
+jam-full = That jam is full
+jam-slow-down = Slow down a little
+jam-host-ended = The host ended the jam
 jam-adding-off = The host turned off adding songs
-jam-added = Added to the group
-jam-next = Playing next in the group
-jam-add-one = In a group, add songs one at a time
-jam-host-only-queue = Only the host can change the group's queue
-jam-host-only-shuffle = Only the host can shuffle the group
+jam-added = Added to the jam
+jam-next = Playing next in the jam
+jam-add-one = In a jam, add songs one at a time
+jam-host-only-queue = Only the host can change the jam's queue
+jam-host-only-shuffle = Only the host can shuffle the jam
+jam-order-added = As added
+jam-order-added-desc = Songs keep their order, and new ones go where they always have.
+jam-order-by-listener = By listener
+jam-order-by-listener-desc = Everyone's songs take turns, one each. New songs join the turns as they're added.
+jam-shuffle-once = Shuffle once
 jam-queue-limit = Your queue is full ({ $count }). Add another song once one plays.
 jam-explicit-skipped = Skipped an explicit song { $name } added
 jam-guest-added = { $name } added “{ $title }”
 jam-guest-queued-next = { $name } queued “{ $title }” next
+
+jam-people-count = { $count ->
+    [one] { $count } Person
+   *[other] { $count } People
+}
+
+jam-play-here = Play here
+
+jam-paste-invite = Type a code or paste an invite
+
+jam-scan-title = Scan to join this group
+
+jam-scan-exit = Exit
+
 jam-no-relay = Set up your Cloudflare relay in Settings > Account first. Everyone brings their own relay; there is no built-in one.
+
 jam-allow-audio = Guests hear the music
+
 jam-allow-audio-desc = Off: the guests only follow the song silently, still in time with it.
+
 jam-follow-silent = Playing silently
+
 jam-follow-silent-desc = The host turned the guests' music off. You follow along without sound.
+

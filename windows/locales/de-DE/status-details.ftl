@@ -3,6 +3,7 @@
 status-upload-complete = Upload abgeschlossen ({ $count }). Die Verarbeitung durch YouTube Music kann eine Minute dauern.
 status-upload-failed = Upload fehlgeschlagen: { $details }
 status-upload-partial = Hochgeladen: { $count }. Fehlgeschlagen: { $details }
+status-upload-duplicate = { $name } (bereits in deinen Uploads)
 status-waiting-transfer = Warte auf die Übertragung zu den gelikten Titeln…
 status-liking-progress = Likes werden gesetzt: { $done } von { $total }…
 status-unliking-progress = Likes werden entfernt: { $done } von { $total }…
@@ -10,6 +11,7 @@ status-playlist-created = Playlist erstellt
 status-new-playlist-tracks = Zur neuen Playlist hinzugefügt: { $count }
 status-playlist-added = Zur Playlist hinzugefügt
 status-playlist-updated = Playlist aktualisiert
+status-picture-unreadable = Das Bild konnte nicht gelesen werden. Versuche ein JPEG, PNG oder WebP.
 status-playlist-sorted = Playlist sortiert
 status-playlist-sort-failed = Playlist konnte nicht sortiert werden
 status-playlist-move-failed = YouTube Music hat die Verschiebung nicht übernommen
@@ -38,6 +40,18 @@ status-episodes = { $count ->
     [one] { $count } Folge
    *[other] { $count } Folgen
 }
+# { $shown } is { $count } written short: "1.2M".
+status-plays = { $count ->
+    [one] { $shown } Wiedergabe
+   *[other] { $shown } Wiedergaben
+}
+status-subscribers = { $count ->
+    [one] { $shown } Abonnent
+   *[other] { $shown } Abonnenten
+}
 status-download-quoted-title = „{ $title }“
 discord-view-artist = Zum Interpreten
 discord-view-album = Zum Album
+status-kept-downloaded = Heruntergeladen behalten: Titel, die zu dieser Playlist kommen, werden auch heruntergeladen
+status-not-kept-downloaded = Wird nicht mehr heruntergeladen behalten. Bereits heruntergeladene Titel bleiben
+status-resumed-at = Es geht weiter, wo du warst, bei { $time }

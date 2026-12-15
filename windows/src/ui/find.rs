@@ -234,7 +234,7 @@ impl ListFind {
             .flatten()
             .map(|s| {
                 ui.painter().layout_no_wrap(
-                    format!("{} of {total}", s.len()),
+                    crate::tr!("ui-find-count", found = s.len(), total = total),
                     theme::regular(12.5),
                     theme::text_faint(),
                 )
@@ -295,7 +295,9 @@ impl ListFind {
                 edit.request_focus();
             }
         }
-        if field.clicked() || ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
+        if field.clicked()
+            || ui.input(|i| i.modifiers.command && i.modifiers.shift && i.key_pressed(egui::Key::F))
+        {
             edit.request_focus();
         }
         changed
@@ -307,12 +309,14 @@ impl ListFind {
 fn list_id(page: &Page) -> Option<String> {
     let tab = match page {
         Page::Playlist(id) => return Some(id.clone()),
+        Page::Library(LibTab::Songs) => super::LIKED_MUSIC,
         Page::Library(LibTab::Saved) => "library-songs",
         Page::Library(LibTab::History) => "history",
         Page::Library(LibTab::Uploads) => "uploads",
         Page::Library(LibTab::Downloads) => "downloads",
         Page::Library(LibTab::Playlists) => "playlists",
         Page::Library(LibTab::Albums) => "albums",
+        Page::Library(LibTab::Artists) => "artists",
         Page::Library(LibTab::Podcasts) => "podcasts",
         _ => return None,
     };
@@ -364,6 +368,13 @@ pub fn run(shown: Option<&[usize]>, from: usize, to: usize) -> Vec<usize> {
     }
 }
 
+/// Whether every word of `query` is somewhere in `text`, case and accents aside. An empty
+/// query matches everything.
+pub(super) fn has_words(text: &str, query: &str) -> bool {
+    let text = fold(text);
+    fold(query).split_whitespace().all(|w| text.contains(w))
+}
+
 /// Every word (folded) is somewhere in the song's title, artists or album, accents aside.
 fn matches(t: &Track, words: &[&str]) -> bool {
     let title = fold(&t.title);
@@ -378,8 +389,17 @@ fn matches(t: &Track, words: &[&str]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{KEEP_SORTS, LibTab, ListFind, Page, Sort, Track, run};
+    use super::{KEEP_SORTS, LibTab, ListFind, Page, Sort, Track, has_words, run};
     use crate::model::{Card, Link, Target};
+
+    /// The playlist picker's search: each word anywhere in the name, case and accents aside.
+    #[test]
+    fn a_playlist_is_found_by_any_of_its_words() {
+        assert!(has_words("Chill Évening Mix", ""));
+        assert!(has_words("Chill Évening Mix", "mix evening"));
+        assert!(has_words("Chill Évening Mix", "  CHILL  "));
+        assert!(!has_words("Chill Évening Mix", "chill morning"));
+    }
 
     fn link(name: &str) -> Link {
         Link {
@@ -585,6 +605,7 @@ mod tests {
             target: Target::Playlist(title.into()),
             round: false,
             links: vec![],
+            album: None,
         }
     }
 
@@ -601,5 +622,15 @@ mod tests {
         // A renamed playlist isn't left in its old place.
         cards[1].title = "Aardvark".into();
         assert_eq!(f.cards(&page, &cards), vec![0, 2, 1]);
+    }
+
+    #[test]
+    fn artist_grid_sorts_by_name() {
+        let page = Page::Library(LibTab::Artists);
+        let mut f = ListFind::default();
+        let cards = vec![card("Radiohead"), card("ABBA"), card("Zappa")];
+        f.set_sort(&page, Sort::Title);
+        assert_eq!(f.sort(&page), Sort::Title);
+        assert_eq!(f.cards(&page, &cards), vec![1, 0, 2]);
     }
 }
