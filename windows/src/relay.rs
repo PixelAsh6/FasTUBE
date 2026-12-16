@@ -108,9 +108,10 @@ fn metadata(migrate: bool) -> String {
         "bindings": [
             { "type": "durable_object_namespace", "name": "ROOMS", "class_name": "Room" },
             { "type": "durable_object_namespace", "name": "STATS", "class_name": "Stats" },
+            { "type": "durable_object_namespace", "name": "DEVICES", "class_name": "DeviceRoom" },
         ],
         "migrations": migrate.then(|| {
-            serde_json::json!({ "new_tag": "v2", "new_sqlite_classes": ["Room", "Stats"] })
+            serde_json::json!({ "new_tag": "v3", "new_sqlite_classes": ["DeviceRoom"] })
         }),
     })
     .to_string()
