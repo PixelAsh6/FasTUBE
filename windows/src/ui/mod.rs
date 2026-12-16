@@ -1758,12 +1758,8 @@ impl App {
             .unwrap_or_default();
         app.request_liked(false);
         app.load_kept_downloaded();
-        // Device control: always on when a relay is configured - "set up once"
-        // means the phone's saved id keeps working without touching anything.
-        app.device = crate::device::start(&app.backend);
-        app.device_sig = 0;
-        app.device_tick_at = None;
-        app.device_controllers = 0;
+        // Device control starts in ui::device::tick: the relay static fills
+        // later in this constructor, and a first deploy lands mid-session.
         // Settings › Open on: in place, not a visit (nothing to go back to), and without
         // the page transition.
         if start != Page::Home {

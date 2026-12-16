@@ -11,8 +11,15 @@ use crate::device;
 const TICK_EVERY: std::time::Duration = std::time::Duration::from_secs(4);
 
 pub fn tick(app: &mut App) {
+    // Started here rather than at App::new: the relay static is filled
+    // later in startup, and a first-time deploy lands mid-session. When
+    // no relay is configured this is one cheap check per frame.
     if app.device.is_none() {
-        return;
+        app.device = device::start(&app.backend);
+        if app.device.is_some() {
+            app.device_sig = 0;
+            app.device_tick_at = None;
+        }
     }
     // Drained first, applied after: the session borrows the app's device
     // field, and a request mutates the app itself.
