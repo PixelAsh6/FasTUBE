@@ -109,6 +109,9 @@ fn publish(app: &mut App) {
             "vid": vid,
             "pos": pos.as_millis() as u64,
             "playing": playing,
+            // The relay's validator expects the jam's member field; the
+            // device channel has no members, so it carries an empty one.
+            "by": {},
         });
         device.publish_state(state);
         // The output follows every state: the phone's "PC:G435" label and
