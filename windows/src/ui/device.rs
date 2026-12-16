@@ -18,6 +18,13 @@ const DRIFT_MS: i64 = 1200;
 const VOL_STEP: f32 = 0.01;
 /// What a queue request may hold: a playlist, not a library.
 const MAX_TRACKS: usize = 1000;
+/// How much of the queue goes out: the relay caps a frame at 256 KiB, and a
+/// queue that autoplay grew for hours would be dropped whole. The window holds
+/// up to 200 songs from 20 behind the current one, and `first` in the state
+/// says where it starts in the PC's own queue.
+const WINDOW: usize = 200;
+const BEHIND: usize = 20;
+const WINDOW_BYTES: usize = 192 * 1024;
 
 pub fn tick(app: &mut App, ctx: &egui::Context) {
     // Started here rather than at App::new: the relay static is filled
@@ -191,6 +198,17 @@ fn set_speaker(app: &mut App, phone: bool) {
     app.audio.set_silent(phone);
 }
 
+/// A browse id (an artist's channel, an album): letters, digits, `-` and `_`,
+/// up to 64 of them. It only goes into a YouTube request, never a file name.
+fn browse_id_ok(id: &Option<String>) -> bool {
+    id.as_deref().is_none_or(|s| {
+        !s.is_empty()
+            && s.len() <= 64
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    })
+}
+
 /// A song as a phone sends it, checked before anything uses it: the id must be
 /// a video ID (it ends up in file names) and every picture must be YouTube's
 /// own. Names are cut short; they go into notifications and media controls.
@@ -199,9 +217,16 @@ fn track_of(v: &serde_json::Value) -> Option<Track> {
     t.title = t.title.chars().take(200).collect();
     for a in &mut t.artists {
         a.name = a.name.chars().take(100).collect();
-        a.id = None;
+        if !browse_id_ok(&a.id) {
+            a.id = None;
+        }
     }
-    t.album = None;
+    if let Some(album) = &mut t.album {
+        album.name = album.name.chars().take(200).collect();
+        if !browse_id_ok(&album.id) {
+            t.album = None;
+        }
+    }
     crate::jam::peer_track(t)
 }
 
@@ -270,9 +295,28 @@ fn publish(app: &mut App) {
     }
     let speaker = if phone { "phone" } else { "pc" };
     if changed {
-        let queue: Vec<Track> = app.queue.entries.iter().map(|e| e.track.clone()).collect();
+        let first = index.saturating_sub(BEHIND);
+        let mut bytes = 0usize;
+        let queue: Vec<Track> = app
+            .queue
+            .entries
+            .iter()
+            .skip(first)
+            .take(WINDOW)
+            .filter_map(|e| {
+                // Two pictures are plenty for a row, and keep the frame small.
+                let mut t = e.track.clone();
+                if t.thumbs.len() > 2 {
+                    t.thumbs.sort_by_key(|th| std::cmp::Reverse(th.width));
+                    t.thumbs.truncate(2);
+                }
+                bytes += serde_json::to_string(&t).map_or(0, |j| j.len());
+                (bytes <= WINDOW_BYTES).then_some(t)
+            })
+            .collect();
         device.publish_state(serde_json::json!({
             "queue": queue,
+            "first": first,
             "index": index,
             "vid": vid,
             "pos": pos_ms,
