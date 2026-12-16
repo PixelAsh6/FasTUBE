@@ -31,9 +31,17 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
     // later in startup, and a first-time deploy lands mid-session. When
     // no relay is configured this is one cheap check per frame.
     if app.device.is_none() {
-        app.device = device::start(&app.backend);
+        // The id is made the first time a relay is there to use it, and kept.
+        if !device::valid_id(&app.device_id) {
+            app.device_id = device::new_id();
+        }
+        app.device = device::start(&app.backend, &app.device_id);
         app.device_sig = 0;
         app.device_last = None;
+    }
+    // No relay: nothing to publish, and no timer keeping the window awake.
+    if app.device.is_none() {
+        return;
     }
     // Drained first, applied after: the session borrows the app's device
     // field, and a request mutates the app itself.

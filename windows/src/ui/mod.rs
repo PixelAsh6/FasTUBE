@@ -1019,6 +1019,8 @@ pub struct App {
     qr_screen: bool,
     /// The relay the app deployed on the user's Cloudflare account, if any.
     relay_url: Option<String>,
+    /// This PC's device-control id: random, made once, and what its phone types.
+    pub device_id: String,
     /// The Cloudflare account the relay was deployed into (for its removal).
     relay_account: Option<String>,
     /// The relay setup screen, while it's open.
@@ -1749,6 +1751,9 @@ impl App {
             relay_account: get("relay_account").filter(|v| !v.is_empty()),
             relay_setup: None,
             relay_url: get("relay_url").filter(|v| !v.is_empty()),
+            device_id: get("device_id")
+                .filter(|v| crate::device::valid_id(v))
+                .unwrap_or_default(),
             qr_screen: false,
             search_history: get("search_history")
                 .and_then(|j| serde_json::from_str(&j).ok())
@@ -3445,6 +3450,7 @@ impl eframe::App for App {
         storage.set_string("shuffle_unplayed_albums", b(self.shuffle_unplayed_albums));
         storage.set_string("jam_name", self.jam.name.clone());
         storage.set_string("relay_url", self.relay_url.clone().unwrap_or_default());
+        storage.set_string("device_id", self.device_id.clone());
         storage.set_string(
             "relay_account",
             self.relay_account.clone().unwrap_or_default(),

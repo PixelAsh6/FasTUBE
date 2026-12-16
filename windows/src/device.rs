@@ -4,7 +4,6 @@
 //! there are no hosts to promote and no guest toggles. The wire reuses the
 //! jam's state and tick shapes, so the phone parses both identically.
 
-use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,16 +13,26 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_tungstenite::tungstenite::Message;
 
-/// The id for a given relay, derived so every launch lands on the same one:
-/// "set up once" means the phone's saved id keeps working across restarts.
-pub fn id_for(relay: &str) -> String {
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    relay.hash(&mut h);
-    let h = h.finish();
+/// A fresh device id: eight random letters and digits that read unambiguously.
+/// It is the only thing that lets a phone in, so it is random and kept, never
+/// derived from anything somebody could work out.
+pub fn new_id() -> String {
+    let mut bytes = [0u8; 8];
+    let _ = getrandom::fill(&mut bytes);
     let alphabet = b"abcdefghijkmnpqrstuvwxyz23456789";
-    (0..8)
-        .map(|i| alphabet[(h >> (i * 5)) as usize & 31] as char)
+    debug_assert_eq!(alphabet.len(), 32);
+    bytes
+        .iter()
+        .map(|b| alphabet[(b & 31) as usize] as char)
         .collect()
+}
+
+/// Whether a stored id is one this app could have made.
+pub fn valid_id(id: &str) -> bool {
+    id.len() == 8
+        && id
+            .bytes()
+            .all(|b| b"abcdefghijkmnpqrstuvwxyz23456789".contains(&b))
 }
 
 enum Out {
@@ -77,10 +86,10 @@ impl Device {
     }
 }
 
-/// Starts the device session. `None` without a relay configured.
-pub fn start(backend: &crate::backend::Backend) -> Option<Device> {
+/// Starts the device session under `id`. `None` without a relay configured.
+pub fn start(backend: &crate::backend::Backend, id: &str) -> Option<Device> {
     let relay = crate::jam::relay()?;
-    let id = id_for(&relay);
+    let id = id.to_owned();
     let (out_tx, out_rx) = mpsc::unbounded_channel::<Out>();
     let (ev_tx, ev_rx) = unbounded::<Event>();
     let b = backend.clone();
@@ -218,6 +227,34 @@ impl DeviceTask {
                     )).await;
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_id_is_random_and_keeps_its_shape() {
+        let a = new_id();
+        let b = new_id();
+        assert!(valid_id(&a) && valid_id(&b), "{a} {b}");
+        assert_ne!(a, b);
+    }
+
+    #[test]
+    fn anything_else_is_not_an_id() {
+        for bad in [
+            "",
+            "short",
+            "6tt6fms",
+            "6tt6fmsww",
+            "6tt6fm/w",
+            "6TT6FMSW",
+            "../etc/..",
+        ] {
+            assert!(!valid_id(bad), "{bad}");
         }
     }
 }
