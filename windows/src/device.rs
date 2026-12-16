@@ -54,15 +54,16 @@ impl Device {
     }
 
     /// Publish the PC's playback: the room-state shape the phone parses.
-    pub fn publish_state(&self, state: Value) {
-        let mut v = state;
-        v["t"] = "state".into();
-        self.send(v);
+    pub fn publish_state(&self, mut state: Value) {
+        state["t"] = "state".into();
+        self.send(state);
     }
 
-    /// The playhead, every few seconds.
-    pub fn publish_tick(&self, vid: &str, pos_ms: u64, playing: bool) {
-        self.send(json!({ "t": "tick", "vid": vid, "pos": pos_ms, "playing": playing }));
+    /// The playhead with whatever rides on it (the modes, the speaker), every
+    /// few seconds and at every jump.
+    pub fn publish_tick(&self, mut tick: Value) {
+        tick["t"] = "tick".into();
+        self.send(tick);
     }
 
     /// The output device and what it could switch to.
@@ -114,7 +115,11 @@ impl DeviceTask {
     }
 
     async fn run(mut self) {
+        // A relay that is down gets a longer wait each time, up to a minute, so
+        // the log doesn't fill with a line every three seconds.
+        let mut wait = 3u64;
         loop {
+            let started = std::time::Instant::now();
             match self.session().await {
                 End::Done => {
                     self.emit(Event::Closed);
@@ -123,7 +128,12 @@ impl DeviceTask {
                 End::Dropped(reason) => {
                     self.emit(Event::Notice(reason));
                     // The PC republishes everything, so a reconnect is invisible.
-                    tokio::time::sleep(Duration::from_secs(3)).await;
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                    if started.elapsed() >= Duration::from_secs(30) {
+                        wait = 3;
+                    } else {
+                        wait = (wait * 2).min(60);
+                    }
                 }
             }
         }

@@ -1075,12 +1075,14 @@ pub struct App {
     jam: jam::Session,
     /// The device-control session: the PC's own channel a phone steers.
     pub device: Option<crate::device::Device>,
-    /// Fingerprint of the last published device state, and when the last
-    /// playhead went out.
+    /// Fingerprint of the last published device state, and the playhead,
+    /// playing state and volume it carried with when it went out.
     device_sig: u64,
-    device_tick_at: Option<std::time::Instant>,
+    device_last: Option<(u64, bool, f32, std::time::Instant)>,
     /// Devices currently steering this PC, as the channel reports them.
     pub device_controllers: usize,
+    /// A phone is the speaker: the PC plays on, silently, and the phone follows.
+    device_speaker_phone: bool,
     signing_in: Arc<AtomicBool>,
     cookie_import_open: bool,
     cookie_input: String,
@@ -1323,8 +1325,9 @@ impl App {
             remote: crate::remote::Remote::new(),
             device: None,
             device_sig: 0,
-            device_tick_at: None,
+            device_last: None,
             device_controllers: 0,
+            device_speaker_phone: false,
             remote_enabled,
             lastfm_user: crate::lastfm::user(),
             lastfm_busy: Default::default(),
@@ -2587,7 +2590,7 @@ impl eframe::App for App {
             self.resume_on_open();
         }
         jam::tick(self);
-        device::tick(self);
+        device::tick(self, ctx);
         self.poll_offline_play();
         self.seek_wheel_rest(ctx, now);
         jam::dev_script(self, ctx, now);
