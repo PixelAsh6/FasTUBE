@@ -95,13 +95,33 @@ pub async fn list_accounts(token: &str) -> Result<Vec<Account>, Error> {
     Ok(out)
 }
 
-/// The script-upload metadata: modules, the compat date, and the Durable Object
-/// migration as the API takes it - ONE object (the step to apply next), not
-/// wrangler.jsonc's list. A class joins a binding only by being named in
-/// `new_sqlite_classes` (SQLite-backed, what the free plan allows): both here, at
-/// the v2 tag. On a redeploy to a script that already has the tag, the upload
-/// retries without the migration.
-fn metadata(migrate: bool) -> String {
+/// Which migration step rides with this upload. The API takes ONE object (the
+/// step to apply next), not wrangler.jsonc's list, and a script that already
+/// has steps wants `old_tag` to match where it stands.
+enum Migrate {
+    /// The script is at v2 (jam classes): one step to v3 for the device class.
+    FromV2,
+    /// A fresh script: the device class migrates with its first upload. (The
+    /// jam classes migrate the same way on its second deploy; nobody has one.)
+    Fresh,
+    /// Already at v3: no migration with this upload.
+    None,
+}
+
+/// The script-upload metadata: modules, the compat date, the namespace
+/// bindings, and the Durable Object migration. A class joins a binding only
+/// by being named in `new_sqlite_classes` (SQLite-backed, what the free plan
+/// allows).
+fn metadata(migrate: Migrate) -> String {
+    let migrations = match migrate {
+        Migrate::FromV2 => Some(serde_json::json!({
+            "old_tag": "v2", "new_tag": "v3", "new_sqlite_classes": ["DeviceRoom"],
+        })),
+        Migrate::Fresh => Some(serde_json::json!({
+            "new_tag": "v3", "new_sqlite_classes": ["DeviceRoom"],
+        })),
+        Migrate::None => None,
+    };
     serde_json::json!({
         "main_module": MAIN_MODULE,
         "compatibility_date": COMPAT_DATE,
@@ -110,9 +130,7 @@ fn metadata(migrate: bool) -> String {
             { "type": "durable_object_namespace", "name": "STATS", "class_name": "Stats" },
             { "type": "durable_object_namespace", "name": "DEVICES", "class_name": "DeviceRoom" },
         ],
-        "migrations": migrate.then(|| {
-            serde_json::json!({ "new_tag": "v3", "new_sqlite_classes": ["DeviceRoom"] })
-        }),
+        "migrations": migrations,
     })
     .to_string()
 }
@@ -198,26 +216,11 @@ async fn workers_dev_url(token: &str, account: &str) -> Result<String, Error> {
 /// Deploy the bundled worker into `account`, then return its workers.dev address.
 pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
     let client = reqwest::Client::new();
-    let (body, content_type) = multipart(&metadata(true));
-    let r = client
-        .put(format!(
-            "{}/accounts/{account}/workers/scripts/{WORKER_NAME}",
-            api()
-        ))
-        .bearer_auth(token)
-        .header(reqwest::header::CONTENT_TYPE, content_type)
-        .body(body)
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-    let upload_body = r.text().await.map_err(|e| e.to_string())?;
-    let ok = serde_json::from_str::<serde_json::Value>(&upload_body)
-        .map(|v| v["success"].as_bool().unwrap_or(false))
-        .unwrap_or(false);
-    if !ok {
-        // A script that already has its migration tags refuses a second v2: upload
-        // again without them. Anything else is a real error.
-        let (body, content_type) = multipart(&metadata(false));
+    // The steps in order: an existing script wants its old tag named; a fresh
+    // one has no old tag; and a script already at v3 wants no migration at
+    // all. The first step that uploads wins, the last one answers the error.
+    for step in [Migrate::FromV2, Migrate::Fresh, Migrate::None] {
+        let (body, content_type) = multipart(&metadata(step));
         let r = client
             .put(format!(
                 "{}/accounts/{account}/workers/scripts/{WORKER_NAME}",
@@ -229,15 +232,15 @@ pub async fn deploy(token: &str, account: &str) -> Result<String, Error> {
             .send()
             .await
             .map_err(|e| e.to_string())?;
-        let body = r.text().await.map_err(|e| e.to_string())?;
-        let ok = serde_json::from_str::<serde_json::Value>(&body)
+        let upload_body = r.text().await.map_err(|e| e.to_string())?;
+        let ok = serde_json::from_str::<serde_json::Value>(&upload_body)
             .map(|v| v["success"].as_bool().unwrap_or(false))
             .unwrap_or(false);
-        if !ok {
-            return Err(err_of(&body));
+        if ok {
+            return workers_dev_url(token, account).await;
         }
     }
-    workers_dev_url(token, account).await
+    Err("the upload refused every migration step".into())
 }
 
 /// Delete the deployed worker from `account`: the script goes, and its workers.dev
@@ -270,19 +273,21 @@ mod tests {
 
     #[test]
     fn metadata_declares_modules_and_migrations() {
-        let m = serde_json::from_str::<serde_json::Value>(&metadata(true)).unwrap();
+        let m = serde_json::from_str::<serde_json::Value>(&metadata(Migrate::FromV2)).unwrap();
         assert_eq!(m["main_module"], MAIN_MODULE);
         assert_eq!(m["compatibility_date"], COMPAT_DATE);
         // One migration object (the API's shape, not wrangler's list): a class joins
-        // through new_sqlite_classes, which is what makes the DO bindings acceptable.
-        assert_eq!(m["migrations"]["new_tag"], "v2");
+        // through new_sqlite_classes, which is what makes the DO bindings acceptable,
+        // and a script with steps wants its old tag named.
+        assert_eq!(m["migrations"]["old_tag"], "v2");
+        assert_eq!(m["migrations"]["new_tag"], "v3");
         let classes = m["migrations"]["new_sqlite_classes"].as_array().unwrap();
         assert_eq!(
             classes
                 .iter()
                 .map(|c| c.as_str().unwrap())
                 .collect::<Vec<_>>(),
-            ["Room", "Stats"]
+            ["DeviceRoom"]
         );
         let names: Vec<&str> = m["bindings"]
             .as_array()
@@ -290,16 +295,20 @@ mod tests {
             .iter()
             .map(|b| b["name"].as_str().unwrap())
             .collect();
-        assert_eq!(names, ["ROOMS", "STATS"]);
+        assert_eq!(names, ["ROOMS", "STATS", "DEVICES"]);
+        let fresh = serde_json::from_str::<serde_json::Value>(&metadata(Migrate::Fresh)).unwrap();
+        assert_eq!(fresh["migrations"]["old_tag"], serde_json::Value::Null);
+        assert_eq!(fresh["migrations"]["new_tag"], "v3");
         assert!(
-            serde_json::from_str::<serde_json::Value>(&metadata(false)).unwrap()["migrations"]
+            serde_json::from_str::<serde_json::Value>(&metadata(Migrate::None)).unwrap()
+                ["migrations"]
                 .is_null()
         );
     }
 
     #[test]
     fn multipart_carries_every_part() {
-        let (body, content_type) = multipart(&metadata(true));
+        let (body, content_type) = multipart(&metadata(Migrate::FromV2));
         assert!(content_type.starts_with("multipart/form-data; boundary=fastube"));
         let text = String::from_utf8_lossy(&body);
         // The metadata part: named `metadata`, a plain field without a filename,
