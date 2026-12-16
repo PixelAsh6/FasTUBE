@@ -320,11 +320,11 @@ impl DurableObject for Room {
                 let Some(kind) = valid_cmd(&mut cmd) else {
                     return error(&ws, "bad", "malformed req");
                 };
-                let gated = matches!(kind, "toggle" | "skip" | "prev" | "seek" | "jump" | "vol" | "out");
+                let gated = matches!(kind, "toggle" | "skip" | "prev" | "seek" | "jump" | "vol");
                 if gated && !meta.control && !is_host {
                     return error(&ws, "denied", "Only the host can control playback");
                 }
-                if !gated && meta.no_queue && !is_host {
+                if !gated && kind != "out" && meta.no_queue && !is_host {
                     return error(&ws, "denied", "The host turned off adding songs");
                 }
                 let fwd = json!({ "t": "req", "from": me.id, "name": me.name, "cmd": cmd });

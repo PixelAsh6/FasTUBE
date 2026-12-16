@@ -4312,107 +4312,43 @@ fn settings_device_control(app: &mut App, ui: &mut Ui) {
         tr!("device-control-title"),
         None,
         Some(tr!("device-control-desc")),
-        |ui| match app.jam.code() {
-            Some(code) => {
-                let remotes = app.jam.members.iter().filter(|m| m.remote).count();
-                setting_row(
-                    ui,
-                    tr!("relay-row-set"),
-                    Some(crate::jam::relay().unwrap_or_default().as_str()),
-                    |ui| {
+        |ui| {
+            let code = app.jam.code().map(str::to_owned);
+            let relay = crate::jam::relay().unwrap_or_default();
+            match code {
+                Some(code) => {
+                    let remotes = app.jam.members.iter().filter(|m| m.remote).count();
+                    setting_row(ui, tr!("relay-row-set"), Some(relay.as_str()), |ui| {
                         if pill(ui, tr!("device-control-end"), Some(icon::LOG_OUT), false).clicked()
                         {
                             super::jam::leave(app);
                         }
-                    },
-                );
-                divider(ui);
-                setting_row(ui, code, Some(tr!("device-control-code-hint")), |ui| {
-                    if pill(ui, tr!("ui-copy-link"), Some(icon::COPY), false).clicked()
-                        && let Some(code) = app.jam.code()
-                    {
-                        let relay = crate::jam::relay().unwrap_or_default();
-                        let text = format!("relay: {relay}\ncode: {code}");
-                        ui.ctx().copy_text(text);
-                        app.toast(crate::tr!("status-link-copied"));
-                    }
-                });
-                divider(ui);
-                setting_row(
-                    ui,
-                    &tr!("device-control-members", count = remotes).to_owned(),
-                    None,
-                    |_| {},
-                );
-            }
-            None => {
-                setting_row(ui, tr!("device-control-not-active"), None, |ui| {
-                    if pill(
-                        ui,
-                        tr!("device-control-start"),
-                        Some(icon::MONITOR_SPEAKER),
-                        true,
-                    )
-                    .clicked()
-                    {
-                        super::jam::start(app);
-                    }
-                });
-            }
-        },
-    );
-}
-
-/// Settings › Account › the Cloudflare relay: the user's own server for group
-/// listening and device control, deployed from inside the app. Unset shows the
-/// Set up pill; the setup itself expands this same card; set shows the address with
-/// Redeploy and Remove (Remove deletes the worker through the same token card).
-fn settings_relay(app: &mut App, ui: &mut Ui) {
-    settings_section(
-        ui,
-        tr!("relay-title"),
-        None,
-        Some(tr!("relay-desc")),
-        |ui| {
-            if app.relay_setup.is_some() {
-                // The expanded card, passed out first: it edits the app's relay fields.
-                let mut setup = app.relay_setup.take().unwrap();
-                super::relay_setup::card(app, &mut setup, ui);
-                // Live collapses the card: the row above shows the address from here on.
-                if !matches!(setup.step, super::relay_setup::Step::Done) {
-                    app.relay_setup = Some(setup);
+                    });
+                    divider(ui);
+                    setting_row(ui, &code, Some(tr!("device-control-code-hint")), |ui| {
+                        if pill(ui, tr!("ui-copy-link"), Some(icon::COPY), false).clicked() {
+                            let text = format!("relay: {relay}\ncode: {code}");
+                            ui.ctx().copy_text(text);
+                            app.toast(crate::tr!("status-link-copied"));
+                        }
+                    });
+                    divider(ui);
+                    let members_line = tr!("device-control-members", count = remotes).to_owned();
+                    setting_row(ui, &members_line, None, |_| {});
                 }
-            } else {
-                match app.relay_url.clone() {
-                    Some(url) => setting_row(ui, tr!("relay-row-set"), Some(url.as_str()), |ui| {
-                        if pill(ui, tr!("relay-edit"), Some(icon::SETTINGS), false).clicked() {
-                            app.relay_setup = Some(Default::default());
+                None => {
+                    setting_row(ui, tr!("device-control-not-active"), None, |ui| {
+                        if pill(
+                            ui,
+                            tr!("device-control-start"),
+                            Some(icon::MONITOR_SPEAKER),
+                            true,
+                        )
+                        .clicked()
+                        {
+                            super::jam::start(app);
                         }
-                        ui.add_space(10.0);
-                        if pill(ui, tr!("relay-remove"), Some(icon::TRASH_2), false).clicked() {
-                            // The account it lives in known: the token card deletes the
-                            // worker for real. A relay deployed before the app stored
-                            // its account detaches here alone.
-                            if let Some(account) = app.relay_account.clone() {
-                                app.relay_setup =
-                                    Some(super::relay_setup::Setup::open(true, Some(account)));
-                            } else {
-                                app.relay_url = None;
-                                crate::jam::set_relay(None);
-                                app.toast(crate::tr!("relay-removed"));
-                            }
-                        }
-                    }),
-                    None => setting_row(
-                        ui,
-                        tr!("relay-row-none"),
-                        Some(tr!("relay-row-none-desc")),
-                        |ui| {
-                            if pill(ui, tr!("relay-setup"), Some(icon::UPLOAD), true).clicked() {
-                                app.relay_setup = Some(Default::default());
-                            }
-                        },
-                    ),
+                    });
                 }
             }
         },

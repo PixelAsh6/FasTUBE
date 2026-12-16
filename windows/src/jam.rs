@@ -206,7 +206,7 @@ pub enum Cmd {
 impl Cmd {
     /// Only allowed while the host lets everyone control playback.
     pub fn is_control(&self) -> bool {
-        !matches!(self, Cmd::Add { .. } | Cmd::Next { .. })
+        !matches!(self, Cmd::Add { .. } | Cmd::Next { .. } | Cmd::Out { .. })
     }
 }
 
