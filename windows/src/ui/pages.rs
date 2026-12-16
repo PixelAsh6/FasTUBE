@@ -4296,6 +4296,71 @@ fn settings_account(app: &mut App, ui: &mut Ui) {
     }
     // The user's own Cloudflare relay: Group Control and device control ride it.
     settings_relay(app, ui);
+    // The phone's steering entry point, under the relay it depends on.
+    settings_device_control(app, ui);
+}
+
+/// Settings › Account › device control: starts the room the phone's FasTUBE
+/// app joins as a steering-only member. Same room as Group Control - the
+/// phone plays no audio - so the queue and the toggles are the shared ones.
+fn settings_device_control(app: &mut App, ui: &mut Ui) {
+    if crate::jam::relay().is_none() {
+        return;
+    }
+    settings_section(
+        ui,
+        tr!("device-control-title"),
+        None,
+        Some(tr!("device-control-desc")),
+        |ui| match app.jam.code() {
+            Some(code) => {
+                let remotes = app.jam.members.iter().filter(|m| m.remote).count();
+                setting_row(
+                    ui,
+                    tr!("relay-row-set"),
+                    Some(crate::jam::relay().unwrap_or_default().as_str()),
+                    |ui| {
+                        if pill(ui, tr!("device-control-end"), Some(icon::LOG_OUT), false).clicked()
+                        {
+                            super::jam::leave(app);
+                        }
+                    },
+                );
+                divider(ui);
+                setting_row(ui, code, Some(tr!("device-control-code-hint")), |ui| {
+                    if pill(ui, tr!("ui-copy-link"), Some(icon::COPY), false).clicked()
+                        && let Some(code) = app.jam.code()
+                    {
+                        let relay = crate::jam::relay().unwrap_or_default();
+                        let text = format!("relay: {relay}\ncode: {code}");
+                        ui.ctx().copy_text(text);
+                        app.toast(crate::tr!("status-link-copied"));
+                    }
+                });
+                divider(ui);
+                setting_row(
+                    ui,
+                    &tr!("device-control-members", count = remotes).to_owned(),
+                    None,
+                    |_| {},
+                );
+            }
+            None => {
+                setting_row(ui, tr!("device-control-not-active"), None, |ui| {
+                    if pill(
+                        ui,
+                        tr!("device-control-start"),
+                        Some(icon::MONITOR_SPEAKER),
+                        true,
+                    )
+                    .clicked()
+                    {
+                        super::jam::start(app);
+                    }
+                });
+            }
+        },
+    );
 }
 
 /// Settings › Account › the Cloudflare relay: the user's own server for group

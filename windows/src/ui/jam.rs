@@ -54,7 +54,7 @@ pub struct Session {
     /// The guests play the song too (the old behaviour) or only follow it in silence.
     /// The host's choice, told to the guests with the room's state.
     audio: bool,
-    members: Vec<Member>,
+    pub members: Vec<Member>,
     /// Host: how the queue is kept in order.
     pub order: Order,
     /// Host: the latest Play next, which By listener leaves next.
