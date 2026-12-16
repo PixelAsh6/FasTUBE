@@ -700,7 +700,7 @@ fn announce_output(app: &mut App) {
 
 /// Apply a guest's `out` request: find the device by name among the sound
 /// cards, then the network speakers, and move the PC's playback there.
-fn switch_output(app: &mut App, name: &str) {
+pub(crate) fn switch_output(app: &mut App, name: &str) {
     use crate::destination::Destination;
     for d in crate::audio::output_devices(match &app.destination {
         Destination::Local(id) => id.as_deref(),

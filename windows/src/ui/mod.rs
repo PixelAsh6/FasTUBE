@@ -13,6 +13,7 @@ mod collections;
 mod colorpick;
 mod comments;
 mod dev;
+mod device;
 mod dialogs;
 mod find;
 mod hotkeys;
@@ -1072,6 +1073,14 @@ pub struct App {
     recognizing: recognize::Recognizing,
     /// Group listening: the room we're in, if any.
     jam: jam::Session,
+    /// The device-control session: the PC's own channel a phone steers.
+    pub device: Option<crate::device::Device>,
+    /// Fingerprint of the last published device state, and when the last
+    /// playhead went out.
+    device_sig: u64,
+    device_tick_at: Option<std::time::Instant>,
+    /// Devices currently steering this PC, as the channel reports them.
+    pub device_controllers: usize,
     signing_in: Arc<AtomicBool>,
     cookie_import_open: bool,
     cookie_input: String,
@@ -1312,6 +1321,10 @@ impl App {
                 .unwrap_or_default(),
             artist_pics: HashMap::new(),
             remote: crate::remote::Remote::new(),
+            device: None,
+            device_sig: 0,
+            device_tick_at: None,
+            device_controllers: 0,
             remote_enabled,
             lastfm_user: crate::lastfm::user(),
             lastfm_busy: Default::default(),
@@ -1745,6 +1758,12 @@ impl App {
             .unwrap_or_default();
         app.request_liked(false);
         app.load_kept_downloaded();
+        // Device control: always on when a relay is configured - "set up once"
+        // means the phone's saved id keeps working without touching anything.
+        app.device = crate::device::start(&app.backend);
+        app.device_sig = 0;
+        app.device_tick_at = None;
+        app.device_controllers = 0;
         // Settings › Open on: in place, not a visit (nothing to go back to), and without
         // the page transition.
         if start != Page::Home {
@@ -2572,6 +2591,7 @@ impl eframe::App for App {
             self.resume_on_open();
         }
         jam::tick(self);
+        device::tick(self);
         self.poll_offline_play();
         self.seek_wheel_rest(ctx, now);
         jam::dev_script(self, ctx, now);

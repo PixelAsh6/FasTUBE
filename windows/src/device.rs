@@ -1,0 +1,206 @@
+//! Device control: the PC's always-on channel that a phone's FasTUBE app
+//! connects to. Separate from the jam in every way that matters - the PC
+//! publishes its own playback, phones mirror it and send requests back;
+//! there are no hosts to promote and no guest toggles. The wire reuses the
+//! jam's state and tick shapes, so the phone parses both identically.
+
+use std::hash::{Hash, Hasher};
+use std::time::Duration;
+
+use crossbeam_channel::unbounded;
+use futures_util::{SinkExt, StreamExt};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_tungstenite::tungstenite::Message;
+
+/// The id for a given relay, derived so every launch lands on the same one:
+/// "set up once" means the phone's saved id keeps working across restarts.
+pub fn id_for(relay: &str) -> String {
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    relay.hash(&mut h);
+    let h = h.finish();
+    let alphabet = b"abcdefghijkmnpqrstuvwxyz23456789";
+    (0..8)
+        .map(|i| alphabet[(h >> (i * 5)) as usize & 31] as char)
+        .collect()
+}
+
+enum Out {
+    Text(String),
+}
+
+/// What the session tells the UI, drained each frame from `ui::device`.
+#[derive(Debug)]
+pub enum Event {
+    /// A controller asked for something (`{"k":"toggle"}` and friends).
+    Req(Value),
+    /// How many devices are connected right now.
+    Controllers(usize),
+    /// Something worth showing (a refused join, a dropped connection).
+    Notice(String),
+    /// The channel is over; the UI stops ticking it.
+    Closed,
+}
+
+pub struct Device {
+    pub id: String,
+    out: mpsc::UnboundedSender<Out>,
+    events: crossbeam_channel::Receiver<Event>,
+}
+
+impl Device {
+    fn send(&self, v: Value) {
+        let _ = self.out.send(Out::Text(v.to_string()));
+    }
+
+    /// Publish the PC's playback: the room-state shape the phone parses.
+    pub fn publish_state(&self, state: Value) {
+        let mut v = state;
+        v["t"] = "state".into();
+        self.send(v);
+    }
+
+    /// The playhead, every few seconds.
+    pub fn publish_tick(&self, vid: &str, pos_ms: u64, playing: bool) {
+        self.send(json!({ "t": "tick", "vid": vid, "pos": pos_ms, "playing": playing }));
+    }
+
+    /// The output device and what it could switch to.
+    pub fn publish_hostinfo(&self, output: Option<&str>, dests: &[String]) {
+        self.send(json!({ "t": "hostinfo", "output": output, "dests": dests }));
+    }
+
+    pub fn try_recv(&self) -> Option<Event> {
+        self.events.try_recv().ok()
+    }
+}
+
+/// Starts the device session. `None` without a relay configured.
+pub fn start(backend: &crate::backend::Backend) -> Option<Device> {
+    let relay = crate::jam::relay()?;
+    let id = id_for(&relay);
+    let (out_tx, out_rx) = mpsc::unbounded_channel::<Out>();
+    let (ev_tx, ev_rx) = unbounded::<Event>();
+    let task = DeviceTask {
+        relay,
+        id: id.clone(),
+        out_rx,
+        events: ev_tx,
+    };
+    backend.spawn(task.run());
+    Some(Device {
+        id,
+        out: out_tx,
+        events: ev_rx,
+    })
+}
+
+enum End {
+    Done,
+    /// The network dropped: try again.
+    Dropped(String),
+}
+
+struct DeviceTask {
+    relay: String,
+    id: String,
+    out_rx: mpsc::UnboundedReceiver<Out>,
+    events: crossbeam_channel::Sender<Event>,
+}
+
+impl DeviceTask {
+    fn emit(&self, e: Event) {
+        let _ = self.events.send(e);
+    }
+
+    async fn run(mut self) {
+        loop {
+            match self.session().await {
+                End::Done => {
+                    self.emit(Event::Closed);
+                    return;
+                }
+                End::Dropped(reason) => {
+                    self.emit(Event::Notice(reason));
+                    // The PC republishes everything, so a reconnect is invisible.
+                    tokio::time::sleep(Duration::from_secs(3)).await;
+                }
+            }
+        }
+    }
+
+    async fn session(&mut self) -> End {
+        let base = match self.relay.split_once("://") {
+            Some(("https", rest)) => format!("wss://{rest}"),
+            Some(("http", rest)) => format!("ws://{rest}"),
+            _ => self.relay.clone(),
+        };
+        let url = match url::Url::parse_with_params(
+            &format!("{}/device/{}", base.trim_end_matches('/'), self.id),
+            &[("create", "1".to_owned()), ("v", "1".to_owned())],
+        ) {
+            Ok(u) => u,
+            Err(e) => return End::Dropped(e.to_string()),
+        };
+        let connect = async {
+            let host = url.host_str().unwrap_or_default().to_owned();
+            let port = url.port_or_known_default().unwrap_or(443);
+            let tcp = crate::proxy::connect(&host, port).await?;
+            anyhow::Ok(tokio_tungstenite::client_async_tls(url.as_str(), tcp).await?)
+        };
+        let ws = match tokio::time::timeout(Duration::from_secs(10), connect).await {
+            Ok(Ok((ws, _))) => ws,
+            Ok(Err(e)) => return End::Dropped(e.to_string()),
+            Err(_) => return End::Dropped("timed out".into()),
+        };
+        let (mut tx, mut rx) = ws.split();
+        let mut keepalive = tokio::time::interval(Duration::from_secs(25));
+        keepalive.tick().await;
+        loop {
+            tokio::select! {
+                msg = self.out_rx.recv() => match msg {
+                    Some(Out::Text(t)) => {
+                        if tx.send(Message::text(t)).await.is_err() {
+                            return End::Dropped("send failed".into());
+                        }
+                    }
+                    // Only exits when the app itself is shutting down: the
+                    // channel is always on, there is no Leave.
+                    None => {
+                        let _ = tx.send(Message::text(r#"{"t":"bye"}"#)).await;
+                        let _ = tx.close().await;
+                        return End::Done;
+                    }
+                },
+                msg = rx.next() => match msg {
+                    Some(Ok(Message::Text(t))) => {
+                        if let Ok(v) = serde_json::from_str::<Value>(&t) {
+                            match v["t"].as_str() {
+                                Some("req") => self.emit(Event::Req(v["cmd"].clone())),
+                                Some("controllers") => self.emit(Event::Controllers(
+                                    v["n"].as_u64().unwrap_or(0) as usize,
+                                )),
+                                Some("error") => self.emit(Event::Notice(
+                                    v["msg"].as_str().unwrap_or("error").to_owned(),
+                                )),
+                                Some("ended") => {
+                                    self.emit(Event::Closed);
+                                    return End::Done;
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                    Some(Ok(_)) => {}
+                    Some(Err(e)) => return End::Dropped(e.to_string()),
+                    None => return End::Dropped("closed".into()),
+                },
+                _ = keepalive.tick() => {
+                    let _ = tx.send(Message::text(
+                        format!(r#"{{"t":"ping","c":{}}}"#, crate::unix_ms()),
+                    )).await;
+                }
+            }
+        }
+    }
+}

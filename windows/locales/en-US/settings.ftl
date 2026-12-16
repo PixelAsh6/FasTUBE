@@ -656,15 +656,13 @@ settings-jam-name-hint = The name others in the group see
 
 relay-title = Cloudflare Relay for Group Control and Devices
 device-control-title = Device control from your phone
-device-control-desc = Your phone's FasTUBE app steers this PC: play, pause, seek, volume, the queue, and where the sound comes out. The PC stays the speaker.
-device-control-start = Start device control
-device-control-end = End
-device-control-code-hint = On the phone: FasTUBE > the devices button > the FasTUBE section. Relay URL and this code:
+device-control-desc = Your phone's FasTUBE app steers this PC: play, pause, seek, volume, the queue, and where the sound comes out. The PC stays the speaker. Always on while the relay is set up - set it up once on the phone and it reconnects on its own.
+device-control-code-hint = On the phone: FasTUBE > the devices button > Device control. The relay URL and this id:
 device-control-members = { $count ->
     [one] { $count } device connected
    *[other] { $count } devices connected
   }
-device-control-not-active = Not running. Start here, then join from the phone.
+device-control-none = No device connected yet.
 
 relay-desc = Group Control runs through a relay server on your own Cloudflare account, free of charge. FasTUBE ships with none: everyone brings their own.
 

@@ -26,6 +26,22 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
     if url.path() == "/stats" {
         return stats_stub(&env)?.fetch_with_str("https://stats/stats").await;
     }
+    if let Some(id) = url.path().strip_prefix("/device/") {
+        // Device control: the PC's own channel, nothing to do with jam rooms.
+        let id = id.trim().to_ascii_lowercase();
+        if id.len() < 4 || id.len() > 32 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return Response::error("bad device id", 400);
+        }
+        let upgrade = req.headers().get("Upgrade")?.unwrap_or_default();
+        if !upgrade.eq_ignore_ascii_case("websocket") {
+            return Response::error("expected a websocket upgrade", 426);
+        }
+        let stub = env
+            .durable_object("DEVICES")?
+            .id_from_name(&id)?
+            .get_stub()?;
+        return stub.fetch_with_request(req).await;
+    }
     let Some(raw) = url.path().strip_prefix("/jam/") else {
         return Response::error("not found", 404);
     };
@@ -933,5 +949,300 @@ mod tests {
         }
         assert_eq!(peak, (2, 5));
         assert_eq!((l.rooms, l.listeners), (0, 0));
+    }
+}
+/// A device-control channel: the PC (host) publishes its playback, phones
+/// (controllers) mirror it and send requests back. Nothing to do with the
+/// jam - no host promotion, no toggles, no audio modes. The channel lives
+/// only while the PC's socket is up; the newest state rides the sockets'
+/// attachments, so hibernation costs nothing and keeps nothing stale: the
+/// PC republishes on every reconnect anyway.
+#[derive(Serialize, Deserialize, Clone)]
+struct DeviceSocket {
+    /// The PC is the one host; every other socket is a controller.
+    host: bool,
+    #[serde(default)]
+    gone: bool,
+    // Controller rate limiting.
+    #[serde(default)]
+    tokens: f64,
+    #[serde(default)]
+    last: f64,
+}
+
+#[durable_object]
+pub struct DeviceRoom {
+    state: State,
+    env: Env,
+}
+
+impl DurableObject for DeviceRoom {
+    fn new(state: State, env: Env) -> Self {
+        // Keepalives are answered by the runtime without waking us up.
+        if let Ok(pair) = WebSocketRequestResponsePair::new("ping", "pong") {
+            state.set_websocket_auto_response(&pair);
+        }
+        Self { state, env }
+    }
+
+    async fn fetch(&self, req: Request) -> Result<Response> {
+        let url = req.url()?;
+        let param = |k: &str| url.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
+        let create = param("create");
+        let pair = WebSocketPair::new()?;
+        if !matches!(create.as_deref(), Some("0" | "1")) || param("v").is_some_and(|v| v != "1") {
+            return self.reject(pair, "bad", "expected create=0|1 and v=1");
+        }
+        let host = create.as_deref() == Some("1");
+
+        // A channel has one host. A second PC on the same id is a mistake.
+        if host && self.host_sockets().len() >= 1 {
+            return self.reject(pair, "taken", "the device is already connected");
+        }
+
+        let pair = WebSocketPair::new()?;
+        let ws = pair.server;
+        self.state.accept_web_socket(&ws);
+        ws.serialize_attachment(&DeviceSocket {
+            host,
+            gone: false,
+            tokens: BURST,
+            last: now(),
+        })?;
+
+        // A controller lands mid-stream: hand it the newest state and the
+        // host's device info, both carried by the host's socket attachment.
+        if !host {
+            let storage = self.state.storage();
+            if let Some(state) = storage.get::<String>("state").await.unwrap_or(None) {
+                if let Ok(v) = serde_json::from_str::<Value>(&state) {
+                    send(&ws, &v);
+                }
+            }
+            if let Some(info) = storage.get::<String>("hostinfo").await.unwrap_or(None) {
+                if let Ok(v) = serde_json::from_str::<Value>(&info) {
+                    send(&ws, &v);
+                }
+            }
+            // The PC's settings card counts controllers.
+            self.notify_hosts();
+        }
+        Response::from_websocket(pair.client)
+    }
+
+    async fn websocket_message(&self, ws: WebSocket, msg: WebSocketIncomingMessage) -> Result<()> {
+        let Some(mut me) = ws.deserialize_attachment::<DeviceSocket>()? else {
+            return Ok(());
+        };
+        if me.gone {
+            return Ok(());
+        }
+        let is_host = me.host;
+        // Controllers are rate-limited; the PC is trusted.
+        if !is_host {
+            let now = now();
+            me.tokens = (me.tokens + (now - me.last) / 1000.0 * RATE_PER_SEC).min(BURST);
+            me.last = now;
+            let limited = me.tokens < 1.0;
+            me.tokens -= 1.0;
+            ws.serialize_attachment(&me)?;
+            if limited {
+                return error(&ws, "rate", "slow down");
+            }
+        }
+
+        let WebSocketIncomingMessage::String(text) = msg else {
+            return error(&ws, "bad", "binary frames are not supported");
+        };
+        if text.len() > MAX_FRAME {
+            return error(&ws, "bad", "frame too large");
+        }
+        let Ok(Value::Object(mut m)) = serde_json::from_str::<Value>(&text) else {
+            return error(&ws, "bad", "expected a JSON object");
+        };
+        let t = m
+            .remove("t")
+            .and_then(|t| t.as_str().map(String::from))
+            .unwrap_or_default();
+
+        match t.as_str() {
+            // Runtime keepalives reach the message handler on older runtimes.
+            "ping" => send(&ws, &json!({ "t": "pong", "c": m.get("c"), "s": now() as u64 })),
+            "state" | "tick" => {
+                if !is_host {
+                    return error(&ws, "denied", "only the device publishes");
+                }
+                if t == "state" && !valid_state(&mut m) {
+                    return error(&ws, "bad", "malformed state");
+                }
+                if t == "tick" && !valid_tick(&m) {
+                    return error(&ws, "bad", "malformed tick");
+                }
+                if t == "state" {
+                    m.insert("ts".into(), (now() as u64).into());
+                    let storage = self.state.storage();
+                    storage
+                        .put("state", serde_json::to_string(&m)?)
+                        .await?;
+                }
+                m.insert("t".into(), t.into());
+                self.broadcast(&Value::Object(m), Some(&ws));
+            }
+            "hostinfo" => {
+                if !is_host {
+                    return error(&ws, "denied", "only the device publishes");
+                }
+                let output = m
+                    .get("output")
+                    .and_then(Value::as_str)
+                    .map(|s| s.chars().take(48).collect::<String>());
+                let dests: Vec<String> = m
+                    .get("dests")
+                    .and_then(Value::as_array)
+                    .map(|a| {
+                        a.iter()
+                            .filter_map(Value::as_str)
+                            .map(|s| s.chars().take(48).collect::<String>())
+                            .take(24)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let info = json!({ "t": "hostinfo", "output": output, "dests": dests });
+                let storage = self.state.storage();
+                storage
+                    .put("hostinfo", serde_json::to_string(&info)?)
+                    .await?;
+                self.broadcast(&info, Some(&ws));
+            }
+            "req" => {
+                // A controller's request: straight to the device.
+                let cmd = m.get("cmd").cloned().unwrap_or(Value::Null);
+                let forward = json!({ "t": "req", "cmd": cmd });
+                for sock in self.host_sockets() {
+                    send(&sock, &forward);
+                }
+            }
+            "bye" => {
+                // The PC hung up: the channel ends for everyone.
+                if is_host {
+                    self.close_all(&ws).await?;
+                } else {
+                    me.gone = true;
+                    ws.serialize_attachment(&me)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn websocket_close(
+        &self,
+        ws: WebSocket,
+        _code: usize,
+        _reason: String,
+        _was_clean: bool,
+    ) -> Result<()> {
+        let Some(me) = ws.deserialize_attachment::<DeviceSocket>().ok().flatten() else {
+            return Ok(());
+        };
+        if me.host {
+            // The device is gone; the channel has no reason to exist.
+            self.close_all(&ws).await?;
+        } else if !me.gone {
+            let mut me = me;
+            me.gone = true;
+            ws.serialize_attachment(&me)?;
+            self.notify_hosts();
+        }
+        Ok(())
+    }
+
+    async fn websocket_error(&self, ws: WebSocket, _err: Error) -> Result<()> {
+        let Some(me) = ws.deserialize_attachment::<DeviceSocket>().ok().flatten() else {
+            return Ok(());
+        };
+        if me.host {
+            self.close_all(&ws).await?;
+        } else if !me.gone {
+            let mut me = me;
+            me.gone = true;
+            ws.serialize_attachment(&me)?;
+            self.notify_hosts();
+        }
+        Ok(())
+    }
+}
+
+impl DeviceRoom {
+    /// Rejects after the upgrade: an error frame, then the close code.
+    fn reject(&self, pair: WebSocketPair, code: &str, msg: &str) -> Result<Response> {
+        let close_code = match code {
+            "taken" => 4009,
+            _ => 4000,
+        };
+        self.state.accept_web_socket(&pair.server);
+        send(&pair.server, &json!({ "t": "error", "code": code, "msg": msg }));
+        pair.server.close(Some(close_code), Some(code))?;
+        Response::from_websocket(pair.client)
+    }
+
+    fn host_sockets(&self) -> Vec<WebSocket> {
+        self.state
+            .get_websockets()
+            .into_iter()
+            .filter(|sock| {
+                sock.deserialize_attachment::<DeviceSocket>()
+                    .ok()
+                    .flatten()
+                    .is_some_and(|s| s.host && !s.gone)
+            })
+            .collect()
+    }
+
+    async fn close_all(&self, except: &WebSocket) -> Result<()> {
+        let storage = self.state.storage();
+        storage.delete_all().await?;
+        for sock in self.state.get_websockets() {
+            if sock.eq(except) {
+                continue;
+            }
+            send(&sock, &json!({ "t": "ended" }));
+            let _ = sock.close(Some(1000), Some("ended"));
+        }
+        send(except, &json!({ "t": "ended" }));
+        let _ = except.close(Some(1000), Some("ended"));
+        Ok(())
+    }
+
+    fn broadcast(&self, v: &Value, except: Option<&WebSocket>) {
+        for sock in self.state.get_websockets() {
+            if except.is_some_and(|e| sock.eq(e)) {
+                continue;
+            }
+            send(&sock, v);
+        }
+    }
+
+    /// Live controllers: connected, not hung up, not the host.
+    fn controllers_count(&self) -> usize {
+        self.state
+            .get_websockets()
+            .into_iter()
+            .filter(|sock| {
+                sock.deserialize_attachment::<DeviceSocket>()
+                    .ok()
+                    .flatten()
+                    .is_some_and(|s| !s.host && !s.gone)
+            })
+            .count()
+    }
+
+    /// The PC shows the count on its settings card.
+    fn notify_hosts(&self) {
+        let msg = json!({ "t": "controllers", "n": self.controllers_count() });
+        for sock in self.host_sockets() {
+            send(&sock, &msg);
+        }
     }
 }

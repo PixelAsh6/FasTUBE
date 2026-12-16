@@ -17,6 +17,7 @@ mod canvas;
 mod chromecast;
 mod deeplink;
 mod destination;
+mod device;
 mod discord;
 #[cfg(target_os = "macos")]
 mod dock_icon;
