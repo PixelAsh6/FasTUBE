@@ -5,6 +5,7 @@
 //! jam's state and tick shapes, so the phone parses both identically.
 
 use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 use std::time::Duration;
 
 use crossbeam_channel::unbounded;
@@ -82,11 +83,13 @@ pub fn start(backend: &crate::backend::Backend) -> Option<Device> {
     let id = id_for(&relay);
     let (out_tx, out_rx) = mpsc::unbounded_channel::<Out>();
     let (ev_tx, ev_rx) = unbounded::<Event>();
+    let b = backend.clone();
     let task = DeviceTask {
         relay,
         id: id.clone(),
         out_rx,
         events: ev_tx,
+        wake: Arc::new(move || b.wake()),
     };
     backend.spawn(task.run());
     Some(Device {
@@ -107,11 +110,15 @@ struct DeviceTask {
     id: String,
     out_rx: mpsc::UnboundedReceiver<Out>,
     events: crossbeam_channel::Sender<Event>,
+    /// Asks the UI for a frame. A paused window only draws on a timer, and a
+    /// request from a phone is read at the next frame.
+    wake: Arc<dyn Fn() + Send + Sync>,
 }
 
 impl DeviceTask {
     fn emit(&self, e: Event) {
         let _ = self.events.send(e);
+        (self.wake)();
     }
 
     async fn run(mut self) {
