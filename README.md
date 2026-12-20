@@ -51,6 +51,9 @@ is that project shaped onto Windows and our own design; see
   and whether the guests hear the music or follow it silently
 - Guests can play the room on another device of theirs (play here), and the
   host can hand the room over from the phone
+- Device control from a phone: the Android app (FasTUBE Metro) linked once
+  mirrors this computer's queue, song and playhead, and steers it. The phone
+  is listed under Play on, and can carry the sound
 - Spotify playlist transfer, Last.fm and ListenBrainz scrobbling, Discord rich
   presence
 
@@ -84,6 +87,7 @@ access token in the `YTM_GITHUB_TOKEN` environment variable lifts it.
 | Start a group | Player bar > devices > Create Group; share the link or QR |
 | Join one | Open the invite's `fastube://` link, or paste the room code |
 | Put your relay up | Settings > Account > Cloudflare relay; needs a Workers-deploy token |
+| Link a phone | With the relay up: the phone's FasTUBE > devices > Device control, with the relay address and the id from Settings > Account > Device control |
 | Move to Spotify (or back) | Playlist > the share menu > transfer |
 | Download songs | The Download button on any playlist or album |
 | Scrobble | Settings > Services > Last.fm / ListenBrainz |
@@ -117,6 +121,16 @@ There is no relay of ours: Group Control needs one, and the app has to put up
 your own first (Settings > Account > Cloudflare relay). It takes a Cloudflare
 API token with the Workers edit permission, and the workers.dev address it
 gets is remembered for the next start.
+
+### Device control from a phone
+
+FasTUBE Metro, the Android companion app, links to this computer over the same
+relay, once. From then on it mirrors the computer's queue, song and playhead,
+and every control on the phone is a request to the computer, so the two never
+play different songs; it finds the computer again by itself after a drop or a
+restart. The linked phone shows up under Play on, on the computer: picked
+there, the computer plays on silently and the phone carries the sound, until
+an output is picked on either side. It leaves that list when its app is closed.
 
 ## Notes
 

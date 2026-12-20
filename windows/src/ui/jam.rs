@@ -201,7 +201,7 @@ fn start_with(app: &mut App, code: String) {
         my_avatar(app),
     ));
     // The host hears the room.
-    app.audio.set_silent(false);
+    app.set_room_silent(false);
     // Guests get the host's exact upload: a song version standing in for a music video
     // goes back to the video, from the same point.
     app.play_listed_upload();
@@ -233,7 +233,7 @@ pub fn join(app: &mut App, code: &str) {
         my_avatar(app),
     ));
     // A guest hears nothing until the host's state says they may.
-    app.audio.set_silent(true);
+    app.set_room_silent(true);
     app.play_listed_upload();
 }
 
@@ -243,7 +243,7 @@ pub fn leave(app: &mut App) {
     app.jam.leave();
     fresh(app, false);
     // The room's silence was the host's choice: it goes with the room.
-    app.audio.set_silent(false);
+    app.set_room_silent(false);
     if active {
         for entry in &mut app.queue.entries {
             entry.jam = None;
@@ -403,7 +403,7 @@ fn on_event(app: &mut App, e: Event) {
             if promoted {
                 s.sent_sig = 0;
                 // The room is ours now: the music is ours to hear.
-                app.audio.set_silent(false);
+                app.set_room_silent(false);
                 // The queue is ours now: hidden explicit songs leave it.
                 app.queue.drop_explicit();
                 app.toast(crate::tr!("jam-became-host"));
@@ -965,7 +965,7 @@ fn apply_state(app: &mut App, state: RoomState, at: Instant) {
     app.jam.owner = state.owner.clone();
     // The host's choice: the guests play the song too, or only follow it in silence.
     app.jam.audio = state.audio;
-    app.audio.set_silent(!state.audio);
+    app.set_room_silent(!state.audio);
     app.queue_source = None;
     app.queue_list = None;
     app.queue.fill = None;
@@ -1105,7 +1105,7 @@ fn sync(app: &mut App) {
 fn guest_follow(app: &mut App) {
     // A guest hears nothing until the host says they may: the room's state carries
     // the choice, and before it arrives the room is silent.
-    app.audio.set_silent(!app.jam.audio);
+    app.set_room_silent(!app.jam.audio);
     // A song we started for the room just began: learn how long that took, and
     // line up with the host.
     if let Some(t) = app.jam.load_started

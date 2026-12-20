@@ -4332,6 +4332,15 @@ fn settings_device_control(app: &mut App, ui: &mut Ui) {
             let n = app.device_controllers;
             let line = if n == 0 {
                 tr!("device-control-none").to_owned()
+            } else if !app.device_phones.is_empty() {
+                // By name: they're the phones "Play on" lists.
+                let names = app
+                    .device_phones
+                    .iter()
+                    .map(|p| p.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                tr!("device-control-phones", names = names.as_str()).to_owned()
             } else {
                 tr!("device-control-members", count = n).to_owned()
             };
@@ -7503,6 +7512,11 @@ fn system_default() -> &'static str {
 /// they're not there. Speakers are found in the background, so this is read afresh.
 pub(super) fn destination_label(app: &App) -> String {
     use crate::destination::{self, Destination};
+    // A phone carrying the sound is where the music plays, whatever this
+    // computer's own output is.
+    if let Some(phone) = super::device::speaker_phone(app) {
+        return phone.name.clone();
+    }
     let missing = || {
         if app.destination_name.is_empty() {
             tr!("settings-not-connected", name = "?")
@@ -7562,6 +7576,10 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
         popup.ctx().data_mut(|d| d.insert_temp(since, now));
     }
     let mut pick: Option<(Destination, String)> = None;
+    // A phone picked to carry the sound, by its id.
+    let mut pick_phone: Option<String> = None;
+    // The sound comes from this computer or from the network, not from a phone.
+    let here = app.device_speaker.is_none();
     // It stays open on a pick, to watch the speaker connect or pick again.
     popup
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -7580,7 +7598,7 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                     ui,
                     system_default(),
                     speaker,
-                    app.destination == Destination::Local(None),
+                    here && app.destination == Destination::Local(None),
                 )
                 .clicked()
                 {
@@ -7592,12 +7610,30 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                         ui,
                         &d.name,
                         speaker,
-                        app.destination == Destination::Local(Some(d.id.clone())),
+                        here && app.destination == Destination::Local(Some(d.id.clone())),
                     )
                     .clicked()
                     {
                         pick = Some((Destination::Local(Some(d.id.clone())), d.name.clone()));
                         ui.close();
+                    }
+                }
+                // A phone linked by device control is a place to play too: the PC
+                // goes on silently, and the phone follows it.
+                if app.device.is_some() {
+                    widgets::menu_divider(ui);
+                    super::nowplaying::menu_caption(ui, tr!("settings-on-your-phone"));
+                    for phone in &app.device_phones {
+                        let speaking = app.device_speaker.as_deref() == Some(phone.id.as_str());
+                        if option_row_icon(ui, &phone.name, super::vector::SMARTPHONE, speaking)
+                            .clicked()
+                        {
+                            pick_phone = Some(phone.id.clone());
+                            ui.close();
+                        }
+                    }
+                    if app.device_phones.is_empty() {
+                        menu_note(ui, tr!("settings-phones-none"), 12.0);
                     }
                 }
                 widgets::menu_divider(ui);
@@ -7627,7 +7663,7 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                 let found = destination::receivers();
                 let state = app.audio.remote_state();
                 for r in &found {
-                    if speaker_row(ui, r, app.destination.has(&r.id), &state).clicked() {
+                    if speaker_row(ui, r, here && app.destination.has(&r.id), &state).clicked() {
                         pick = Some((Destination::speaker(r), r.name.clone()));
                     }
                 }
@@ -7644,8 +7680,7 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                     (false, false) => None,
                 };
                 if let Some(note) = note {
-                    let (r, _) =
-                        ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+                    let r = menu_note(ui, note, 38.0);
                     if looking {
                         spinner(
                             ui,
@@ -7654,14 +7689,6 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
                             theme::text_faint(),
                         );
                     }
-                    widgets::text_at(
-                        ui,
-                        pos2(r.left() + 38.0, r.center().y - 8.0),
-                        note,
-                        theme::regular(13.0),
-                        theme::text_faint(),
-                        r.width() - 50.0,
-                    );
                 }
             });
             // Group Control, right under the places to play: the room and its people
@@ -7669,12 +7696,32 @@ pub(super) fn play_on_menu(app: &mut App, opened: bool, popup: egui::Popup, widt
             widgets::menu_divider(ui);
             super::jam::popup_section(app, ui, width);
         });
+    if let Some(id) = pick_phone {
+        super::device::set_speaker(app, Some(id));
+    }
     if let Some((to, name)) = pick {
+        // A sound card or a speaker picked takes the sound back from a phone.
+        super::device::set_speaker(app, None);
         app.audio
             .send(crate::audio::AudioCmd::SetDestination(to.clone()));
         app.destination = to;
         app.destination_name = name;
     }
+}
+
+/// A line under a menu's rows, faint: why there are none of them. `left` is
+/// where its text starts; a spinner may be drawn there by the caller.
+fn menu_note(ui: &mut Ui, text: &str, left: f32) -> Rect {
+    let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
+    widgets::text_at(
+        ui,
+        pos2(r.left() + left, r.center().y - 8.0),
+        text,
+        theme::regular(13.0),
+        theme::text_faint(),
+        r.width() - left - 12.0,
+    );
+    r
 }
 
 /// A small circle going round, for something on its way.
@@ -8351,6 +8398,35 @@ fn option_row_marked(
     mark: Option<char>,
     selected: bool,
 ) -> egui::Response {
+    option_row_with(
+        ui,
+        label,
+        mark.map(|m| {
+            move |ui: &Ui, center, size, color| widgets::icon_at(ui, center, m, size, color)
+        }),
+        selected,
+    )
+}
+
+/// An option with a Lucide icon before it, by its path: the icon font's subset
+/// hasn't got every icon.
+fn option_row_icon(ui: &mut Ui, label: &str, icon: &'static str, selected: bool) -> egui::Response {
+    option_row_with(
+        ui,
+        label,
+        Some(move |ui: &Ui, center, size, color| {
+            super::vector::lucide(ui, icon, center, size, color)
+        }),
+        selected,
+    )
+}
+
+fn option_row_with(
+    ui: &mut Ui,
+    label: &str,
+    mark: Option<impl Fn(&Ui, egui::Pos2, f32, Color32)>,
+    selected: bool,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::click());
     let resp = widgets::named(resp, label).on_hover_cursor(egui::CursorIcon::PointingHand);
     let h = theme::anim_bool(ui.ctx(), resp.id.with("h"), resp.hovered(), 0.12);
@@ -8367,14 +8443,8 @@ fn option_row_marked(
         theme::regular(14.0)
     };
     let mut x = rect.left() + 12.0;
-    if let Some(m) = mark {
-        widgets::icon_at(
-            ui,
-            pos2(x + 8.0, rect.center().y),
-            m,
-            15.0,
-            theme::text_dim(),
-        );
+    if let Some(mark) = mark {
+        mark(ui, pos2(x + 8.0, rect.center().y), 15.0, theme::text_dim());
         x += 26.0;
     }
     widgets::text_at(

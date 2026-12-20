@@ -901,6 +901,8 @@ impl App {
         });
         self.audio.send(AudioCmd::Warm);
         self.buffering = true;
+        // A new song is a new wish to play: no pause from the last one's loading carries over.
+        self.pause_when_started = false;
         self.seek_drag = None;
         // A carried song version goes with its music video, which plays if the song won't.
         // A kept row uses the current preference even when its play starts partway in.
@@ -1479,6 +1481,33 @@ impl App {
         }
     }
 
+    /// Whether the player is on: playing, or loading a song it means to play. A
+    /// pause asked for while that song is still on its way turns it off.
+    pub(super) fn playing_or_loading(&self) -> bool {
+        self.playing() || (self.buffering && !self.pause_when_started)
+    }
+
+    /// Pause, also while a song is still loading: it then comes up paused.
+    pub(super) fn pause(&mut self) {
+        if self.playing_or_loading() {
+            self.toggle();
+        }
+    }
+
+    /// Play, also when a pause is holding for a song still on its way.
+    pub(super) fn resume(&mut self) {
+        if self.resume_at.is_some() || !self.playing_or_loading() {
+            self.toggle();
+        }
+    }
+
+    /// The room plays silently here (a guest the host muted), `room` being its
+    /// wish. A phone that is the speaker is silent for its own reason, and stays so.
+    pub(super) fn set_room_silent(&mut self, room: bool) {
+        self.jam_silent = room;
+        self.audio.set_silent(room || self.device_speaker.is_some());
+    }
+
     pub(super) fn toggle(&mut self) {
         self.offline_play_pending = None;
         if self.queue.index.is_none() {
@@ -1492,6 +1521,12 @@ impl App {
             // another device's).
             let report = std::mem::take(&mut self.resume_counts);
             self.play_current_at(at, report);
+            return;
+        }
+        if self.buffering && !self.playing() {
+            // Nothing to pause yet: the song is still on its way. Hold it, and it comes
+            // up paused when it arrives; a second press lets go of it.
+            self.pause_when_started = !self.pause_when_started;
             return;
         }
         let playing = self.playing();

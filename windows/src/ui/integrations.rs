@@ -671,7 +671,7 @@ impl App {
         }
         let shown = shown(self);
         // "Pause" while a song is starting too, as the media controls have it.
-        let playing = self.playing() || self.buffering;
+        let playing = self.playing_or_loading();
         let song = self.current().map(|t| (t.title.clone(), t.artist_line()));
         if let Some(t) = &mut self.tray {
             t.set_shown(shown);

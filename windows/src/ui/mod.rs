@@ -792,6 +792,8 @@ pub struct App {
     /// Next song staged into the audio engine ahead of the current track's end for gapless playback.
     staged: Option<StagedNext>,
     buffering: bool,
+    /// Pause was asked for while the song was still on its way: it comes up paused.
+    pause_when_started: bool,
     /// Unplayable songs skipped in a row; a run of them stops playback instead of
     /// racing through the queue.
     skip_streak: u32,
@@ -1083,8 +1085,17 @@ pub struct App {
     device_last: Option<(u64, bool, f32, std::time::Instant)>,
     /// Devices currently steering this PC, as the channel reports them.
     pub device_controllers: usize,
-    /// A phone is the speaker: the PC plays on, silently, and the phone follows.
-    device_speaker_phone: bool,
+    /// The phone that is the speaker, by its id: the PC plays on, silently, and
+    /// that phone follows. `None` while the PC makes the sound.
+    device_speaker: Option<String>,
+    /// The phones linked to this PC, as their hellos name them. "Play on" lists them.
+    device_phones: Vec<device::Phone>,
+    /// When the channel last counted fewer devices than are listed: a moment
+    /// later, the ones that haven't said hello since are gone.
+    device_recount: Option<std::time::Instant>,
+    /// The room asked for silence (a guest the host muted). Kept apart from the
+    /// phone that may be the speaker, so one ending doesn't undo the other.
+    jam_silent: bool,
     signing_in: Arc<AtomicBool>,
     cookie_import_open: bool,
     cookie_input: String,
@@ -1329,7 +1340,10 @@ impl App {
             device_sig: 0,
             device_last: None,
             device_controllers: 0,
-            device_speaker_phone: false,
+            device_speaker: None,
+            device_phones: Vec::new(),
+            device_recount: None,
+            jam_silent: false,
             remote_enabled,
             lastfm_user: crate::lastfm::user(),
             lastfm_busy: Default::default(),
@@ -1458,6 +1472,7 @@ impl App {
             gen_counter: 0,
             staged: None,
             buffering: false,
+            pause_when_started: false,
             skip_streak: 0,
             recoveries: 0,
             autoplay: get("autoplay").is_none_or(|v| v == "1"),
@@ -2520,7 +2535,7 @@ impl eframe::App for App {
         self.keep_looping(ctx);
         hotkeys::poll(self, ctx, frame);
         // System media controls and taskbar buttons follow the player however it changed.
-        let playing = self.playing() || self.buffering;
+        let playing = self.playing_or_loading();
         if let Some(m) = &mut self.media {
             // Play and pause from the OS skip the frame while they'd do what `toggle` does.
             m.set_direct(
@@ -2533,7 +2548,7 @@ impl eframe::App for App {
             // A song not loaded yet is at its start point; the player may still be stopping.
             m.sync(
                 playing,
-                self.buffering,
+                self.buffering && playing,
                 self.resume_at
                     .unwrap_or_else(|| self.audio.status.position()),
             );
@@ -2684,7 +2699,7 @@ impl eframe::App for App {
                 .queue_source
                 .clone()
                 .filter(|_| !self.queue.plays_elsewhere()),
-            playing: self.playing() || self.buffering,
+            playing: self.playing_or_loading(),
         };
         ctx.data_mut(|d| d.insert_temp(widgets::NowPlaying::id(), np));
         let hold = f64::from(self.toast_hold()) + theme::secs(0.4);

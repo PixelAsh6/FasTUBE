@@ -167,6 +167,10 @@ impl App {
         }
         if self.buffering && self.audio.status.started(self.generation) {
             self.buffering = false;
+            if std::mem::take(&mut self.pause_when_started) {
+                // Paused while it was still on its way: it starts, and stops at once.
+                self.audio.send(AudioCmd::Pause);
+            }
             self.skip_streak = 0;
             self.prefetch_next();
             // Dev hook: YTM_SEEK=<secs> jumps into the first track once it starts.

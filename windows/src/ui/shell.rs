@@ -4165,6 +4165,13 @@ pub fn player_bar(app: &mut App, ui: &mut Ui, now: f64) {
         let kind = app.destination.kind();
         let mut lit = false;
         let name = match kind {
+            // A phone carrying the sound isn't a destination of this computer's:
+            // the button says which all the same.
+            None if app.device_speaker.is_some() => {
+                lit = true;
+                let to = super::pages::destination_label(app);
+                crate::tr!("settings-playing-on", name = to.as_str()).to_owned()
+            }
             None => crate::tr!("settings-output-device").to_owned(),
             Some(_) => {
                 use crate::audio::RemoteState;

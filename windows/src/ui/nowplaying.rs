@@ -1930,7 +1930,7 @@ fn cover_player(
     cui.multiply_opacity(shown);
     let ui = &mut cui;
 
-    let playing = app.playing() || app.buffering;
+    let playing = app.playing_or_loading();
     let (rep_glyph, rep_on) = match app.queue.repeat {
         super::Repeat::Off => (icon::REPEAT, false),
         super::Repeat::All => (icon::REPEAT, true),
@@ -2450,7 +2450,7 @@ fn cover_column(
         widgets::icon_at(
             ui,
             art.center(),
-            if app.playing() || app.buffering {
+            if app.playing_or_loading() {
                 icon::PAUSE
             } else {
                 icon::PLAY
@@ -2989,7 +2989,7 @@ fn video_stage(app: &mut App, ui: &mut Ui, content: Rect, track: &crate::model::
         widgets::icon_at(
             ui,
             picture.center(),
-            if app.playing() || app.buffering {
+            if app.playing_or_loading() {
                 icon::PAUSE
             } else {
                 icon::PLAY
@@ -3406,7 +3406,7 @@ fn video_fullscreen(app: &mut App, ui: &mut Ui, rect: Rect, track: &crate::model
     {
         app.prev();
     }
-    let playing = app.playing() || app.buffering;
+    let playing = app.playing_or_loading();
     if icon_button(
         &mut left,
         if playing { icon::PAUSE } else { icon::PLAY },

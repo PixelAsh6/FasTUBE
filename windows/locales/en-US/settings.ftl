@@ -131,6 +131,9 @@ settings-output-device = Play on
 settings-output-device-desc = Where the music plays: this computer's speakers or headphones, or a speaker on your network (with Find speakers on your network on). One picked that isn't there leaves it to Windows' default until it's back.
 settings-output-device-desc-system = Where the music plays: this computer's speakers or headphones, or a speaker on your network (with Find speakers on your network on). One picked that isn't there leaves it to the system's default until it's back.
 settings-this-computer = This computer
+settings-on-your-phone = On your phone
+settings-phones-none = No phone connected
+settings-phone = Phone
 settings-on-your-network = On your network
 settings-playing-on = Playing on { $name }
 # The player bar's "Play on" button, with speakers picked that aren't playing (not found yet, or let go of while nothing plays).
@@ -656,12 +659,13 @@ settings-jam-name-hint = The name others in the group see
 
 relay-title = Cloudflare Relay for Group Control and Devices
 device-control-title = Device control from your phone
-device-control-desc = Your phone's FasTUBE app steers this PC: play, pause, seek, volume, the queue, and where the sound comes out. The PC stays the speaker. Always on while the relay is set up - set it up once on the phone and it reconnects on its own.
+device-control-desc = Your phone's FasTUBE app steers this PC: play, pause, seek, volume, the queue, and where the sound comes out - this computer, or the phone itself (it is listed under Play on). Always on while the relay is set up - set it up once on the phone and it reconnects on its own.
 device-control-code-hint = On the phone: FasTUBE > the devices button > Device control. The relay URL and this id:
 device-control-members = { $count ->
     [one] { $count } device connected
    *[other] { $count } devices connected
   }
+device-control-phones = Connected: { $names }
 device-control-none = No device connected yet.
 
 relay-desc = Group Control runs through a relay server on your own Cloudflare account, free of charge. FasTUBE ships with none: everyone brings their own.

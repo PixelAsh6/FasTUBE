@@ -25,6 +25,29 @@ const MAX_TRACKS: usize = 1000;
 const WINDOW: usize = 200;
 const BEHIND: usize = 20;
 const WINDOW_BYTES: usize = 192 * 1024;
+/// A phone says hello every few seconds while it's linked. One that stopped
+/// for this long is off the "Play on" list: its app is closed, or it's asleep.
+const PHONE_GONE: Duration = Duration::from_secs(45);
+/// The channel counted fewer devices than are listed: after this long, a phone
+/// whose last hello is older than `HELLO_STALE` is the one that left. A phone
+/// that's there has said hello in the last ten seconds; one that's left,
+/// fifteen ago at least.
+const RECOUNT_WAIT: Duration = Duration::from_secs(15);
+const HELLO_STALE: Duration = Duration::from_secs(12);
+/// How many phones "Play on" lists.
+const MAX_PHONES: usize = 8;
+/// What a phone goes by there, at most.
+const MAX_NAME: usize = 40;
+
+/// A phone linked to this PC, as its hellos name it. It is a place to play:
+/// picked in "Play on", the PC goes silent and that phone carries the sound.
+#[derive(Debug)]
+pub struct Phone {
+    pub id: String,
+    pub name: String,
+    /// Its last hello.
+    seen: Instant,
+}
 
 pub fn tick(app: &mut App, ctx: &egui::Context) {
     // Started here rather than at App::new: the relay static is filled
@@ -56,18 +79,28 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
             device::Event::Req(cmd) => apply(app, &cmd),
             device::Event::Controllers(n) => {
                 app.device_controllers = n;
-                // No phone is listening any more: the PC is the speaker again.
-                if n == 0 && app.device_speaker_phone {
-                    set_speaker(app, false);
+                if n == 0 {
+                    // No phone is listening any more: the PC is the speaker again.
+                    app.device_phones.clear();
+                    app.device_recount = None;
+                    set_speaker(app, None);
+                } else if app.device_phones.len() > n {
+                    // One of them left. Which one shows when the rest say hello again.
+                    app.device_recount = Some(Instant::now());
                 }
             }
             device::Event::Notice(m) => log::info!("device: {m}"),
             device::Event::Closed => {
-                // The session ended for good; the next frame starts a fresh one.
+                // The session ended for good; the next frame starts a fresh one,
+                // and the phones say hello again once they're back on it.
                 app.device = None;
+                app.device_phones.clear();
+                app.device_recount = None;
+                set_speaker(app, None);
             }
         }
     }
+    forget_phones(app);
     publish(app);
     // An idle window doesn't redraw on its own; the playhead still goes out.
     ctx.request_repaint_after(TICK_EVERY);
@@ -79,16 +112,8 @@ fn apply(app: &mut App, cmd: &serde_json::Value) {
     let k = cmd["k"].as_str().unwrap_or_default();
     match k {
         "toggle" => app.toggle(),
-        "pause" => {
-            if app.playing() {
-                app.toggle();
-            }
-        }
-        "resume" => {
-            if !app.playing() {
-                app.toggle();
-            }
-        }
+        "pause" => app.pause(),
+        "resume" => app.resume(),
         "skip" => app.next(),
         "prev" => app.prev(),
         "seek" => {
@@ -170,15 +195,114 @@ fn apply(app: &mut App, cmd: &serde_json::Value) {
                 _ => Repeat::Off,
             };
         }
+        // A phone says it's there: when it links, and every few seconds after.
+        "hello" => hello(app, cmd),
         // Where the sound comes out: a phone asked to be the speaker, or
         // handed back to the PC.
-        "speaker" => set_speaker(app, cmd["phone"].as_bool().unwrap_or(false)),
+        "speaker" => {
+            let id = cmd["id"].as_str().unwrap_or_default();
+            let to = if cmd["phone"].as_bool() == Some(true) && browse_id_ok(&Some(id.to_owned())) {
+                Some(id.to_owned())
+            } else {
+                None
+            };
+            // Listed before it's picked, so "Play on" shows where the sound goes.
+            if let Some(id) = &to
+                && phone_at(app, id).is_none()
+            {
+                add_phone(app, id.to_owned(), crate::tr!("settings-phone").to_string());
+            }
+            set_speaker(app, to);
+        }
+        // Where the PC plays is also handing the sound back to it.
         "out" => {
             let name = cmd["name"].as_str().unwrap_or_default().to_owned();
+            set_speaker(app, None);
             super::jam::switch_output(app, &name);
         }
         _ => {}
     }
+}
+
+/// A phone's hello: its id and what to call it in "Play on". A name that is
+/// nothing but control characters makes the phone unknown; the id is only ever
+/// compared (the shape of a browse id: see `browse_id_ok`).
+fn hello(app: &mut App, cmd: &serde_json::Value) {
+    let id = cmd["id"].as_str().unwrap_or_default();
+    let name: String = cmd["name"]
+        .as_str()
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_NAME)
+        .collect();
+    if name.is_empty() || !browse_id_ok(&Some(id.to_owned())) {
+        return;
+    }
+    match app.device_phones.iter_mut().find(|p| p.id == id) {
+        Some(phone) => {
+            phone.name = name;
+            phone.seen = Instant::now();
+        }
+        None => {
+            log::info!("device: a phone linked: {name}");
+            add_phone(app, id.to_owned(), name);
+        }
+    }
+}
+
+fn phone_at(app: &App, id: &str) -> Option<usize> {
+    app.device_phones.iter().position(|p| p.id == id)
+}
+
+/// A phone on the list, newest last. A full list makes room by dropping the
+/// oldest that isn't the speaker.
+fn add_phone(app: &mut App, id: String, name: String) {
+    if app.device_phones.len() >= MAX_PHONES {
+        let oldest = app
+            .device_phones
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| Some(&p.id) != app.device_speaker.as_ref())
+            .min_by_key(|(_, p)| p.seen)
+            .map(|(at, _)| at);
+        match oldest {
+            Some(at) => {
+                app.device_phones.remove(at);
+            }
+            None => return,
+        }
+    }
+    app.device_phones.push(Phone {
+        id,
+        name,
+        seen: Instant::now(),
+    });
+}
+
+/// Phones that stopped saying hello leave the "Play on" list. The speaker
+/// stays on it while the channel counts it, so it picks the sound back up when
+/// it returns; once it's gone for good, the PC makes the sound again.
+fn forget_phones(app: &mut App) {
+    if let Some(at) = app.device_recount
+        && at.elapsed() >= RECOUNT_WAIT
+    {
+        app.device_recount = None;
+        app.device_phones.retain(|p| p.seen.elapsed() < HELLO_STALE);
+    }
+    app.device_phones
+        .retain(|p| p.seen.elapsed() < PHONE_GONE || Some(&p.id) == app.device_speaker.as_ref());
+    if let Some(id) = app.device_speaker.clone()
+        && phone_at(app, &id).is_none()
+    {
+        set_speaker(app, None);
+    }
+}
+
+/// The phone carrying the sound, when one is.
+pub fn speaker_phone(app: &App) -> Option<&Phone> {
+    let id = app.device_speaker.as_deref()?;
+    app.device_phones.get(phone_at(app, id)?)
 }
 
 /// A song starts now, right after the one playing: the rest of the queue
@@ -196,18 +320,21 @@ fn play_now(app: &mut App, track: Track) {
     app.play_current();
 }
 
-/// The PC plays silently while a phone is the speaker: the song still runs,
-/// so the queue and the playhead stay the PC's and the phone follows them.
-fn set_speaker(app: &mut App, phone: bool) {
-    if app.device_speaker_phone == phone {
+/// A phone is the speaker (`Some` with its id): the PC plays silently while
+/// the phone follows its song, its queue and its playhead. `None` is the PC's
+/// own output.
+pub(super) fn set_speaker(app: &mut App, phone: Option<String>) {
+    if app.device_speaker == phone {
         return;
     }
-    app.device_speaker_phone = phone;
-    app.audio.set_silent(phone);
+    app.device_speaker = phone;
+    app.audio
+        .set_silent(app.device_speaker.is_some() || app.jam_silent);
 }
 
 /// A browse id (an artist's channel, an album): letters, digits, `-` and `_`,
 /// up to 64 of them. It only goes into a YouTube request, never a file name.
+/// A phone's id is held to the same shape; it is only ever compared.
 fn browse_id_ok(id: &Option<String>) -> bool {
     id.as_deref().is_none_or(|s| {
         !s.is_empty()
@@ -267,7 +394,7 @@ fn publish(app: &mut App) {
         Repeat::All => "all",
         Repeat::One => "one",
     };
-    let phone = app.device_speaker_phone;
+    let speaker = app.device_speaker.clone();
 
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for entry in &app.queue.entries {
@@ -278,7 +405,7 @@ fn publish(app: &mut App) {
     playing.hash(&mut h);
     shuffle.hash(&mut h);
     repeat.hash(&mut h);
-    phone.hash(&mut h);
+    speaker.hash(&mut h);
     let sig = h.finish();
 
     // Where the playhead should be by now if nothing moved it.
@@ -301,7 +428,8 @@ fn publish(app: &mut App) {
     if !changed && !jumped && !vol_moved && !due {
         return;
     }
-    let speaker = if phone { "phone" } else { "pc" };
+    // The id of the phone that carries the sound, or the PC's own output.
+    let speaker = speaker.as_deref().unwrap_or("pc");
     if changed {
         let first = index.saturating_sub(BEHIND);
         let mut bytes = 0usize;
