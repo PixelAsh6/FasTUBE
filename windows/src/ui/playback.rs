@@ -1530,6 +1530,10 @@ impl App {
             return;
         }
         let playing = self.playing();
+        // The flag moves at once, not when the audio thread gets to the command (it fades
+        // at its own pace): anything reading it in between - the tray, the media controls,
+        // a phone's mirror - would see the old state flap back for a frame.
+        self.audio.status.playing.store(!playing, Ordering::Relaxed);
         // The media controls catch up in `logic` once the player has switched.
         self.audio.send(if playing {
             AudioCmd::Pause
