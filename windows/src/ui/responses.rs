@@ -1,6 +1,7 @@
 //! What the backend answers, applied to the app.
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use souvlaki::MediaControlEvent;
@@ -169,6 +170,10 @@ impl App {
             self.buffering = false;
             if std::mem::take(&mut self.pause_when_started) {
                 // Paused while it was still on its way: it starts, and stops at once.
+                // The flag goes with it: the audio thread set "playing" when the song
+                // landed, and anything reading it before the pause is applied would see
+                // the held state flap back on for a frame.
+                self.audio.status.playing.store(false, Ordering::Relaxed);
                 self.audio.send(AudioCmd::Pause);
             }
             self.skip_streak = 0;

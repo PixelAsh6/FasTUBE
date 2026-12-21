@@ -438,6 +438,9 @@ fn publish(app: &mut App) {
     let vid = app.current().map(|t| t.id.clone()).unwrap_or_default();
     let (pos, playing) = match app.resume_at {
         Some(at) => (at, false),
+        // A pause held for a song still on its way wins over the audio's own flag,
+        // which says "playing" from the moment the song landed.
+        None if app.buffering && app.pause_when_started => (app.audio.status.position(), false),
         None => (app.audio.status.position(), app.playing()),
     };
     let pos_ms = pos.as_millis() as u64;
