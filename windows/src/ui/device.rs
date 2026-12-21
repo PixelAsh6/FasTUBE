@@ -78,6 +78,12 @@ pub fn tick(app: &mut App, ctx: &egui::Context) {
         match event {
             device::Event::Req(cmd) => apply(app, &cmd),
             device::Event::Controllers(n) => {
+                if app.device_controllers != n {
+                    log::info!(
+                        "device: {n} controller{} connected",
+                        if n == 1 { "" } else { "s" }
+                    );
+                }
                 app.device_controllers = n;
                 if n == 0 {
                     // No phone is listening any more: the PC is the speaker again.
@@ -197,6 +203,9 @@ fn apply(app: &mut App, cmd: &serde_json::Value) {
         }
         // A phone says it's there: when it links, and every few seconds after.
         "hello" => hello(app, cmd),
+        // A song already in the queue, by its index and id: up to play next, a copy
+        // at the end, or out.
+        "inq" => in_queue(app, cmd),
         // Where the sound comes out: a phone asked to be the speaker, or
         // handed back to the PC.
         "speaker" => {
@@ -253,6 +262,51 @@ fn hello(app: &mut App, cmd: &serde_json::Value) {
 
 fn phone_at(app: &App, id: &str) -> Option<usize> {
     app.device_phones.iter().position(|p| p.id == id)
+}
+
+/// A song already queued, named by its place in the PC's queue and its video id
+/// (a phone's row may be stale by the time the request lands): moved to play
+/// after the one playing, copied to the end, or taken out. The song playing
+/// stays where it is, and anything that names nothing in the queue is nothing.
+fn in_queue(app: &mut App, cmd: &serde_json::Value) {
+    let id = cmd["id"].as_str().unwrap_or_default();
+    let current = app.queue.index;
+    let at = cmd["index"]
+        .as_u64()
+        .map(|i| i as usize)
+        .filter(|i| *i < app.queue.entries.len() && app.queue.entries[*i].track.id == id)
+        .or_else(|| {
+            app.queue
+                .entries
+                .iter()
+                .enumerate()
+                .find(|(i, e)| e.track.id == id && Some(*i) != current)
+                .map(|(i, _)| i)
+        });
+    let Some(index) = at.filter(|i| Some(*i) != current) else {
+        return;
+    };
+    match cmd["op"].as_str() {
+        // Up to play after the one playing, as the PC's own queue menu does it.
+        Some("next") => {
+            let gap = app.queue.index.map_or(0, |c| c + 1);
+            if app.queue.move_track(index, gap) {
+                // The PC's own order now, which By listener would undo.
+                app.jam.order = super::jam::Order::Added;
+                app.prefetch_next();
+            }
+        }
+        // A copy at the end of the queue.
+        Some("end") => {
+            let entry = app.queue.entries[index].clone();
+            if app.queue.enqueue(entry) {
+                app.play_current();
+            }
+        }
+        // Out of the queue.
+        Some("remove") if app.queue.remove(index).is_some() => app.prefetch_next(),
+        _ => {}
+    }
 }
 
 /// A phone on the list, newest last. A full list makes room by dropping the

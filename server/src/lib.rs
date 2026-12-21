@@ -1348,12 +1348,15 @@ impl DurableObject for DeviceRoom {
                 }
             }
             "bye" => {
-                // The PC hung up: the channel ends for everyone.
+                // The PC hung up: the channel ends for everyone. A phone saying bye is
+                // off the count at once, not when the socket's own end is noticed - that
+                // can take the edge a while, and the PC would play on to nobody.
                 if is_host {
                     self.close_all(&ws).await?;
                 } else {
                     me.gone = true;
                     ws.serialize_attachment(&me)?;
+                    self.notify_hosts();
                 }
             }
             _ => {}
@@ -1374,7 +1377,8 @@ impl DurableObject for DeviceRoom {
         if me.host {
             // The device is gone; the channel has no reason to exist.
             self.close_all(&ws).await?;
-        } else if !me.gone {
+        } else {
+            // Said bye or not: the socket is shut, so the count goes out again.
             let mut me = me;
             me.gone = true;
             ws.serialize_attachment(&me)?;
@@ -1389,7 +1393,7 @@ impl DurableObject for DeviceRoom {
         };
         if me.host {
             self.close_all(&ws).await?;
-        } else if !me.gone {
+        } else {
             let mut me = me;
             me.gone = true;
             ws.serialize_attachment(&me)?;
